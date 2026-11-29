@@ -95,7 +95,10 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   `file://` page has no real file watcher
 - While the folder is being walked (startup, or right after picking it) the
   page shows a *Reading your folder…* note instead of sitting blank — on a
-  shared network drive the first walk can take a while
+  shared network drive the first walk can take a while. On longer rescans a
+  small progress line appears above the page tree, counting pages and images
+  as they come in. Quick scans never show it — the line only appears once a
+  scan has run long enough to notice, and clears itself when the scan is done
 - A reload only redraws the page when something actually changed, and folders
   you open or close in the sidebar stay as you left them — mid-browse, the
   background reload never slams your open folders shut
@@ -267,7 +270,9 @@ fall back to English. For one-off wording changes in any language there is also 
 
 ```js
 ui: { save: 'Stocker' }, // wins over everything
-``` Article text
+```
+
+Article text
 and the markdown-syntax tooltips in the editor toolbar (the `> [!NOTE]` and `::: fold`
 snippets) are not translated — your articles are already in your language.
 
