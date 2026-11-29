@@ -88,6 +88,7 @@ a:hover { color: var(--accent-hover); }
 }
 a.ext-link::after { content: ' ↗'; font-size: 0.8em; } /* marks links that open in a new tab */
 a.html-file::after { content: ' \1F4C4'; font-size: 0.8em; } /* marks links to local .html files inside articles/ */
+a.file-link::after { content: ' \1F4CE'; font-size: 0.8em; } /* marks attachment links inside articles/ (zip, pdf, office…): the browser opens or saves it */
 
 h1, h2, h3, h4 {
   line-height: 1.25;

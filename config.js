@@ -14,6 +14,7 @@
    foldersOpen   : start with the sidebar folders expanded (false = all collapsed)
    editButton  : show the Edit button in live-render mode (false = read-only wiki)
    imageExts   : extensions read as images in live-render mode (bundled mode needs no list, the browser paints any format)
+   fileExts    : extensions treated as 📎 attachments when linked from a page — opened natively if the browser speaks them, downloaded otherwise
    brandIcon   : icon before the wiki name in the topbar — left out = built-in logo; any emoji/character replaces it; '' hides it
    favicon     : tab icon — image file next to index.html, URL, or data: URI; '' = the built-in logo
    expandOnPrint : open every ::: fold section when printing (false keeps them closed)
@@ -36,6 +37,7 @@ window.WIKI = {
   landingPage: 'Home', // page opened on load; '' shows the generated home (recent + folders)
   sidebarOrder: 'files', // 'files' (pages then folders) | 'folders' (folders then pages) | 'alpha' (mixed alphabetical)
   imageExts: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp'], // live-render mode only; add e.g. 'bmp' or 'avif' if your browser supports it
+  fileExts: ['zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'msg', 'eml', 'xls', 'xlsx', 'doc', 'docx', 'csv', 'pdf'], // 📎 attachments linked from pages; add e.g. 'exe' or 'iso' if you need them
   // brandIcon: '📚', // left out = the built-in logo; any emoji/character replaces it; '' hides it; for an image, go to user.css
   favicon: '', // browser tab icon: image file next to index.html (keep it — it's yours, like this file), any URL, or a data: URI; '' = the built-in logo
   expandOnPrint: true, // printing opens every fold section so nothing is hidden on paper; false keeps folds as you left them

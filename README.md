@@ -45,6 +45,11 @@ works from a plain `file://` double-click.
   `png` `jpg` `gif` `svg` `webp`
 - Local HTML files — `[report](report.html)` resolves the same way but opens in
   a new tab (marked 📄): plain standalone files, not indexed (no sidebar/search/backlinks)
+- Attachments — `[archive](files/data.zip)` links any file inside `articles/`
+  whose extension is in the settings list (marked 📎): the browser opens what it
+  natively speaks (`pdf`, `csv`…) in a new tab and saves the rest; in live-render
+  mode the file is read from the folder only when the link is clicked, so big
+  archives never weigh on the scan
 - Footnotes — `[^1]: …` at the bottom of the file
 
 ## Quick start
@@ -233,6 +238,7 @@ window.WIKI = {
   landingPage: 'Home', // page opened on load (a slug like 'Guides/Basics'); '' = generated home
   sidebarOrder: 'files', // 'files' (pages then folders) | 'folders' | 'alpha' (mixed alphabetical)
   imageExts: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp'], // images read in live-render mode; bundled mode needs no list — the browser paints any format
+  fileExts: ['zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'msg', 'eml', 'xls', 'xlsx', 'doc', 'docx', 'csv', 'pdf'], // 📎 attachments linked from pages: opened natively or downloaded; live mode reads them on click
   // brandIcon: '📚',     // left out = built-in logo; any emoji/character replaces it; '' hides it
   favicon: '',            // tab icon: image file next to index.html, URL, or data: URI; '' = built-in logo
   expandOnPrint: true,    // open every fold section when printing; false keeps folds as you left them

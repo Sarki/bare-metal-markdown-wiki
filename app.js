@@ -122,7 +122,7 @@
         createGo: 'Create',
         nameTaken: 'A file or folder with that name already exists.',
         nameBad: 'Invalid name: empty, hidden (leading dot), or containing / \\ : * ? " < > |.',
-        couldNotCreate: 'Could not create: ', folderCreated: 'Folder created.',
+        couldNotCreate: 'Could not create: ', folderCreated: 'Folder created.', couldNotOpen: 'Could not open: ',
         utf8Note: 'This page is not saved as UTF-8 text, so saving it here would damage its special characters. Convert it to UTF-8 in a text editor first.',
         notUtf8Error: 'someone saved this page in a format other than UTF-8 text, so saving here would damage its special characters. Your text is still in the box; convert the file to UTF-8 in a text editor, then save again.',
         preview: 'Preview', save: 'Save', cancel: 'Cancel', previewHint: 'Click outside or press Esc to close.',
@@ -174,7 +174,7 @@
         createGo: 'Créer',
         nameTaken: 'Un fichier ou dossier porte déjà ce nom.',
         nameBad: 'Nom invalide : vide, caché (point au début), ou contenant / \\ : * ? " < > |.',
-        couldNotCreate: 'Création impossible : ', folderCreated: 'Dossier créé.',
+        couldNotCreate: 'Création impossible : ', folderCreated: 'Dossier créé.', couldNotOpen: 'Ouverture impossible : ',
         utf8Note: 'Cette page n\u2019est pas encod\u00e9e en UTF-8 : la sauvegarder ici ab\u00eemerait ses caract\u00e8res sp\u00e9ciaux. Convertissez-la d\u2019abord en UTF-8 dans un \u00e9diteur de texte.',
         notUtf8Error: 'quelqu\u2019un a sauvegard\u00e9 cette page dans un format autre que du texte UTF-8 : la sauvegarder ici ab\u00eemerait ses caract\u00e8res sp\u00e9ciaux. Votre texte est toujours dans la zone de saisie ; convertissez le fichier en UTF-8 dans un \u00e9diteur de texte, puis enregistrez \u00e0 nouveau.',
         preview: 'Aper\u00e7u', save: 'Enregistrer', cancel: 'Annuler', previewHint: 'Cliquez hors de l\u2019aper\u00e7u ou appuyez sur \u00c9chap pour fermer.',
@@ -357,6 +357,7 @@
       if (/^(https?:|mailto:|file:)/i.test(h)) { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); a.classList.add('ext-link'); } // external + file: links: keep the wiki in place
       else if (/\.md($|#|\?)/i.test(h)) { const s = resolveMdPath(h, base); if (s) a.setAttribute('href', '#' + encodeURIComponent(s)); }
       else if (/\.html?($|#|\?)/i.test(h)) { const abs = absPath(h, base); if (abs) { a.setAttribute('href', 'articles/' + abs); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); a.classList.add('html-file'); } } // local HTML files leave the frame: new tab, like external links
+      else if (fileExtRe.test(absPath(h, base))) { const abs = absPath(h, base); a.setAttribute('href', 'articles/' + abs); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); a.classList.add('file-link'); } // attachments: no download attribute on purpose — the browser opens what it natively speaks (pdf, csv) and saves the rest
     });
     pageNode.querySelectorAll('img[src]').forEach(function (im) { // local images resolve against the page folder, same as .md links; live mode holds the bytes in IMAGES, bundled mode points at the articles/ files so they lazy-load
       const s = im.getAttribute('src');
@@ -843,11 +844,12 @@
     }
     return parts;
   }
-  function extRe(list) { // live-render image list, set by imageExts in config.js; junk entries dropped, empty falls back to the built-in list
+  function extRe(list, fallback) { // live-render image list (imageExts) and attachment list (fileExts) from config.js; junk entries dropped, empty falls back to the built-in list
     const ok = (Array.isArray(list) ? list : []).filter(function (s) { return /^[a-z0-9]+$/i.test(s); });
-    return new RegExp('\\.(' + (ok.length ? ok.join('|') : 'png|jpg|jpeg|gif|svg|webp') + ')$', 'i');
+    return new RegExp('\\.(' + (ok.length ? ok.join('|') : fallback || 'png|jpg|jpeg|gif|svg|webp') + ')$', 'i');
   }
   const imgExtRe = extRe(WIKI.imageExts); // bundled mode has no filter at all — the browser paints any format it supports
+  const fileExtRe = extRe(WIKI.fileExts, 'zip|tar|gz|tgz|bz2|xz|7z|rar|msg|eml|xls|xlsx|doc|docx|csv|pdf'); // extensions offered as attachments: bundled hrefs point straight at the articles/ files, live mode reads the bytes only when the link is clicked
   // one md-or-image filter for every folder walk, so stamp and content can never drift apart
   const isIndexed = function (n) { return /\.md$/i.test(n) || imgExtRe.test(n); };
   async function walkDir(handle, prefix, live, prog) { // same files, folders and order as folderStamp, so the stamp comes from this one pass; prog() ticks after every file read
@@ -1277,6 +1279,19 @@
       if (ed) {
         if (ed.dataset.edit === 'pick') pickConflict(Number(ed.dataset.k), ed.dataset.side);
         else ({ open: openEditor, save: saveEditor, cancel: cancelEditor, merge: mergeIncoming, changes: showChanges, preview: previewEditor })[ed.dataset.edit]();
+        return;
+      }
+      const fa = e.target.closest('a.file-link');
+      if (fa) { // live mode has no articles/ URL: read the file from the picked folder and hand over a blob: URL; bundled mode falls through, the href is already the plain file
+        if (mode !== 'live') return;
+        e.preventDefault();
+        const rel = fa.getAttribute('href').replace(/^articles\//, '');
+        fileAt(liveHandle, rel).then(function (h) { return h.getFile(); }).then(function (f) {
+          if (fa.dataset.blob) URL.revokeObjectURL(fa.dataset.blob); // one blob URL per link, not one per click
+          fa.dataset.blob = URL.createObjectURL(f);
+          fa.href = fa.dataset.blob;
+          fa.click(); // re-dispatched inside the original click's transient-activation window, so the _blank tab opens like a normal link
+        }, function () { toast(tr('couldNotOpen') + rel); }); // the file left the folder since this page was rendered
         return;
       }
       const b = e.target.closest('.copybtn');

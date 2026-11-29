@@ -64,6 +64,8 @@ for (const [name, list, inList, outList] of extCases) {
   for (const n of inList) if (!re.test(n)) { bad++; console.log('FAIL: extRe(' + name + ') should match ' + n); }
   for (const n of outList) if (re.test(n)) { bad++; console.log('FAIL: extRe(' + name + ') should NOT match ' + n); }
 }
+const fre = extRe([], 'zip|tar|gz'); // fileExts fallback: an empty or junk list keeps the built-in list, and gz catches .tar.gz through the $ anchor
+for (const [n, want] of [['a.TAR.GZ', true], ['data.zip', true], ['x.tar', true], ['y.png', false]]) if (fre.test(n) !== want) { bad++; console.log('FAIL: fileExts fallback list on ' + n); }
 const markCases = [ // searched terms come back <mark>ed in results, query never injects HTML
   ['marks all hits, any case', 'Foo bar BAZ bar', 'bar', 'Foo <mark>bar</mark> BAZ <mark>bar</mark>'],
   ['escapes text and query',   'a<b> a',           'a<b', '<mark>a&lt;b</mark>&gt; a'],
