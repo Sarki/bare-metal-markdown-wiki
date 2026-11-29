@@ -95,8 +95,9 @@
         btnLive: 'Live render', btnLiveTitle: 'Point the wiki at your markdown folder for live rendering (one-time, remembered).',
         resizer: 'Drag to resize the sidebar',
         linkedFrom: 'Linked from', notFound: 'Not found', noPageAt: 'No page at',
-        home: 'Home', tagPrefix: 'Tagged: ', noPages: 'No pages yet. Add <code>.md</code> files to <code>articles/</code> and run the build, or use',
+        home: 'Home', recent: 'Recent', allPages: 'All pages', tagPrefix: 'Tagged: ', noPages: 'No pages yet. Add <code>.md</code> files to <code>articles/</code> and run the build, or use',
         emptyTree: 'No pages.', loadingFolder: 'Reading your folder\u2026 this can take a while on a network drive.',
+        scanRead: 'Files read\u2026 %1',
         copyCode: 'Copy code snippet', noResults: '\u2014 no results \u2014',
         matchesNote: '%1 matches &mdash; showing the first %2. Edit <code>maxResults</code> in config.js to see more.',
         edit: 'Edit', newPage: 'New page', newFolder: 'New folder',
@@ -146,8 +147,9 @@
         btnLive: 'Rendu en direct', btnLiveTitle: 'Pointer le wiki vers votre dossier markdown pour le rendu en direct (une seule fois, m\u00e9moris\u00e9).',
         resizer: 'Faire glisser pour redimensionner la barre lat\u00e9rale',
         linkedFrom: 'Li\u00e9 depuis', notFound: 'Introuvable', noPageAt: 'Aucune page \u00e0',
-        home: 'Accueil', tagPrefix: 'Tag\u00e9 : ', noPages: 'Aucune page pour l\u2019instant. Ajoutez des fichiers <code>.md</code> dans <code>articles/</code> et lancez le build, ou utilisez',
+        home: 'Accueil', recent: 'R\u00e9cents', allPages: 'Toutes les pages', tagPrefix: 'Tag\u00e9 : ', noPages: 'Aucune page pour l\u2019instant. Ajoutez des fichiers <code>.md</code> dans <code>articles/</code> et lancez le build, ou utilisez',
         emptyTree: 'Aucune page.', loadingFolder: 'Lecture de votre dossier\u2026 cela peut \u00eatre long sur un lecteur r\u00e9seau.',
+        scanRead: 'Fichiers lus\u2026 %1',
         copyCode: 'Copier le code', noResults: '\u2014 aucun r\u00e9sultat \u2014',
         matchesNote: '%1 r\u00e9sultats \u2014 voici les %2 premiers. Modifiez <code>maxResults</code> dans config.js pour en voir plus.',
         edit: 'Modifier', newPage: 'Nouvelle page', newFolder: 'Nouveau dossier',
@@ -509,10 +511,10 @@
     }
     const recent = slugs.map(function (s) { return PAGES[s]; }).sort(function (a, b) { return b.mtime - a.mtime; }).slice(0, 8);
     let html = '<h1>' + (activeTag ? tr('tagPrefix') + escapeHtml(activeTag) : tr('home')) + '</h1>';
-    html += '<h2>Recent</h2><ul class="recent">' + recent.map(function (p) {
+    html += '<h2>' + tr('recent') + '</h2><ul class="recent">' + recent.map(function (p) {
       return '<li><a href="#' + encodeURIComponent(p.slug) + '">' + escapeHtml(p.title) + '</a> <span class="meta">' + new Date(p.mtime * 1000).toLocaleDateString() + '</span></li>';
     }).join('') + '</ul>';
-    html += '<h2>All pages</h2>';
+    html += '<h2>' + tr('allPages') + '</h2>';
     Object.keys(byFolder).sort().forEach(function (f) {
       html += '<div class="home-folder">' + escapeHtml(f) + '</div><ul>';
       byFolder[f].slice().sort(function (a, b) { return titleOf(a).localeCompare(titleOf(b)); }).forEach(function (s) {
@@ -663,7 +665,7 @@
   }
   function route() {
     let slug = location.hash.slice(1);
-    if (slug) slug = decodeURIComponent(slug);
+    try { if (slug) slug = decodeURIComponent(slug); } catch (e) {} // a hand-typed hash like #a% is bad percent-encoding: keep it raw, it just misses every page and the not-found view shows
     if (slug && /^(fn|fnref)-/.test(slug)) return; // in-page footnote anchor
     closeNav(); // picking a page in the drawer closes it
     showPage(slug);
@@ -685,15 +687,20 @@
   }
   async function loadLive(handle) {
     const live = { stamp: '', raw: [], images: {}, dirs: [] };
-    await walkDir(handle, '', live);
-    return live;
+    const bar = el('scanline'), t0 = Date.now(); let painted = t0; // no progress line for a scan that finishes quickly: it should never even flash on a small folder
+    const line = function (txt) { const now = Date.now(); if (now - t0 < 250 || now - painted < 120) return; painted = now; bar.textContent = txt; bar.classList.remove('hidden'); };
+    let done = 0;
+    try {
+      await walkDir(handle, '', live, function () { done++; line(tr('scanRead').replace('%1', done)); }); // no total up front: that would mean a second walk over the folder just for a percentage
+      return live;
+    } finally { bar.classList.add('hidden'); bar.textContent = ''; } // a failed scan must not leave a stale counter on screen
   }
   function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; liveDirs = live.dirs; }
   async function folderStamp(dir, prefix = '') {
     let stamp = '';
     for await (const e of dir.values()) {
       if (e.kind === 'directory') { stamp += prefix + e.name + '/\n'; stamp += await folderStamp(e, prefix + e.name + '/'); } // folder names in the stamp too: an empty folder appearing or vanishing has to count as a change
-      else if (/\.md$/i.test(e.name) || imgExtRe.test(e.name)) stamp += prefix + e.name + ':' + (await e.getFile()).lastModified + '\n';
+      else if (isIndexed(e.name)) stamp += prefix + e.name + ':' + (await e.getFile()).lastModified + '\n';
     }
     return stamp;
   }
@@ -841,20 +848,23 @@
     return new RegExp('\\.(' + (ok.length ? ok.join('|') : 'png|jpg|jpeg|gif|svg|webp') + ')$', 'i');
   }
   const imgExtRe = extRe(WIKI.imageExts); // bundled mode has no filter at all — the browser paints any format it supports
-  async function walkDir(handle, prefix, live) { // same files, folders and order as folderStamp, so the stamp comes from this one pass
+  // one md-or-image filter for every folder walk, so stamp and content can never drift apart
+  const isIndexed = function (n) { return /\.md$/i.test(n) || imgExtRe.test(n); };
+  async function walkDir(handle, prefix, live, prog) { // same files, folders and order as folderStamp, so the stamp comes from this one pass; prog() ticks after every file read
     for await (const e of handle.values()) {
       if (e.kind === 'directory') {
         live.dirs.push(prefix + e.name);
         live.stamp += prefix + e.name + '/\n';
-        await walkDir(e, prefix + e.name + '/', live);
+        await walkDir(e, prefix + e.name + '/', live, prog);
         continue;
       }
+      if (!isIndexed(e.name)) continue;
       const isPage = /\.md$/i.test(e.name);
-      if (!isPage && !imgExtRe.test(e.name)) continue;
       const f = await e.getFile();
       live.stamp += prefix + e.name + ':' + f.lastModified + '\n';
       if (isPage) live.raw.push({ slug: (prefix + e.name).replace(/\.md$/i, ''), path: prefix + e.name, mtime: Math.floor(f.lastModified / 1000), src: await f.text() });
       else live.images[prefix + e.name] = await fileToDataURI(f, e.name);
+      if (prog) prog();
     }
   }
   async function fileToDataURI(f, name) {

@@ -434,6 +434,7 @@ img { max-width: 100%; border-radius: 6px; }
   font-weight: 600;
 }
 /* live mode: page link + its trash button share one row */
+.scanline { margin: 0 10px 8px; font-size: 12px; color: var(--muted); } /* live rescan progress, above the tree; .hidden keeps it out until a scan runs long */
 .tree .trow { display: flex; align-items: center; gap: 2px; }
 .tree .trow > a { flex: 1 1 auto; min-width: 0; }
 .tree .empty { color: var(--muted); font-size: 13px; padding: 4px 6px; }

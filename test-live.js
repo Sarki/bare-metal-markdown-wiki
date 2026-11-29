@@ -3,7 +3,7 @@
 
 const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
-  'applyLive', 'showPage', 'walkDir', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive',
+  'applyLive', 'showPage', 'walkDir', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'isIndexed',
   'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
@@ -1295,6 +1295,27 @@ t('renames ride the same move: new name in place, contents intact, clashes and b
   check(bad, /Invalid name/.test(r.error || ''), 'rename name with a slash accepted: ' + JSON.stringify(r));
   await w.app.forceRefresh();
   check(bad, w.app.pages.Renamed && w.app.pages['Docs/Basics'] && !w.app.pages.Home && !w.app.pages['Guides/Basics'], 'index after renames: ' + Object.keys(w.app.pages).join(','));
+  return bad;
+});
+
+t('a scan picks up exactly the md and image files nested, and skips everything else', async function () {
+  const tree = { 'Home.md': page('h'), 'skip.txt': page('no'), 'Guides': { 'Basics.md': page('b'), 'pic.png': page('pdata'), 'Deeper': { 'x.png': page('xd'), 'note.txt': page('no2') } } };
+  const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
+  const bad = [];
+  check(bad, w.app.pages['Home'] && w.app.pages['Guides/Basics'], 'md pages indexed: ' + Object.keys(w.app.pages).join(','));
+  check(bad, !w.app.pages['skip'] && !w.app.pages['Guides/note'] && !w.app.pages['Guides/pic'] && !w.app.pages['Guides/Deeper/x'], 'txt skipped, pngs not pages: ' + Object.keys(w.app.pages).join(','));
+  return bad;
+});
+
+t('a malformed hand-typed hash like #a% does not kill the router: the not-found view shows', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('h') });
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
+  const bad = [];
+  w.go('#a%'); // decodeURIComponent would throw on this and leave the view stuck on Home
+  check(bad, /^NOTFOUND a%/.test(w.screen()), 'not-found view after #a%: ' + w.screen().slice(0, 120));
+  w.go('#Home');
+  check(bad, /home|Home/.test(w.screen()), 'navigation still works afterwards: ' + w.screen().slice(0, 120));
   return bad;
 });
 
