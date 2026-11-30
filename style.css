@@ -828,6 +828,9 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
 /* sticky: while editing a long file the Save/Cancel row follows you down the .content scroller,
    then settles at the editor's end; the background keeps text from sliding under the buttons.
    Chrome insets a sticky bottom by the scroller's padding-bottom, so --padb is added back */
+.cm-hint { position: absolute; z-index: 30; min-width: 170px; max-height: 240px; overflow: auto; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 9px; padding: 4px; font-size: 13px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); } /* link autocomplete list: lives inside the CodeMirror wrapper so the editor's own scroll carries it */
+.cm-hint div { padding: 3px 9px; border-radius: 6px; cursor: pointer; }
+.cm-hint div:hover, .cm-hint .cm-hint-sel { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .editor-bar { display: flex; gap: 8px; align-items: center; margin-top: 12px; padding: 6px 0; position: sticky; bottom: calc(0px - var(--padb, 0px)); z-index: 2; background: var(--bg); }
 #editSave { margin-left: auto; } /* pushes Save and Cancel to the right end, away from the Preview button — they used to sit adjacent and misclicks were real */
 .edit-msg { font-size: 13px; color: var(--muted); }

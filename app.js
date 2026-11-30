@@ -1037,6 +1037,55 @@
       return kids.length === 1 ? kids[0] : { name: g.name, title: g.title, children: kids };
     });
   }
+  function hintTrigger(before) { // text from line start to caret: does it end in a half-typed link worth completing? [[word gives bare slugs, [x](word gives filenames with .md
+    var m = /\[\[([^\[\]|]*)$/.exec(before); // the | of [[slug|alias]] ends the completion word
+    if (m) return { start: before.length - m[1].length, word: m[1], ext: '' };
+    m = /\]\(([^()\s]*)$/.exec(before);
+    if (m) return { start: before.length - m[1].length, word: m[1], ext: '.md' };
+    return null;
+  }
+  function attachLinkHint(cm) { // the [[ / ]( link autocomplete: a filterable page list straight from the live PAGES index
+    let box = null, hits = [], sel = 0, trig = null;
+    const close = function () { if (box) { box.remove(); box = null; } };
+    const pick = function () {
+      const cur = cm.getCursor();
+      const close2 = trig.ext ? ')' : ']]'; // ]( wants a file name, [[ wants the bare slug; completing the closing pair both finishes the link and stops refresh from reopening the list around the just-picked word
+      cm.replaceRange(hits[sel] + trig.ext + close2, { line: cur.line, ch: trig.start }, cur);
+      close();
+    };
+    const paint = function () {
+      const pos = cm.cursorCoords(null, 'local'); // anchored to the caret, inside the CodeMirror wrapper: it rides the editor scroll for free
+      box.style.left = Math.max(0, pos.left) + 'px';
+      box.style.top = (pos.bottom + 3) + 'px';
+      box.innerHTML = hits.map(function (h, n) { return '<div' + (n === sel ? ' class="cm-hint-sel"' : '') + '>' + escapeHtml(h) + '</div>'; }).join('');
+    };
+    const refresh = function () { // cursorActivity: fires for typing, pasting and caret moves alike
+      if (cm.getOption('readOnly')) return close();
+      const cur = cm.getCursor();
+      const t = hintTrigger(cm.getRange({ line: cur.line, ch: 0 }, cur));
+      if (!t) return close();
+      const lower = t.word.toLowerCase();
+      hits = Object.keys(PAGES).filter(function (p) { return p.toLowerCase().indexOf(lower) !== -1; }).sort();
+      if (!hits.length) return close();
+      if (!box) {
+        box = document.createElement('div'); box.className = 'cm-hint';
+        box.addEventListener('mousedown', function (e) { e.preventDefault(); const i = Array.prototype.indexOf.call(box.children, e.target); if (i !== -1) { sel = i; pick(); } }); // mousedown + preventDefault: the blur that would tear the list down never gets to precede the click
+        cm.getWrapperElement().appendChild(box);
+      }
+      trig = t; sel = Math.min(sel, hits.length - 1); paint();
+    };
+    cm.on('cursorActivity', refresh);
+    cm.on('blur', close);
+    cm.on('keydown', function (ed, e) {
+      if (!box) return;
+      if (e.key === 'ArrowDown') sel = (sel + 1) % hits.length;
+      else if (e.key === 'ArrowUp') sel = (sel + hits.length - 1) % hits.length;
+      else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(); return true; }
+      else if (e.key === 'Escape') { e.preventDefault(); close(); return true; } // Esc is swallowed only while the list is up
+      else return;
+      e.preventDefault(); paint(); return true;
+    });
+  }
   function makeEditor(ta) {
     if (!window.EasyMDE) return null; // vendor/easymde.min.js missing: the plain textarea still edits
     const cm = new window.EasyMDE({
@@ -1046,6 +1095,7 @@
         { name: 'wiki-break', title: '', action: function () {} }].concat(wikiButtons()) // the invisible break: the wiki buttons always start on their own row, so they never get cut in half by the wrap (and no separator dangles at the row end)
     });
     translateToolbar(cm);
+    if (cm.codemirror && cm.codemirror.on) attachLinkHint(cm.codemirror); // needs the real CodeMirror event API; a fallback editor just has no completion
     return cm;
   }
   function draftText(ed) { return ed.cm ? ed.cm.value() : el('editText').value; }

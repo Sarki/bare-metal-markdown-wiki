@@ -4,7 +4,7 @@
 const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
   'applyLive', 'showPage', 'walkDir', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'isIndexed',
-  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry'].map(grab).join('\n');
+  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
   const el = env.el, location = env.location, document = env.document, window = env.window || {};
@@ -32,7 +32,7 @@ const factory = (0, eval)(`(function (env) {
   ${GRABBED}
   return {
     route: route, refreshLive: refreshLive, pollLive: pollLive, openEditor: openEditor, saveEditor: saveEditor, cancelEditor: cancelEditor, chooseFolder: chooseFolder, leaveLive: leaveLive,
-    mergeIncoming: mergeIncoming, showChanges: showChanges, pickConflict: pickConflict, previewEditor: previewEditor, createEntry: createEntry, deleteEntry: deleteEntry, folderStamp: folderStamp, moveEntry: moveEntry,
+    mergeIncoming: mergeIncoming, showChanges: showChanges, pickConflict: pickConflict, previewEditor: previewEditor, createEntry: createEntry, deleteEntry: deleteEntry, folderStamp: folderStamp, moveEntry: moveEntry, hintTrigger: hintTrigger,
     async start(h) { applyLive(await loadLive(h)); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); route(); },
     forceRefresh() { lastRefresh = 0; return refreshLive(); },
     get editing() { return editing; }, get pages() { return PAGES; }, get handle() { return liveHandle && liveHandle.name; }, get dirs() { return liveDirs; }
@@ -365,7 +365,23 @@ test('saving over their save on other lines merges and saves', async function ()
   if (bad.length) throw new Error(bad.join('\n  '));
 });
 
-test('with the vendored editor present, EasyMDE is the draft: saving, merging and clashes all go through it, and leaving tears it down', async function () {
+test('hintTrigger spots a half-typed link right at the caret: [[word gives slugs, [x](word gives .md files, anything else gives nothing', function () {
+  const w = makeApp({});
+  const bad = [], ht = w.app.hintTrigger;
+  let r = ht('See [[G'); // the real caller passes line-start → caret, so start is a column in that slice
+  check(bad, r && r.word === 'G' && r.start === 6 && r.ext === '', '[[G: ' + JSON.stringify(r));
+  r = ht('[[');
+  check(bad, r && r.word === '' && r.start === 2, 'bare [[ : ' + JSON.stringify(r));
+  r = ht('[text](Gui');
+  check(bad, r && r.word === 'Gui' && r.start === 7 && r.ext === '.md', '](: ' + JSON.stringify(r));
+  check(bad, ht('[[a|b') === null, 'alias [[a|b still completes');
+  check(bad, ht('[[done]] next') === null, 'word after a closed [[done]] completes');
+  check(bad, ht('plain text (paren)') === null, 'a plain word with parens completes');
+  check(bad, ht('[x](a b') === null, '](: a space ends the target');
+  return bad;
+});
+
+t('with the vendored editor present, EasyMDE is the draft: saving, merging and clashes all go through it, and leaving tears it down', async function () {
   const tree = { 'Home.md': page('v1\n') }; const f = fakeFolder('A', tree);
   let made = null;
   const w = makeApp({ hash: '#Home', window: { EasyMDE: function (opts) {
@@ -411,7 +427,7 @@ test('with the vendored editor present, EasyMDE is the draft: saving, merging an
 
   w.app.cancelEditor(); await settle();
   check(bad, made.torn === true, 'the editor instance was not torn down when cancelling');
-  if (bad.length) throw new Error(bad.join('\n  '));
+  return bad; // t() wrapper expects the list back; the throw form was for bare test(), and it hid every failure as a bad.length TypeError
 });
 
 test('saving over their save on the same lines writes nothing and asks which side to keep', async function () {

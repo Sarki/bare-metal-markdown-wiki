@@ -168,6 +168,14 @@ or clicking Preview again. Nothing is fetched from the internet. The **Save** an
 buttons stay pinned to the bottom of the window while you scroll a long file,
 and so does the formatting toolbar, right under the top bar.
 
+While you type a link, the editor offers **autocomplete** for page names: after
+`[[` it lists the pages whose name contains what you typed (completing to the
+bare slug), and after `[text](` it lists the files (completing to the path with
+`.md` and the closing `)`). Click an entry, or use ↑ ↓ and Enter/Tab; Esc closes
+the list. The list is the wiki's own page index, so it follows renames and new
+files with no setup, and it works on huge folders because only the matches are
+shown.
+
 Put the wiki on a shared network drive and several people can work on it with
 no server: everyone opens `index.html` from the drive in Chrome or Edge and
 picks the same folder. Each open wiki checks the folder every 5 seconds and
