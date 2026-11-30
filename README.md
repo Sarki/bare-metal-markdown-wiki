@@ -100,10 +100,9 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   `file://` page has no real file watcher
 - While the folder is being walked (startup, or right after picking it) the
   page shows a *Reading your folder…* note instead of sitting blank — on a
-  shared network drive the first walk can take a while. On longer rescans a
-  small progress line appears above the page tree, counting pages and images
-  as they come in. Quick scans never show it — the line only appears once a
-  scan has run long enough to notice, and clears itself when the scan is done
+  shared network drive the first walk can take a while. Whenever a rescan
+  is running, the **↻** button turns green and spins until the folder has
+  been read again
 - A reload only redraws the page when something actually changed, and folders
   you open or close in the sidebar stay as you left them — mid-browse, the
   background reload never slams your open folders shut

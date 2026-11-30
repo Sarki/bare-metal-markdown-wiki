@@ -97,7 +97,6 @@
         linkedFrom: 'Linked from', notFound: 'Not found', noPageAt: 'No page at',
         home: 'Home', recent: 'Recent', allPages: 'All pages', tagPrefix: 'Tagged: ', noPages: 'No pages yet. Add <code>.md</code> files to <code>articles/</code> and run the build, or use',
         emptyTree: 'No pages.', loadingFolder: 'Reading your folder\u2026 this can take a while on a network drive.',
-        scanRead: 'Files read\u2026 %1',
         copyCode: 'Copy code snippet', noResults: '\u2014 no results \u2014',
         matchesNote: '%1 matches &mdash; showing the first %2. Edit <code>maxResults</code> in config.js to see more.',
         edit: 'Edit', newPage: 'New page', newFolder: 'New folder',
@@ -149,7 +148,6 @@
         linkedFrom: 'Li\u00e9 depuis', notFound: 'Introuvable', noPageAt: 'Aucune page \u00e0',
         home: 'Accueil', recent: 'R\u00e9cents', allPages: 'Toutes les pages', tagPrefix: 'Tag\u00e9 : ', noPages: 'Aucune page pour l\u2019instant. Ajoutez des fichiers <code>.md</code> dans <code>articles/</code> et lancez le build, ou utilisez',
         emptyTree: 'Aucune page.', loadingFolder: 'Lecture de votre dossier\u2026 cela peut \u00eatre long sur un lecteur r\u00e9seau.',
-        scanRead: 'Fichiers lus\u2026 %1',
         copyCode: 'Copier le code', noResults: '\u2014 aucun r\u00e9sultat \u2014',
         matchesNote: '%1 r\u00e9sultats \u2014 voici les %2 premiers. Modifiez <code>maxResults</code> dans config.js pour en voir plus.',
         edit: 'Modifier', newPage: 'Nouvelle page', newFolder: 'Nouveau dossier',
@@ -688,13 +686,8 @@
   }
   async function loadLive(handle) {
     const live = { stamp: '', raw: [], images: {}, dirs: [] };
-    const bar = el('scanline'), t0 = Date.now(); let painted = t0; // no progress line for a scan that finishes quickly: it should never even flash on a small folder
-    const line = function (txt) { const now = Date.now(); if (now - t0 < 250 || now - painted < 120) return; painted = now; bar.textContent = txt; bar.classList.remove('hidden'); };
-    let done = 0;
-    try {
-      await walkDir(handle, '', live, function () { done++; line(tr('scanRead').replace('%1', done)); }); // no total up front: that would mean a second walk over the folder just for a percentage
-      return live;
-    } finally { bar.classList.add('hidden'); bar.textContent = ''; } // a failed scan must not leave a stale counter on screen
+    await walkDir(handle, '', live);
+    return live;
   }
   function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; liveDirs = live.dirs; }
   async function folderStamp(dir, prefix = '') {
@@ -852,12 +845,12 @@
   const fileExtRe = extRe(WIKI.fileExts, 'zip|tar|gz|tgz|bz2|xz|7z|rar|msg|eml|xls|xlsx|doc|docx|csv|pdf'); // extensions offered as attachments: bundled hrefs point straight at the articles/ files, live mode reads the bytes only when the link is clicked
   // one md-or-image filter for every folder walk, so stamp and content can never drift apart
   const isIndexed = function (n) { return /\.md$/i.test(n) || imgExtRe.test(n); };
-  async function walkDir(handle, prefix, live, prog) { // same files, folders and order as folderStamp, so the stamp comes from this one pass; prog() ticks after every file read
+  async function walkDir(handle, prefix, live) { // same files, folders and order as folderStamp, so the stamp comes from this one pass
     for await (const e of handle.values()) {
       if (e.kind === 'directory') {
         live.dirs.push(prefix + e.name);
         live.stamp += prefix + e.name + '/\n';
-        await walkDir(e, prefix + e.name + '/', live, prog);
+        await walkDir(e, prefix + e.name + '/', live);
         continue;
       }
       if (!isIndexed(e.name)) continue;
@@ -866,7 +859,6 @@
       live.stamp += prefix + e.name + ':' + f.lastModified + '\n';
       if (isPage) live.raw.push({ slug: (prefix + e.name).replace(/\.md$/i, ''), path: prefix + e.name, mtime: Math.floor(f.lastModified / 1000), src: await f.text() });
       else live.images[prefix + e.name] = await fileToDataURI(f, e.name);
-      if (prog) prog();
     }
   }
   async function fileToDataURI(f, name) {
@@ -900,6 +892,7 @@
   }
   async function showFolder(h) {
     const mine = loading = { h: h };
+    el('refresh').classList.add('scanning'); // the ↻ turns and changes colour for as long as this scan owns the loading slot
     try {
       if ((await h.queryPermission({ mode: 'read' })) !== 'granted') return false;
       loadingNote();
@@ -911,7 +904,7 @@
       buildIndex(); renderTags(); setMode('live'); showPage(shownPage);
       el('content').scrollTop = scroll;
       return true;
-    } catch (e) { return false; } finally { if (loading === mine) loading = null; }
+    } catch (e) { return false; } finally { if (loading === mine) { loading = null; el('refresh').classList.remove('scanning'); } } // whoever holds the slot clears the spin, so a scan replaced mid-way cannot un-spin the one that replaced it
   }
   async function chooseFolder() {
     if (editing) return;
@@ -943,10 +936,12 @@
     if (editing) { await checkEditedPage(); return; }
     if (mode !== 'live' || loading || document.hidden) return;
     const mine = loading = { h: liveHandle };
+    el('refresh').classList.add('scanning'); // the stamp walk over a slow drive is the wait here, so the ↻ spins through it too
     let changed = false;
     try { changed = (await folderStamp(liveHandle)) !== liveStamp; } catch (e) {}
     if (loading !== mine) return;
     loading = null;
+    el('refresh').classList.remove('scanning'); // the full re-read just below re-spins from showFolder, so no dead gap to worry about
     if (changed) { lastRefresh = 0; await refreshLive(); }
   }
 

@@ -435,7 +435,8 @@ img { max-width: 100%; border-radius: 6px; }
   font-weight: 600;
 }
 /* live mode: page link + its trash button share one row */
-.scanline { margin: 0 10px 8px; font-size: 12px; color: var(--muted); } /* live rescan progress, above the tree; .hidden keeps it out until a scan runs long */
+#refresh.scanning { color: #1a7f37; animation: refreshspin 1.1s linear infinite; } /* a rescan is running: the ↻ turns green and turns with it */
+@keyframes refreshspin { to { transform: rotate(360deg); } }
 .tree .trow { display: flex; align-items: center; gap: 2px; }
 .tree .trow > a { flex: 1 1 auto; min-width: 0; }
 .tree .empty { color: var(--muted); font-size: 13px; padding: 4px 6px; }
@@ -750,7 +751,7 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
 .hidden { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important; }
+  *, *::before, *::after { transition: none !important; animation: none !important; } /* the ↻ spin is feedback, not information: the colour alone says a rescan runs */
 }
 
 /* ── 8. Small screens ────────────────────────────────────── */
