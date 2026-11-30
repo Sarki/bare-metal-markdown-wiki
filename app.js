@@ -49,13 +49,16 @@
   const WIKI = window.WIKI || {}; // settings live in config.js; every key has a built-in default
   let RAW = [];                 // [{slug, mtime, content}]
   let PAGES = {};               // slug -> {slug,title,folder,tags,mtime,content,links}
-  let IMAGES = {};              // "folder/file.png" (KB-root-relative) -> data URI
+  let IMAGES = {};              // "folder/file.png" (KB-root-relative) -> {ms,size,src?}: the bytes only get read when a page shows the image
+  let scanCache = {};           // path -> {ms,size,...} from the last scan: a file whose timestamp and size match was already read, so a rescan only reads what changed
   let STEM = {};                // lowercased filename stem -> [slugs]
   let mode = 'bundled';
   let activeTag = '';
   let liveHandle = null;       // FileSystemDirectoryHandle, once connected
   let liveDirs = [];           // every folder the live scan saw, empty ones included: the sidebar seeds its folder rows from here
   let lastRefresh = 0;         // debounce for focus auto-refresh
+  let pollEvery = 5000;        // wait before the next live poll, in ms — pollLive grows it when a stamp walk cannot finish in 5 s
+  let nextPoll = 0;            // when the 1 s heartbeat is next allowed to poll
   let liveStamp = '';
   let editing = null;
   let treeOpen = null;         // folders the user opened/closed by hand (path -> bool); survives every sidebar redraw
@@ -369,11 +372,15 @@
         else if (fileExtRe.test(absPath(ref, base))) { const abs = absPath(ref, base); a.setAttribute('href', 'articles/' + abs); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); a.classList.add('file-link'); } // attachments: no download attribute on purpose — the browser opens what it natively speaks (pdf, csv) and saves the rest
       }
     });
-    pageNode.querySelectorAll('img[src]').forEach(function (im) { // local images resolve against the page folder, same as .md links; live mode holds the bytes in IMAGES, bundled mode points at the articles/ files so they lazy-load
+    pageNode.querySelectorAll('img[src]').forEach(function (im) { // local images resolve against the page folder, same as .md links
       const s = im.getAttribute('src');
       if (!s || /^(https?:|file:|data:)/i.test(s)) return; // no extension filter: the browser renders whatever format it supports
       const abs = absPath(decodeLinkRef(s), base);
-      im.src = IMAGES[abs] || 'articles/' + abs; // shortcut: 'articles' must match build.sh's KB dir — read from settings if it ever becomes configurable
+      const e = IMAGES[abs];
+      if (!e) { im.src = 'articles/' + abs; return; } // bundled mode: the snapshot never holds image bytes, so point at the articles/ files and let the browser lazy-load them — shortcut: 'articles' must match build.sh's KB dir, read from settings if it ever becomes configurable
+      if (e.src) { im.src = e.src; return; } // already read for a page shown earlier
+      im.removeAttribute('src'); // live mode reads the bytes now: no half-resolved src to flash a broken icon while a slow share is still reading, just the alt text
+      imageBytes(abs, e).then(function (uri) { im.src = uri; }, function () { delete e.p; }); // the file left the folder since this page was rendered: retried at the next render, like a missing page link
     });
   }
   function highlightCode(pageNode) {
@@ -696,19 +703,41 @@
     RAW = (window.PAGES_BUNDLED || []).map(function (p) { return { slug: p.slug, mtime: p.mtime, src: b64toUtf8(p.content) }; });
     IMAGES = {};
   }
+  function shareGate(n) { // n share round-trips at a time, whichever walk asked for them: on a drive where every stat costs 15 ms the only way to speed a scan up is to have several in flight, and past ~16 an SMB share starts thrashing and it only gets slower
+    let free = n; const wait = [];
+    return {
+      take: async function () { if (free > 0) { free--; return; } await new Promise(function (r) { wait.push(r); }); }, // waiting for a token, never holding one
+      give: function () { const r = wait.shift(); if (r) r(); else free++; } // a waiter takes the token over directly, so it cannot be double counted
+    };
+  }
+  const share = shareGate(8);
+  async function statOf(e) { await share.take(); try { return await e.getFile(); } finally { share.give(); } }
+  async function readOf(f) { await share.take(); try { return await f.text(); } finally { share.give(); } }
+  async function entriesOf(dir) { await share.take(); try { const a = []; for await (const e of dir.values()) a.push(e); return a; } finally { share.give(); } } // the whole listing first, so the per-file calls after it can all be in flight
+  function stampOf(dirs, files) { // sorted, so two walks — or one folder listing that comes back in another order — can never look like a change; the stat walk and the content walk share this, so their stamps cannot drift apart
+    const parts = dirs.concat(Object.keys(files).map(function (p) { return p + ':' + files[p].ms; }));
+    return parts.sort().join('\n') + '\n';
+  }
   async function loadLive(handle) {
-    const live = { stamp: '', raw: [], images: {}, dirs: [] };
+    const live = { stamp: '', raw: [], images: {}, dirs: [], cache: {}, prev: handle === liveHandle ? scanCache : {} }; // prev is the last scan's record of every file; a brand-new folder has none
     await walkDir(handle, '', live);
+    live.dirs.sort();
+    live.raw.sort(function (a, b) { return a.slug < b.slug ? -1 : 1; }); // a concurrent walk finishes files in whatever order the share answers, so the index is put back in slug order: search order and ambiguous wikilinks stay the same from one scan to the next
+    live.stamp = stampOf(live.dirs, live.cache);
     return live;
   }
-  function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; liveDirs = live.dirs; }
-  async function folderStamp(dir, prefix = '') {
-    let stamp = '';
-    for await (const e of dir.values()) {
-      if (e.kind === 'directory') { stamp += prefix + e.name + '/\n'; stamp += await folderStamp(e, prefix + e.name + '/'); } // folder names in the stamp too: an empty folder appearing or vanishing has to count as a change
-      else if (isIndexed(e.name)) stamp += prefix + e.name + ':' + (await e.getFile()).lastModified + '\n';
-    }
-    return stamp;
+  function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; liveDirs = live.dirs; scanCache = live.cache; }
+  async function folderStamp(dir) {
+    const acc = { dirs: [], files: {} };
+    await walkStats(dir, '', acc);
+    return stampOf(acc.dirs, acc.files);
+  }
+  async function walkStats(dir, prefix, acc) { // the poll's cheap pass: one stat per indexed file, no contents read
+    await Promise.all((await entriesOf(dir)).map(async function (e) { // every entry starts at once; the gate is what keeps the share at 8 ops
+      if (e.kind === 'directory') { acc.dirs.push(prefix + e.name); return walkStats(e, prefix + e.name + '/', acc); } // folder names in the stamp too: an empty folder appearing or vanishing has to count as a change
+      if (!isIndexed(e.name)) return;
+      acc.files[prefix + e.name] = { ms: (await statOf(e)).lastModified };
+    }));
   }
   async function fileAt(root, path) {
     const parts = path.split('/');
@@ -857,21 +886,24 @@
   const fileExtRe = extRe(WIKI.fileExts, 'zip|tar|gz|tgz|bz2|xz|7z|rar|msg|eml|xls|xlsx|doc|docx|csv|pdf'); // extensions offered as attachments: bundled hrefs point straight at the articles/ files, live mode reads the bytes only when the link is clicked
   // one md-or-image filter for every folder walk, so stamp and content can never drift apart
   const isIndexed = function (n) { return /\.md$/i.test(n) || imgExtRe.test(n); };
-  async function walkDir(handle, prefix, live) { // same files, folders and order as folderStamp, so the stamp comes from this one pass
-    for await (const e of handle.values()) {
-      if (e.kind === 'directory') {
-        live.dirs.push(prefix + e.name);
-        live.stamp += prefix + e.name + '/\n';
-        await walkDir(e, prefix + e.name + '/', live);
-        continue;
-      }
-      if (!isIndexed(e.name)) continue;
-      const isPage = /\.md$/i.test(e.name);
-      const f = await e.getFile();
-      live.stamp += prefix + e.name + ':' + f.lastModified + '\n';
-      if (isPage) live.raw.push({ slug: (prefix + e.name).replace(/\.md$/i, ''), path: prefix + e.name, mtime: Math.floor(f.lastModified / 1000), src: await f.text() });
-      else live.images[prefix + e.name] = await fileToDataURI(f, e.name);
-    }
+  async function walkDir(handle, prefix, live) { // the content walk: one stat per file, contents only for the files changed since the last scan, and image bytes not at all — see fixMdLinks
+    await Promise.all((await entriesOf(handle)).map(async function (e) { // every entry starts at once; the gate keeps the share at 8 ops, so nesting folders cannot multiply the load
+      const path = prefix + e.name;
+      if (e.kind === 'directory') { live.dirs.push(path); return walkDir(e, path + '/', live); } // sibling folders are walked at the same time
+      if (!isIndexed(e.name)) return;
+      const f = await statOf(e);
+      const hit = live.prev[path];
+      const entry = hit && hit.ms === f.lastModified && hit.size === f.size ? hit : { ms: f.lastModified, size: f.size }; // size joins the timestamp: a share that rounds mtimes still busts the cache on a rewrite
+      live.cache[path] = entry;
+      if (!/\.md$/i.test(e.name)) { live.images[path] = entry; return; }
+      if (entry.src === undefined) entry.src = await readOf(f);
+      if (!entry.page) entry.page = { slug: path.replace(/\.md$/i, ''), path: path, mtime: Math.floor(entry.ms / 1000), src: entry.src };
+      live.raw.push(entry.page);
+    }));
+  }
+  function imageBytes(abs, entry) { // one read per image, shared by every <img> that shows it, kept on the entry so the next page view is instant: live mode has no articles/ URL to point at
+    if (!entry.p) entry.p = fileAt(liveHandle, abs).then(function (h) { return h.getFile(); }).then(function (f) { return fileToDataURI(f, abs); }).then(function (uri) { entry.src = uri; return uri; }); // the resolved URI stays on the entry: the next page showing this image is painted straight away, no second read and no blank beat
+    return entry.p;
   }
   async function fileToDataURI(f, name) {
     const ext = name.split('.').pop().toLowerCase();
@@ -933,7 +965,7 @@
   }
   function leaveLive() { // the way back out: bundled snapshot now, and this wiki forgets the folder so the next open does not quietly live-render it again
     if (editing || mode !== 'live') return;
-    liveHandle = null; liveDirs = []; liveStamp = ''; mode = 'bundled';
+    liveHandle = null; liveDirs = []; liveStamp = ''; scanCache = {}; mode = 'bundled'; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
     IDB.del(dirKey).catch(function () {}); // best effort: if IDB is broken, the cost is just the folder reopening next time
     loadBundled();
     buildIndex(); renderTags(); renderSidebar(); setMode('bundled');
@@ -949,8 +981,9 @@
     if (mode !== 'live' || loading || document.hidden) return;
     const mine = loading = { h: liveHandle };
     el('refresh').classList.add('scanning'); // the stamp walk over a slow drive is the wait here, so the ↻ spins through it too
-    let changed = false;
+    let changed = false; const t0 = Date.now();
     try { changed = (await folderStamp(liveHandle)) !== liveStamp; } catch (e) {}
+    pollEvery = Math.min(60000, 5000 + (Date.now() - t0) * 2); // 5 s as usual, plus twice what this walk took: on a share where a walk costs 20 s, a fixed 5 s timer just queues walks back to back and slows down everyone on the drive
     if (loading !== mine) return;
     loading = null;
     el('refresh').classList.remove('scanning'); // the full re-read just below re-spins from showFolder, so no dead gap to worry about
@@ -1159,7 +1192,7 @@
     catch (e) { r = { error: e }; }
     if (r.ok) {
       if (loading && loading.h === ed.root) loading = null;
-      if (liveHandle === ed.root && PAGES[ed.slug]) { PAGES[ed.slug].src = r.version.raw; buildIndex(); liveStamp = null; }
+      if (liveHandle === ed.root && PAGES[ed.slug]) { delete scanCache[ed.path]; PAGES[ed.slug].src = r.version.raw; buildIndex(); liveStamp = null; } // the cache has to forget the file we just wrote: a share that rounds timestamps would otherwise hand the next scan the pre-save text
     }
     if (editing !== ed) return;
     if (!r.ok) {
@@ -1291,7 +1324,7 @@
     el('resizer').title = tr('resizer');
     el('refresh').addEventListener('click', refreshLive);
     window.addEventListener('focus', function () { if (!loading) refreshLive(); }); // re-read live folder when the tab regains focus
-    setInterval(pollLive, 5000);
+    setInterval(function () { if (Date.now() >= nextPoll) pollLive().finally(function () { nextPoll = Date.now() + pollEvery; }); }, 1000); // a 1 s heartbeat, not a 1 s poll: the next walk is due when nextPoll says so, and pollLive sets pollEvery to twice what the last stamp walk took, so a slow share gets a longer gap instead of a queue of walks
     el('search').addEventListener('input', function (e) { doSearch(e.target.value); });
     const themeBtn = el('themeBtn');
     const showTheme = function (v) {

@@ -4,6 +4,7 @@
 const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
   'applyLive', 'showPage', 'walkDir', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'isIndexed',
+  'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes',
   'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
@@ -12,7 +13,7 @@ const factory = (0, eval)(`(function (env) {
   const imgExtRe = /\\.png$/i, wikiName = 'W', dirKey = 'dir /w/';
   const IDB = { set: async function (k) { env.savedKey = k; }, del: async function () { env.forgot = true; } };
   function loadBundled() { RAW = env.bundled || []; IMAGES = {}; } // env.bundled is the stand-in for data.js's PAGES_BUNDLED
-  let RAW = [], PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], lastRefresh = 0, liveStamp = '', editing = null, shownPage = '', loading = null, tocHtml = '', toastTimer = null;
+  let RAW = [], PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], lastRefresh = 0, pollEvery = 5000, scanCache = {}, liveStamp = '', editing = null, shownPage = '', loading = null, tocHtml = '', toastTimer = null;
   const setTimeout = function () { return 0; }, clearTimeout = function () {}; // the toast's 2.5s auto-hide must not keep the test process awake
   let landingPage = env.landingPage || '';
   function closeNav() {} function renderSidebar() {} function renderTags() {} function placeToc() {} function markActive() {}
@@ -32,10 +33,11 @@ const factory = (0, eval)(`(function (env) {
   ${GRABBED}
   return {
     route: route, refreshLive: refreshLive, pollLive: pollLive, openEditor: openEditor, saveEditor: saveEditor, cancelEditor: cancelEditor, chooseFolder: chooseFolder, leaveLive: leaveLive,
-    mergeIncoming: mergeIncoming, showChanges: showChanges, pickConflict: pickConflict, previewEditor: previewEditor, createEntry: createEntry, deleteEntry: deleteEntry, folderStamp: folderStamp, moveEntry: moveEntry, hintTrigger: hintTrigger,
+    mergeIncoming: mergeIncoming, showChanges: showChanges, pickConflict: pickConflict, previewEditor: previewEditor, createEntry: createEntry, deleteEntry: deleteEntry, folderStamp: folderStamp, moveEntry: moveEntry, hintTrigger: hintTrigger, imageBytes: imageBytes,
     async start(h) { applyLive(await loadLive(h)); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); route(); },
     forceRefresh() { lastRefresh = 0; return refreshLive(); },
-    get editing() { return editing; }, get pages() { return PAGES; }, get handle() { return liveHandle && liveHandle.name; }, get dirs() { return liveDirs; }
+    get editing() { return editing; }, get pages() { return PAGES; }, get handle() { return liveHandle && liveHandle.name; }, get dirs() { return liveDirs; },
+    get pollEvery() { return pollEvery; }, get images() { return IMAGES; }, get cache() { return scanCache; }, get stamp() { return liveStamp; }
   };
 })`);
 
@@ -44,7 +46,7 @@ function page(text) { return { bytes: Buffer.isBuffer(text) ? text : Buffer.from
 function textOf(f) { return f.bytes.toString('utf8'); }
 function isFile(n) { return Buffer.isBuffer(n.bytes); }
 function fakeFolder(name, tree) {
-  const ctl = { hold: new Set(), pending: [], failOnce: new Set(), failAlways: new Set(), holdWrite: new Set(), pendingWrites: [] };
+  const ctl = { hold: new Set(), pending: [], failOnce: new Set(), failAlways: new Set(), holdWrite: new Set(), pendingWrites: [], reads: {}, slowStat: null };
   function dir(node, prefix) {
     return {
       kind: 'directory',
@@ -63,11 +65,14 @@ function fakeFolder(name, tree) {
     return {
       kind: 'file', name: n,
       async getFile() {
+        if (ctl.slowStat) await ctl.slowStat(p); // ctl.slowStat(path) makes one stat cost time: how a share round-trip behaves
         const snap = f.bytes;
         return {
           lastModified: f.modified,
+          size: snap.length, // a real File has one, and the scan's unchanged-file cache keys on it
           bytes: snap, // so a stub File handed to another stub's write() keeps its exact bytes, like a real Blob
           async text() {
+            ctl.reads[p] = (ctl.reads[p] || 0) + 1; // every fetch of the bytes, so a test can tell a stat from a read
             if (ctl.failAlways.has(p) || ctl.failOnce.delete(p)) throw new Error('NotReadableError');
             if (ctl.hold.has(p)) await new Promise(function (res) { ctl.pending.push({ path: p, res: res }); });
             return new TextDecoder().decode(snap);
@@ -395,7 +400,7 @@ test('the popup lists what the link form can point at: [[ pages, ![ images, ]( b
   const bad = [];
   const boxes = [], h = {};
   const PAGES = { 'Guides/Basics': {}, 'My Page': {}, 'Guides/Deep': {} }; // keys without an extension, exactly like the real index
-  const IMAGES = { 'My Pic.png': 'x', 'Guides/Sub Dir/Deep.png': 'y' };
+  const IMAGES = { 'My Pic.png': { ms: 1, size: 1 }, 'Guides/Sub Dir/Deep.png': { ms: 1, size: 1 } }; // entry-shaped, exactly as the live scan stores them
   const api = (0, eval)('(function (escapeHtml, PAGES, IMAGES, document) { ' + ['hintTrigger', 'attachLinkHint'].map(grab).join('\n') + '; return { attachLinkHint: attachLinkHint }; })')(function (s) { return s; }, PAGES, IMAGES, { createElement: function () { const b = { className: '', style: {}, innerHTML: '', addEventListener: function () {}, remove: function () { b.gone = true; } }; boxes.push(b); return b; } });
   let text = '';
   const cm = {
@@ -1385,6 +1390,130 @@ t('an empty folder appearing or vanishing outside changes the folder stamp, so t
   check(bad, grew !== before, 'the stamp ignores an appearing empty folder');
   delete tree.Fresh;
   check(bad, (await w.app.folderStamp(f.root)) === before, 'the stamp ignores a vanishing empty folder');
+  return bad;
+});
+
+const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+
+t('the scan reads several files at once, never more than its share budget, and keeps their contents straight', async function () {
+  const tree = {}, want = {}; // files at the root and nested, so the budget is proved over the whole walk, not just one folder
+  for (let i = 0; i < 20; i++) { tree['P' + i + '.md'] = page('body ' + i); want['P' + i] = 'body ' + i; }
+  for (let d = 0; d < 4; d++) { tree['D' + d] = {}; for (let i = 0; i < 5; i++) { tree['D' + d]['Q' + i + '.md'] = page('in ' + d + ' body ' + i); want['D' + d + '/Q' + i] = 'in ' + d + ' body ' + i; } }
+  const f = fakeFolder('A', tree);
+  let live = 0, peak = 0;
+  f.ctl.slowStat = async function () { live++; peak = Math.max(peak, live); await wait(3); live--; }; // every stat costs 3 ms, like a share round-trip
+  const w = makeApp({ hash: '#P0' }); await w.app.start(f.root);
+  const bad = [];
+  check(bad, peak > 1, 'no two stats were ever in flight: peak ' + peak);
+  check(bad, peak <= 8, 'the walk left its budget and hammered the share with ' + peak + ' stats at once');
+  let wrong = 0;
+  for (const s in want) if (!w.app.pages[s] || w.app.pages[s].content !== want[s]) wrong++;
+  check(bad, wrong === 0, 'pages whose body came out wrong after the concurrent walk: ' + wrong);
+  check(bad, Object.keys(w.app.pages).join(',') + ',' === Object.keys(want).sort().join(',') + ',', 'the index came out in the order the share answered, not a stable one: ' + Object.keys(w.app.pages).join(','));
+  return bad;
+});
+
+t('the scan never reads image bytes, and one view of an image reads them once', async function () {
+  const tree = { 'Home.md': page('h'), Guides: { 'pic.png': page('pdata') } }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
+  const bad = [];
+  check(bad, !f.ctl.reads['Guides/pic.png'], 'the scan read the image bytes: ' + f.ctl.reads['Guides/pic.png']);
+  const e = w.app.images['Guides/pic.png'];
+  check(bad, e && e.ms && !e.src, 'the image entry is not the stat-only record it should be: ' + JSON.stringify(e));
+  const uri = await w.app.imageBytes('Guides/pic.png', e);
+  const again = await w.app.imageBytes('Guides/pic.png', e);
+  check(bad, uri === 'data:pdata' && again === uri, 'bytes handed to the page: ' + uri);
+  check(bad, f.ctl.reads['Guides/pic.png'] === 1, 'image reads for two views: ' + f.ctl.reads['Guides/pic.png']);
+  return bad;
+});
+
+t('a live page asks the folder for an image only as it shows it, blank while waiting, and never twice', async function () {
+  const tree = { Guides: { 'pic.png': page('pdata'), 'deep space.png': page('spaced') } };
+  const f = fakeFolder('KB', tree);
+  const IMAGES = { 'Guides/pic.png': { ms: 1, size: 5 }, 'Guides/deep space.png': { ms: 1, size: 6 } }; // what the scan left behind: stats, no bytes
+  let reads = 0;
+  const api = (0, eval)('(function (IMAGES, liveHandle, fileToDataURI) {' + ['fixMdLinks', 'absPath', 'normalizeParts', 'decodeLinkRef', 'imageBytes', 'fileAt'].map(grab).join('\n') + '; return { fixMdLinks: fixMdLinks }; })')(
+    IMAGES, f.root, async function (file, name) { reads++; return 'data:' + file.bytes.toString('utf8'); }); // the real fileToDataURI needs a FileReader; the stub stands in with the same signature
+  const mk = function (s) { const im = { src: s, getAttribute: function (k) { return k === 'src' ? im.src : null; }, removeAttribute: function (k) { if (k === 'src') im.src = ''; } }; return im; };
+  const a = mk('pic.png'), b = mk('deep%20space.png'), gone = mk('elsewhere.png'); // a page in Guides/ showing a plain name, a spaced name, and an image the scan never saw
+  const view = { querySelectorAll: function (sel) { return sel === 'a[href]' ? [] : [a, b, gone]; } };
+  const bad = [];
+  api.fixMdLinks(view, 'Guides');
+  check(bad, a.src === '' && b.src === '', 'a live image kept a half-resolved src while the share is still reading: ' + JSON.stringify([a.src, b.src]));
+  check(bad, gone.src === 'articles/Guides/elsewhere.png', 'an image outside the scan, bundled mode: ' + gone.src);
+  await settle();
+  check(bad, a.src === 'data:pdata', 'no bytes after the read: ' + JSON.stringify(a.src));
+  check(bad, b.src === 'data:spaced', 'the spaced name did not resolve: ' + JSON.stringify(b.src));
+  check(bad, reads === 2, 'reads for the first view: ' + reads);
+  const c = mk('pic.png');
+  api.fixMdLinks({ querySelectorAll: function (sel) { return sel === 'a[href]' ? [] : [c]; } }, 'Guides');
+  check(bad, c.src === 'data:pdata' && reads === 2, 'a second view went back to the folder: ' + JSON.stringify([c.src, reads]));
+  return bad;
+});
+
+t('a rescan leaves files that did not change alone, and reads the ones that did', async function () {
+  const tree = { 'A.md': page('a1'), 'B.md': page('b1') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#A' }); await w.app.start(f.root);
+  const bad = [];
+  check(bad, f.ctl.reads['A.md'] === 1 && f.ctl.reads['B.md'] === 1, 'reads on activation: ' + JSON.stringify(f.ctl.reads));
+  tree['B.md'] = page('b2');
+  await w.app.forceRefresh();
+  check(bad, f.ctl.reads['A.md'] === 1, 'an unchanged page read again on the rescan: ' + f.ctl.reads['A.md']);
+  check(bad, f.ctl.reads['B.md'] === 2, 'the changed page reads: ' + f.ctl.reads['B.md']);
+  check(bad, w.app.pages['A'].content === 'a1' && w.app.pages['B'].content === 'b2', 'what the index holds afterwards: ' + JSON.stringify([w.app.pages['A'].content, w.app.pages['B'].content]));
+  return bad;
+});
+
+t('a rewrite that keeps the size still busts the cache, and our own save always does', async function () {
+  const tree = { 'A.md': page('one'), 'B.md': page('six') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#A' }); await w.app.start(f.root);
+  const bad = [];
+  tree['B.md'] = { bytes: Buffer.from('seven', 'utf8'), modified: tree['A.md'].modified }; // same length as before on some shares, and an old-looking timestamp
+  await w.app.forceRefresh();
+  check(bad, w.app.pages['B'].content === 'seven', 'size matched so the rewrite was skipped: ' + w.app.pages['B'].content);
+  tree['A.md'].modified = 1; // coarse timestamps: a share that rounds them to the second
+  await w.app.openEditor(); w.editor().value = 'mine'; await w.app.saveEditor(); await settle();
+  check(bad, textOf(tree['A.md']) === 'mine', 'disk after the save: ' + textOf(tree['A.md']));
+  tree['A.md'].modified = 1;
+  await w.app.forceRefresh();
+  check(bad, w.app.pages['A'].content === 'mine', 'the index resurrected the pre-save text: ' + w.app.pages['A'].content);
+  return bad;
+});
+
+t('the scan cache cannot hide what someone else saved while you edit', async function () {
+  const tree = { 'A.md': page('mine\n') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#A' }); await w.app.start(f.root);
+  w.app.cache['A.md'].src = 'stale\n'; // a warm cache holding an older copy than the disk
+  const bad = [];
+  await w.app.openEditor();
+  tree['A.md'] = page('theirs\n');
+  await w.app.pollLive();
+  check(bad, w.alert() !== '', 'no warning about their save: ' + JSON.stringify(w.alert()));
+  w.app.mergeIncoming();
+  check(bad, w.editor().value.includes('theirs'), 'the merge worked from the cache instead of the disk: ' + JSON.stringify(w.editor().value));
+  return bad;
+});
+
+t('the poll stamp and the scan stamp are the same stamp, whatever order the folder lists its files in', async function () {
+  const pic = page('p'), basics = page('b'), home = page('h'); // the very same file nodes in both trees: same size, same timestamp
+  const w1 = makeApp({ hash: '#Home' }); await w1.app.start(fakeFolder('A', { 'Home.md': home, Guides: { 'Basics.md': basics, 'pic.png': pic } }).root);
+  const f2 = fakeFolder('A', { Guides: { 'pic.png': pic, 'Basics.md': basics }, 'Home.md': home }); // same folder, same files, listed the other way round
+  const w2 = makeApp({ hash: '#Home' }); await w2.app.start(f2.root);
+  const bad = [];
+  check(bad, w2.app.stamp === w1.app.stamp, 'the same folder scanned in another order looks like a change:\n  ' + w1.app.stamp + '\n  ' + w2.app.stamp);
+  check(bad, (await w2.app.folderStamp(f2.root)) === w1.app.stamp, 'the poll stamp drifted from the scan stamp');
+  return bad;
+});
+
+t('the poll waits longer after a stamp walk that took longer, and never less than 5 s', async function () {
+  const tree = { 'Home.md': page('v1'), 'B.md': page('b') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
+  const bad = [];
+  await w.app.pollLive();
+  check(bad, w.app.pollEvery >= 5000 && w.app.pollEvery < 5100, 'poll gap after an instant walk: ' + w.app.pollEvery);
+  f.ctl.slowStat = async function () { await wait(20); }; // a share where one stat costs 20 ms
+  await w.app.pollLive();
+  check(bad, w.app.pollEvery > 5020 && w.app.pollEvery < 60000, 'poll gap after a slow walk: ' + w.app.pollEvery);
   return bad;
 });
 

@@ -41,7 +41,8 @@ works from a plain `file://` double-click.
 - Mermaid diagrams — `` ```mermaid `` fenced blocks
 - Local images — `![alt](pic.png)` resolves against the page's folder and loads
   lazily from the `articles/` files (`data.js` stays text-only); in live-render
-  mode they are read from the picked folder; `http(s)` sources load normally;
+  mode a picture is read from the picked folder only when a page first shows it,
+  never during the scan; `http(s)` sources load normally;
   `png` `jpg` `gif` `svg` `webp`
 - Local HTML files — `[report](report.html)` resolves the same way but opens in
   a new tab (marked 📄): plain standalone files, not indexed (no sidebar/search/backlinks)
@@ -95,14 +96,31 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   computer shares one IndexedDB)
 - The **Bundled** button (shown in live mode) leaves live render and forgets
   the folder; **Live render** picks one again when you want it back
-- The folder is **checked for changes every 5 seconds** and re-read when the
-  tab regains focus, plus a **↻** button for manual refresh — a serverless
-  `file://` page has no real file watcher
+- The folder is **checked for changes every 5 seconds** (on a share too slow to
+  finish a check in 5 s the gap grows to fit it, up to a minute, so the wiki
+  stops queueing walks back to back on a drive that is already busy) and
+  re-read when the tab regains focus, plus a **↻** button for manual refresh —
+  a serverless `file://` page has no real file watcher
 - While the folder is being walked (startup, or right after picking it) the
   page shows a *Reading your folder…* note instead of sitting blank — on a
   shared network drive the first walk can take a while. Whenever a rescan
   is running, the **↻** button turns green and spins until the folder has
   been read again
+- The walk reads **up to 8 files at a time**, in folders too: on a share where
+  every "does this file exist / when did it change" is a round-trip, that is
+  the difference between minutes and seconds. The cap is deliberately modest —
+  past a dozen or so operations one SMB share starts thrashing and it only
+  gets slower
+- A rescan **only re-reads the files that changed**: a file whose timestamp and
+  size match what the last scan saw is not touched again. A tool that rewrites
+  a file keeping exactly the same size *and* timestamp would look untouched;
+  saving from the wiki always busts it, so your own edit is never read back
+  stale. Editing a page still checks the file on disk from scratch every time,
+  so "someone else saved this page" never depends on the cache
+- **Image bytes are never read while scanning**: an image is fetched from the
+  folder the first time a page shows it, and kept until that file changes. A
+  folder with a thousand pictures costs nothing up front, and the wiki stops
+  holding a copy of every one of them in memory
 - A reload only redraws the page when something actually changed, and folders
   you open or close in the sidebar stay as you left them — mid-browse, the
   background reload never slams your open folders shut

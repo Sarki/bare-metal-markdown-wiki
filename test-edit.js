@@ -2,7 +2,7 @@
 
 
 const grab = require('./test-grab.js');
-const api = (0, eval)('(function () { const imgExtRe = /\\.png$/i;' + ['fileAt', 'versionOf', 'readForEdit', 'saveFile', 'folderStamp', 'isIndexed', 'splitLines', 'matchLines', 'merge3'].map(grab).join('\n') +
+const api = (0, eval)('(function () { const imgExtRe = /\\.png$/i;' + ['fileAt', 'versionOf', 'readForEdit', 'saveFile', 'folderStamp', 'isIndexed', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'splitLines', 'matchLines', 'merge3'].map(grab).join('\n') +
   '\nreturn { readForEdit: readForEdit, saveFile: saveFile, folderStamp: folderStamp, merge3: merge3 }; })()');
 
 let clock = Date.now();
