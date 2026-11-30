@@ -343,8 +343,9 @@ img { max-width: 100%; border-radius: 6px; }
 
 /* button links inside articles — the @[label](target) markdown syntax:
    same skin as the topbar .btn, filled with the accent so CTAs stand out */
-#page a.btn { background: var(--accent); border-color: var(--accent); color: var(--on-accent); text-decoration: none; }
-#page a.btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+#page a.btn { text-decoration: none; }
+#page a.btn:not([class*="btn--"]) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); } /* accent blue only for uncolored buttons: :not keeps this rule from out-ranking every #page .btn--<color> below it, which the plain selector did — id+type+class beats id+class */
+#page a.btn:not([class*="btn--"]):hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 /* @[x](u){color} — text stays white, so the fills are the badge colors darkened where needed */
 #page .btn--green, .modal-card .btn--green  { background: #1a7f37; border-color: #1a7f37; color: #fff; }
 #page .btn--green:hover, .modal-card .btn--green:hover { background: #136729; border-color: #136729; }
@@ -828,6 +829,7 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
    then settles at the editor's end; the background keeps text from sliding under the buttons.
    Chrome insets a sticky bottom by the scroller's padding-bottom, so --padb is added back */
 .editor-bar { display: flex; gap: 8px; align-items: center; margin-top: 12px; padding: 6px 0; position: sticky; bottom: calc(0px - var(--padb, 0px)); z-index: 2; background: var(--bg); }
+#editSave { margin-left: auto; } /* pushes Save and Cancel to the right end, away from the Preview button — they used to sit adjacent and misclicks were real */
 .edit-msg { font-size: 13px; color: var(--muted); }
 .edit-preview {
   position: fixed; /* modal over everything: covers the topbar, the draft floats where the page was */

@@ -151,9 +151,10 @@ own formats: **alert** (`> [!NOTE]` and friends, each entry in its alert's
 colour), **fold** (foldable `::: fold` sections), **block** (named `::: blocks`)
 and **tabs** (a two-panel `::: tabs` scaffold), plus **badge** and
 **button** — the last two also list the colours, each entry shown in the colour
-it produces: a badge entry inserts a keyword that renders in that colour
-(anything you type after it keeps the colour, and entries follow the
-`badgeColors` list from `config.js`), a button entry adds the `{color}` suffix.
+it produces: a badge entry inserts the colour's own name — `@{green ` with the
+caret inside — so whatever you type next becomes green pill text (custom
+`badgeColors` names from `config.js` work the same way), a button entry adds
+the `{color}` suffix.
 Each inserts the snippet at the
 caret, wrapping whatever text you had selected. Its buttons show words instead
 of icons because the wiki

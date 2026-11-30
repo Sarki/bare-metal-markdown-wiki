@@ -1015,11 +1015,9 @@
       ] },
       { name: 'badges', title: 'Badge pill', items: [ // 'badges', not 'badge': EasyMDE puts the name on the button as a class, and the wiki's own .badge pill rules would grey it out and shrink its font. the colour items keep badge--x classes on purpose: that's what paints them
         { name: 'badge-plain', title: 'plain', b: '@{', a: '}', then: 'class="badge"' },
-      ].concat(Object.keys(bcols).map(function (c) {
-        var word = (bcols[c] || [])[0];
-        if (!word) return null; // a config colour with no keywords cannot colour anything
-        return { name: 'badge-' + c, title: c, className: 'badge--' + c, b: '@{' + word, a: '}', then: 'badge--' + c }; // the renderer's own class rides along, so the menu entry wears the wiki's colour (user.css included)
-      }).filter(Boolean)) },
+      ].concat(Object.keys(bcols).map(function (c) { // the colour NAME is what the renderer eats as a modifier, so clicking a colour inserts exactly that: @{green your text}
+        return { name: 'badge-' + c, title: c, className: 'badge--' + c, b: '@{' + c + ' ', a: '}', then: 'badge--' + c }; // the renderer's own class rides along, so the menu entry wears the wiki's colour (user.css included)
+      })) },
       { name: 'button', title: 'Button link', items: [
         { name: 'button-plain', title: 'plain', b: '@[', a: '](url)', then: 'class="btn"' },
       ].concat((window.MditExtras ? window.MditExtras.buttonColors : []).map(function (c) {
