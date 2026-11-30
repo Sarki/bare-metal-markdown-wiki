@@ -2,7 +2,7 @@
 
 
 const grab = require('./test-grab.js');
-const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
+const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'snapshotSeed', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
   'applyLive', 'showPage', 'walkDir', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'isIndexed',
   'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes',
   'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
@@ -35,6 +35,8 @@ const factory = (0, eval)(`(function (env) {
     route: route, refreshLive: refreshLive, pollLive: pollLive, openEditor: openEditor, saveEditor: saveEditor, cancelEditor: cancelEditor, chooseFolder: chooseFolder, leaveLive: leaveLive,
     mergeIncoming: mergeIncoming, showChanges: showChanges, pickConflict: pickConflict, previewEditor: previewEditor, createEntry: createEntry, deleteEntry: deleteEntry, folderStamp: folderStamp, moveEntry: moveEntry, hintTrigger: hintTrigger, imageBytes: imageBytes,
     async start(h) { applyLive(await loadLive(h)); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); route(); },
+    async restore(h) { loadBundled(); applyLive(await loadLive(h, snapshotSeed())); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); route(); }, // the startup auto-restore path, mirror of app.js start()
+    loadBundled: loadBundled, snapshotSeed: snapshotSeed,
     forceRefresh() { lastRefresh = 0; return refreshLive(); },
     get editing() { return editing; }, get pages() { return PAGES; }, get handle() { return liveHandle && liveHandle.name; }, get dirs() { return liveDirs; },
     get pollEvery() { return pollEvery; }, get images() { return IMAGES; }, get cache() { return scanCache; }, get stamp() { return liveStamp; }
@@ -1516,6 +1518,46 @@ t('the scan cache cannot hide what someone else saved while you edit', async fun
   check(bad, w.alert() !== '', 'no warning about their save: ' + JSON.stringify(w.alert()));
   w.app.mergeIncoming();
   check(bad, w.editor().value.includes('theirs'), 'the merge worked from the cache instead of the disk: ' + JSON.stringify(w.editor().value));
+  return bad;
+});
+
+t('the auto-restore seeds its first scan from the build snapshot: pages unchanged since the build are not re-read, changed ones are, and the stamp still matches the poll', async function () {
+  const home = page('h'), a = page('a');
+  const tree = { 'Home.md': home, 'A.md': a }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' });
+  w.env.bundled = [
+    { slug: 'Home', mtime: Math.floor(home.modified / 1000), src: 'h' }, // same text in the same second: the seed already IS the file
+    { slug: 'A', mtime: Math.floor(a.modified / 1000) - 5, src: 'old text' } // saved again after that build: the seed of it is stale
+  ];
+  await w.app.restore(f.root);
+  const bad = [];
+  check(bad, !f.ctl.reads['Home.md'], 'the scan re-read a page the snapshot already had: ' + f.ctl.reads['Home.md']);
+  check(bad, f.ctl.reads['A.md'] === 1, 'the page changed since the build was not re-read: ' + f.ctl.reads['A.md']);
+  check(bad, !/old text/.test(w.screen()), 'the stale snapshot text survived the scan');
+  check(bad, !/NOTFOUND/.test(w.screen()), 'a seeded page vanished from the index');
+  check(bad, (await w.app.folderStamp(f.root)) === w.app.stamp, 'the seeded scan and the poll no longer produce the same stamp');
+  const hm = w.app.cache['Home.md'];
+  check(bad, hm && hm.ms === home.modified, 'the seeded entry never took the file\'s real timestamp: ' + JSON.stringify(hm));
+  return bad;
+});
+
+t('snapshotSeed is shaped like the scan cache, quiet for a fresh build, warns when the snapshot is over a week old, and invents nothing without data.js', async function () {
+  const w = makeApp();
+  const now = Math.floor(Date.now() / 1000);
+  w.env.bundled = [{ slug: 'Sub/Home', mtime: now, src: 'h \u00e9' }];
+  w.app.loadBundled();
+  const seed = w.app.snapshotSeed();
+  const bad = [];
+  check(bad, seed && seed['Sub/Home.md'] && seed['Sub/Home.md'].src === 'h \u00e9' && seed['Sub/Home.md'].page.slug === 'Sub/Home', 'seed entry: ' + JSON.stringify(seed));
+  check(bad, seed && seed['Sub/Home.md'].size === Buffer.byteLength('h \u00e9', 'utf8'), 'the seed size is not the encoded byte length: ' + (seed && seed['Sub/Home.md'].size));
+  check(bad, !w.toastMsg(), 'a warning for a fresh snapshot: ' + w.toastMsg());
+  w.env.bundled = [{ slug: 'X', mtime: now - 8 * 86400, src: 'x' }];
+  w.app.loadBundled();
+  w.app.snapshotSeed(); // the warning rides the seeding: build the seed, then see what it said
+  check(bad, /week/.test(w.toastMsg() || ''), 'no warning for an eight-day-old snapshot: ' + w.toastMsg());
+  w.env.bundled = [];
+  w.app.loadBundled();
+  check(bad, w.app.snapshotSeed() === null, 'a seed invented out of no data.js');
   return bad;
 });
 
