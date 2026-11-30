@@ -41,7 +41,7 @@ works from a plain `file://` double-click.
 - Mermaid diagrams — `` ```mermaid `` fenced blocks
 - Local images — `![alt](pic.png)` resolves against the page's folder and loads
   lazily from the `articles/` files (`data.js` stays text-only); in live-render
-  mode a picture is read from the picked folder only when a page first shows it,
+  mode a picture is fetched from the picked folder only when a page shows it,
   never during the scan; `http(s)` sources load normally;
   `png` `jpg` `gif` `svg` `webp`
 - Local HTML files — `[report](report.html)` resolves the same way but opens in
@@ -117,10 +117,15 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   saving from the wiki always busts it, so your own edit is never read back
   stale. Editing a page still checks the file on disk from scratch every time,
   so "someone else saved this page" never depends on the cache
-- **Image bytes are never read while scanning**: an image is fetched from the
-  folder the first time a page shows it, and kept until that file changes. A
-  folder with a thousand pictures costs nothing up front, and the wiki stops
-  holding a copy of every one of them in memory
+- **Images are never touched by a scan or a poll** — not even their metadata.
+  The walks only *name* the image files the folder listing gives them (that is
+  what the editor's image completion lists). A page showing a picture costs one
+  cheap check of that file, and its bytes are read only the first time or when
+  it changed since — a picture replaced on the share shows up the next time a
+  page displays it. A folder with a thousand pictures adds nothing to the scan,
+  nothing to a poll, and the wiki stops holding a copy of every one of them in
+  memory. Side effect: images are not in the change-detection stamp, so a
+  purely image change never redraws the open page by itself
 - A reload only redraws the page when something actually changed, and folders
   you open or close in the sidebar stay as you left them — mid-browse, the
   background reload never slams your open folders shut

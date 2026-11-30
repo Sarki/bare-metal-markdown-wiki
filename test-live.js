@@ -400,7 +400,7 @@ test('the popup lists what the link form can point at: [[ pages, ![ images, ]( b
   const bad = [];
   const boxes = [], h = {};
   const PAGES = { 'Guides/Basics': {}, 'My Page': {}, 'Guides/Deep': {} }; // keys without an extension, exactly like the real index
-  const IMAGES = { 'My Pic.png': { ms: 1, size: 1 }, 'Guides/Sub Dir/Deep.png': { ms: 1, size: 1 } }; // entry-shaped, exactly as the live scan stores them
+  const IMAGES = { 'My Pic.png': {}, 'Guides/Sub Dir/Deep.png': {} }; // name-only entries, exactly as the live scan stores them now
   const api = (0, eval)('(function (escapeHtml, PAGES, IMAGES, document) { ' + ['hintTrigger', 'attachLinkHint'].map(grab).join('\n') + '; return { attachLinkHint: attachLinkHint }; })')(function (s) { return s; }, PAGES, IMAGES, { createElement: function () { const b = { className: '', style: {}, innerHTML: '', addEventListener: function () {}, remove: function () { b.gone = true; } }; boxes.push(b); return b; } });
   let text = '';
   const cm = {
@@ -1413,41 +1413,66 @@ t('the scan reads several files at once, never more than its share budget, and k
   return bad;
 });
 
-t('the scan never reads image bytes, and one view of an image reads them once', async function () {
+t('the scan never reads image bytes, one view reads them once, and the next view notices a changed file', async function () {
   const tree = { 'Home.md': page('h'), Guides: { 'pic.png': page('pdata') } }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
   const bad = [];
   check(bad, !f.ctl.reads['Guides/pic.png'], 'the scan read the image bytes: ' + f.ctl.reads['Guides/pic.png']);
   const e = w.app.images['Guides/pic.png'];
-  check(bad, e && e.ms && !e.src, 'the image entry is not the stat-only record it should be: ' + JSON.stringify(e));
+  check(bad, e && e.ms === undefined && !e.src, 'the scan left more than a name for the image: ' + JSON.stringify(e));
   const uri = await w.app.imageBytes('Guides/pic.png', e);
   const again = await w.app.imageBytes('Guides/pic.png', e);
   check(bad, uri === 'data:pdata' && again === uri, 'bytes handed to the page: ' + uri);
   check(bad, f.ctl.reads['Guides/pic.png'] === 1, 'image reads for two views: ' + f.ctl.reads['Guides/pic.png']);
+  tree.Guides['pic.png'] = page('pdata2'); // someone swaps the picture on the share
+  const third = await w.app.imageBytes('Guides/pic.png', e);
+  check(bad, third === 'data:pdata2', 'a changed image after a third view: ' + third);
+  check(bad, f.ctl.reads['Guides/pic.png'] === 2, 'the swapped image was not re-read: ' + f.ctl.reads['Guides/pic.png']);
+  await w.app.forceRefresh(); // a rescan must not lose the bytes already read
+  const fourth = await w.app.imageBytes('Guides/pic.png', e);
+  check(bad, fourth === 'data:pdata2' && f.ctl.reads['Guides/pic.png'] === 2, 'the rescan lost the image bytes already read: ' + f.ctl.reads['Guides/pic.png']);
+  return bad;
+});
+
+t('no walk ever stats an image, and image changes cannot move the stamp', async function () {
+  const tree = { 'Home.md': page('h'), Guides: { 'pic.png': page('pdata'), 'sub.png': page('sdata') } }; const f = fakeFolder('A', tree);
+  const statted = [];
+  f.ctl.slowStat = async function (p) { statted.push(p); };
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
+  const bad = [];
+  const before = await w.app.folderStamp(f.root);
+  check(bad, !statted.some(function (p) { return /\.png$/.test(p); }), 'a walk statted an image: ' + statted.join(','));
+  check(bad, Object.keys(w.app.images).sort().join(',') === 'Guides/pic.png,Guides/sub.png', 'the scan did not name the images it listed: ' + Object.keys(w.app.images).join(',')); // the editor completes from this list, names only
+  tree.Guides['pic.png'] = page('swapped'); delete tree.Guides['sub.png']; tree.Guides['new.png'] = page('new');
+  check(bad, (await w.app.folderStamp(f.root)) === before, 'an image swap, delete or add moved the stamp');
   return bad;
 });
 
 t('a live page asks the folder for an image only as it shows it, blank while waiting, and never twice', async function () {
   const tree = { Guides: { 'pic.png': page('pdata'), 'deep space.png': page('spaced') } };
   const f = fakeFolder('KB', tree);
-  const IMAGES = { 'Guides/pic.png': { ms: 1, size: 5 }, 'Guides/deep space.png': { ms: 1, size: 6 } }; // what the scan left behind: stats, no bytes
+  const IMAGES = { 'Guides/pic.png': {}, 'Guides/deep space.png': {} }; // what the scan leaves behind now: the name, nothing else
   let reads = 0;
-  const api = (0, eval)('(function (IMAGES, liveHandle, fileToDataURI) {' + ['fixMdLinks', 'absPath', 'normalizeParts', 'decodeLinkRef', 'imageBytes', 'fileAt'].map(grab).join('\n') + '; return { fixMdLinks: fixMdLinks }; })')(
-    IMAGES, f.root, async function (file, name) { reads++; return 'data:' + file.bytes.toString('utf8'); }); // the real fileToDataURI needs a FileReader; the stub stands in with the same signature
+  const api = (0, eval)('(function (IMAGES, mode, liveHandle, fileToDataURI) {' + ['fixMdLinks', 'absPath', 'normalizeParts', 'decodeLinkRef', 'imageBytes', 'fileAt'].map(grab).join('\n') + '; return { fixMdLinks: fixMdLinks }; })')(
+    IMAGES, 'live', f.root, async function (file, name) { reads++; return 'data:' + file.bytes.toString('utf8'); }); // the real fileToDataURI needs a FileReader; the stub stands in with the same signature
   const mk = function (s) { const im = { src: s, getAttribute: function (k) { return k === 'src' ? im.src : null; }, removeAttribute: function (k) { if (k === 'src') im.src = ''; } }; return im; };
-  const a = mk('pic.png'), b = mk('deep%20space.png'), gone = mk('elsewhere.png'); // a page in Guides/ showing a plain name, a spaced name, and an image the scan never saw
+  const a = mk('pic.png'), b = mk('deep%20space.png'), gone = mk('elsewhere.png'); // a page in Guides/ showing a plain name, a spaced name, and an image the folder does not even have
   const view = { querySelectorAll: function (sel) { return sel === 'a[href]' ? [] : [a, b, gone]; } };
   const bad = [];
   api.fixMdLinks(view, 'Guides');
-  check(bad, a.src === '' && b.src === '', 'a live image kept a half-resolved src while the share is still reading: ' + JSON.stringify([a.src, b.src]));
-  check(bad, gone.src === 'articles/Guides/elsewhere.png', 'an image outside the scan, bundled mode: ' + gone.src);
+  check(bad, a.src === '' && b.src === '' && gone.src === '', 'a live image kept a half-resolved src while the share is still reading: ' + JSON.stringify([a.src, b.src, gone.src]));
   await settle();
   check(bad, a.src === 'data:pdata', 'no bytes after the read: ' + JSON.stringify(a.src));
   check(bad, b.src === 'data:spaced', 'the spaced name did not resolve: ' + JSON.stringify(b.src));
+  check(bad, gone.src === '', 'the missing image ended up with: ' + JSON.stringify(gone.src)); // the read rejects quietly and the alt text just stays: retried at the next render, like a missing page link
   check(bad, reads === 2, 'reads for the first view: ' + reads);
   const c = mk('pic.png');
   api.fixMdLinks({ querySelectorAll: function (sel) { return sel === 'a[href]' ? [] : [c]; } }, 'Guides');
   check(bad, c.src === 'data:pdata' && reads === 2, 'a second view went back to the folder: ' + JSON.stringify([c.src, reads]));
+  const bundled = (0, eval)('(function (IMAGES, mode) {' + ['fixMdLinks', 'absPath', 'normalizeParts', 'decodeLinkRef'].map(grab).join('\n') + '; return { fixMdLinks: fixMdLinks }; })')({}, 'bundled');
+  const d = mk('pic.png');
+  bundled.fixMdLinks({ querySelectorAll: function (sel) { return sel === 'a[href]' ? [] : [d]; } }, 'Guides');
+  check(bad, d.src === 'articles/Guides/pic.png', 'bundled mode points an image at: ' + d.src);
   return bad;
 });
 

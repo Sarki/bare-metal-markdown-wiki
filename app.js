@@ -49,7 +49,7 @@
   const WIKI = window.WIKI || {}; // settings live in config.js; every key has a built-in default
   let RAW = [];                 // [{slug, mtime, content}]
   let PAGES = {};               // slug -> {slug,title,folder,tags,mtime,content,links}
-  let IMAGES = {};              // "folder/file.png" (KB-root-relative) -> {ms,size,src?}: the bytes only get read when a page shows the image
+  let IMAGES = {};              // "folder/file.png" (KB-root-relative) -> {ms?,size?,src?}: the walks only name the images they list, and imageBytes stats/reads them at view time
   let scanCache = {};           // path -> {ms,size,...} from the last scan: a file whose timestamp and size match was already read, so a rescan only reads what changed
   let STEM = {};                // lowercased filename stem -> [slugs]
   let mode = 'bundled';
@@ -376,11 +376,10 @@
       const s = im.getAttribute('src');
       if (!s || /^(https?:|file:|data:)/i.test(s)) return; // no extension filter: the browser renders whatever format it supports
       const abs = absPath(decodeLinkRef(s), base);
-      const e = IMAGES[abs];
-      if (!e) { im.src = 'articles/' + abs; return; } // bundled mode: the snapshot never holds image bytes, so point at the articles/ files and let the browser lazy-load them — shortcut: 'articles' must match build.sh's KB dir, read from settings if it ever becomes configurable
-      if (e.src) { im.src = e.src; return; } // already read for a page shown earlier
-      im.removeAttribute('src'); // live mode reads the bytes now: no half-resolved src to flash a broken icon while a slow share is still reading, just the alt text
-      imageBytes(abs, e).then(function (uri) { im.src = uri; }, function () { delete e.p; }); // the file left the folder since this page was rendered: retried at the next render, like a missing page link
+      if (mode !== 'live') { im.src = 'articles/' + abs; return; } // bundled mode: the snapshot never holds image bytes, so point at the articles/ files and let the browser lazy-load them — shortcut: 'articles' must match build.sh's KB dir, read from settings if it ever becomes configurable
+      const e = IMAGES[abs] || (IMAGES[abs] = {}); // images ride no walk at all, so this entry is only what earlier views left behind, or blank; a file that isn't really there makes imageBytes reject, and the alt text just stays
+      if (e.src) im.src = e.src; else im.removeAttribute('src'); // bytes from an earlier view paint at once while imageBytes stats in the background and swaps in a changed file; a fresh one shows its alt text while a slow share reads, no half-resolved src to flash a broken icon
+      imageBytes(abs, e).then(function (uri) { if (uri !== im.getAttribute('src')) im.src = uri; }, function () {}); // the file left the folder since this page was rendered: retried at the next render, like a missing page link
     });
   }
   function highlightCode(pageNode) {
@@ -719,7 +718,7 @@
     return parts.sort().join('\n') + '\n';
   }
   async function loadLive(handle) {
-    const live = { stamp: '', raw: [], images: {}, dirs: [], cache: {}, prev: handle === liveHandle ? scanCache : {} }; // prev is the last scan's record of every file; a brand-new folder has none
+    const live = { stamp: '', raw: [], images: {}, dirs: [], cache: {}, prev: handle === liveHandle ? scanCache : {}, prevImg: handle === liveHandle ? IMAGES : {} }; // prev is the last scan's record of every md file; prevImg keeps the image entries' already-read bytes across a rescan
     await walkDir(handle, '', live);
     live.dirs.sort();
     live.raw.sort(function (a, b) { return a.slug < b.slug ? -1 : 1; }); // a concurrent walk finishes files in whatever order the share answers, so the index is put back in slug order: search order and ambiguous wikilinks stay the same from one scan to the next
@@ -732,7 +731,7 @@
     await walkStats(dir, '', acc);
     return stampOf(acc.dirs, acc.files);
   }
-  async function walkStats(dir, prefix, acc) { // the poll's cheap pass: one stat per indexed file, no contents read
+  async function walkStats(dir, prefix, acc) { // the poll's cheap pass: one stat per markdown file, no contents read; images are invisible to it, so a thousand pictures add nothing to a poll cycle — imageBytes re-checks one when a page shows it
     await Promise.all((await entriesOf(dir)).map(async function (e) { // every entry starts at once; the gate is what keeps the share at 8 ops
       if (e.kind === 'directory') { acc.dirs.push(prefix + e.name); return walkStats(e, prefix + e.name + '/', acc); } // folder names in the stamp too: an empty folder appearing or vanishing has to count as a change
       if (!isIndexed(e.name)) return;
@@ -884,26 +883,32 @@
   }
   const imgExtRe = extRe(WIKI.imageExts); // bundled mode has no filter at all — the browser paints any format it supports
   const fileExtRe = extRe(WIKI.fileExts, 'zip|tar|gz|tgz|bz2|xz|7z|rar|msg|eml|xls|xlsx|doc|docx|csv|pdf'); // extensions offered as attachments: bundled hrefs point straight at the articles/ files, live mode reads the bytes only when the link is clicked
-  // one md-or-image filter for every folder walk, so stamp and content can never drift apart
-  const isIndexed = function (n) { return /\.md$/i.test(n) || imgExtRe.test(n); };
-  async function walkDir(handle, prefix, live) { // the content walk: one stat per file, contents only for the files changed since the last scan, and image bytes not at all — see fixMdLinks
+  // both walks share this filter, so the stamp and the content can never disagree about what counts; images are deliberately out — see walkDir and imageBytes
+  const isIndexed = function (n) { return /\.md$/i.test(n); };
+  async function walkDir(handle, prefix, live) { // the content walk: one stat per markdown file, contents only for the files changed since the last scan; images are only named here — no stat, no read, the walk never touches their bytes
     await Promise.all((await entriesOf(handle)).map(async function (e) { // every entry starts at once; the gate keeps the share at 8 ops, so nesting folders cannot multiply the load
       const path = prefix + e.name;
       if (e.kind === 'directory') { live.dirs.push(path); return walkDir(e, path + '/', live); } // sibling folders are walked at the same time
-      if (!isIndexed(e.name)) return;
+      if (!isIndexed(e.name)) { if (imgExtRe.test(e.name)) live.images[path] = live.prevImg[path] || {}; return; } // the listing already gave the name, so an image costs nothing to know about: it lands in the list the editor completes from, and an entry read by a page earlier keeps its bytes across the rescan
       const f = await statOf(e);
       const hit = live.prev[path];
       const entry = hit && hit.ms === f.lastModified && hit.size === f.size ? hit : { ms: f.lastModified, size: f.size }; // size joins the timestamp: a share that rounds mtimes still busts the cache on a rewrite
       live.cache[path] = entry;
-      if (!/\.md$/i.test(e.name)) { live.images[path] = entry; return; }
       if (entry.src === undefined) entry.src = await readOf(f);
       if (!entry.page) entry.page = { slug: path.replace(/\.md$/i, ''), path: path, mtime: Math.floor(entry.ms / 1000), src: entry.src };
       live.raw.push(entry.page);
     }));
   }
-  function imageBytes(abs, entry) { // one read per image, shared by every <img> that shows it, kept on the entry so the next page view is instant: live mode has no articles/ URL to point at
-    if (!entry.p) entry.p = fileAt(liveHandle, abs).then(function (h) { return h.getFile(); }).then(function (f) { return fileToDataURI(f, abs); }).then(function (uri) { entry.src = uri; return uri; }); // the resolved URI stays on the entry: the next page showing this image is painted straight away, no second read and no blank beat
-    return entry.p;
+  function imageBytes(abs, entry) { // the walk never touches an image, so this is where one shows up: every view of it costs one stat, and the bytes are re-read only when that stat differs from the last view's — a picture someone replaced on the share appears the next time a page shows it, and an unchanged one costs nothing beside the stat; live mode has no articles/ URL to point at
+    if (entry.p) return entry.p; // while a call for this image is in flight, the other <img> asking for it joins that one instead of starting another
+    const p = fileAt(liveHandle, abs).then(function (h) { return h.getFile(); }).then(function (f) {
+      if (entry.src && entry.ms === f.lastModified && entry.size === f.size) return entry.src; // same stat as the last view: what we hold are still its bytes, skip the read
+      entry.ms = f.lastModified; entry.size = f.size;
+      return fileToDataURI(f, abs).then(function (uri) { entry.src = uri; return uri; });
+    });
+    entry.p = p;
+    p.then(function () { delete entry.p; }, function () { delete entry.p; }); // a settled promise would freeze the freshness check, so only a call still in flight is shared
+    return p;
   }
   async function fileToDataURI(f, name) {
     const ext = name.split('.').pop().toLowerCase();
