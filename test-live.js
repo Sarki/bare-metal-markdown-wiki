@@ -365,19 +365,59 @@ test('saving over their save on other lines merges and saves', async function ()
   if (bad.length) throw new Error(bad.join('\n  '));
 });
 
-test('hintTrigger spots a half-typed link right at the caret: [[word gives slugs, [x](word gives .md files, anything else gives nothing', function () {
+test('hintTrigger spots a half-typed link right at the caret: [[word gives pages, ![alt](word gives images, [x](word gives either, anything else gives nothing', function () {
   const w = makeApp({});
   const bad = [], ht = w.app.hintTrigger;
   let r = ht('See [[G'); // the real caller passes line-start → caret, so start is a column in that slice
-  check(bad, r && r.word === 'G' && r.start === 6 && r.ext === '', '[[G: ' + JSON.stringify(r));
+  check(bad, r && r.word === 'G' && r.start === 6 && r.ext === '' && r.close === ']]' && r.list === 'pages', '[[G: ' + JSON.stringify(r));
   r = ht('[[');
   check(bad, r && r.word === '' && r.start === 2, 'bare [[ : ' + JSON.stringify(r));
   r = ht('[text](Gui');
-  check(bad, r && r.word === 'Gui' && r.start === 7 && r.ext === '.md', '](: ' + JSON.stringify(r));
+  check(bad, r && r.word === 'Gui' && r.start === 7 && r.ext === '.md' && r.close === ')' && r.list === 'both', '](: ' + JSON.stringify(r));
+  r = ht('![pic](My P');
+  check(bad, r && r.word === 'My P' && r.start === 7 && r.list === 'media' && r.ext === '' && r.close === ')', 'image form: ' + JSON.stringify(r));
+  r = ht('![](');
+  check(bad, r && r.list === 'media' && r.word === '' && r.start === 4, 'image form, empty alt: ' + JSON.stringify(r));
+  check(bad, ht('![alt with space](a b').word === 'a b', 'alt text with spaces still reaches the path');
+  check(bad, ht('[x]] and ![p](im').list === 'media', 'an image form after a stray ]] still completes as media');
   check(bad, ht('[[a|b') === null, 'alias [[a|b still completes');
   check(bad, ht('[[done]] next') === null, 'word after a closed [[done]] completes');
   check(bad, ht('plain text (paren)') === null, 'a plain word with parens completes');
-  check(bad, ht('[x](a b') === null, '](: a space ends the target');
+  check(bad, ht('![pic](a.png) and plain') === null, 'a closed image completes nothing');
+  check(bad, ht('[x](a b').word === 'a b', '](: a space is part of the name now');
+  check(bad, ht('](') !== null && ht('](').word === '', '](: bare completes');
+  r = ht('[[My Fil');
+  check(bad, r && r.word === 'My Fil', '[[ with a space in the slug: ' + JSON.stringify(r));
+  return bad;
+});
+
+test('the popup lists what the link form can point at: [[ pages, ![ images, ]( both, and a pick closes the link', function () {
+  const bad = [];
+  const boxes = [], h = {};
+  const PAGES = { 'Guides/Basics': {}, 'My Page': {}, 'Guides/Deep': {} }; // keys without an extension, exactly like the real index
+  const IMAGES = { 'My Pic.png': 'x', 'Guides/Sub Dir/Deep.png': 'y' };
+  const api = (0, eval)('(function (escapeHtml, PAGES, IMAGES, document) { ' + ['hintTrigger', 'attachLinkHint'].map(grab).join('\n') + '; return { attachLinkHint: attachLinkHint }; })')(function (s) { return s; }, PAGES, IMAGES, { createElement: function () { const b = { className: '', style: {}, innerHTML: '', addEventListener: function () {}, remove: function () { b.gone = true; } }; boxes.push(b); return b; } });
+  let text = '';
+  const cm = {
+    on: function (ev, fn) { h[ev] = fn; },
+    getOption: function () { return false; },
+    getCursor: function () { return { line: 0, ch: text.length }; },
+    getRange: function (from, to) { return text.slice(0, to.ch); }, // line start -> caret, like the real caller
+    replaceRange: function (s, from, to) { text = text.slice(0, from.ch) + s + text.slice(to.ch); },
+    cursorCoords: function () { return { left: 0, bottom: 0 }; },
+    getWrapperElement: function () { return { appendChild: function () {} }; }
+  };
+  api.attachLinkHint(cm);
+  const shown = function (t) { text = t; h.cursorActivity(); const b = boxes.filter(function (x) { return !x.gone; }).pop(); return b ? b.innerHTML.split('<div').filter(Boolean) : []; };
+  check(bad, shown('[[Deep').join(',') === 'Guides/Deep', 'a wikilink offers an image next to the page: ' + shown('[[Deep').join(','));
+  check(bad, shown('![](My P').join(',') === 'My Pic.png', 'the image form does not offer the scanned images: ' + shown('![](My P').join(','));
+  const both = shown('[x](My P').join(',');
+  check(bad, both.indexOf('My Page') !== -1 && both.indexOf('My Pic.png') !== -1, ']( offers neither the page nor the image: ' + both);
+  check(bad, shown('[[done]] next').length === 0, 'a closed [[done]] still shows a list');
+  text = '![pic](My P'; h.cursorActivity(); h.keydown(null, { key: 'Enter', preventDefault: function () {} });
+  check(bad, text === '![pic](My Pic.png)', 'picking an image left: ' + JSON.stringify(text));
+  text = '[x](Basics'; h.cursorActivity(); h.keydown(null, { key: 'Enter', preventDefault: function () {} });
+  check(bad, text === '[x](Guides/Basics.md)', 'picking a page lost its .md: ' + JSON.stringify(text));
   return bad;
 });
 

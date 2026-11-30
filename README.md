@@ -168,13 +168,16 @@ or clicking Preview again. Nothing is fetched from the internet. The **Save** an
 buttons stay pinned to the bottom of the window while you scroll a long file,
 and so does the formatting toolbar, right under the top bar.
 
-While you type a link, the editor offers **autocomplete** for page names: after
-`[[` it lists the pages whose name contains what you typed (completing to the
-bare slug), and after `[text](` it lists the files (completing to the path with
-`.md` and the closing `)`). Click an entry, or use ↑ ↓ and Enter/Tab; Esc closes
-the list. The list is the wiki's own page index, so it follows renames and new
+While you type a link, the editor offers **autocomplete** for file names (names
+with spaces included): after `[[` it lists the pages whose name contains what you
+typed (completing to the bare slug), after `![alt](` it lists the **images** it
+found in the folder, and after `[text](` it lists both (completing to the path,
+plus `.md` for a page — an image already carries its extension — and the closing
+`)`). Click an entry, or use ↑ ↓ and Enter/Tab; Esc closes
+the list. The list is the wiki's own index, so it follows renames and new
 files with no setup, and it works on huge folders because only the matches are
-shown.
+shown. The offline snapshot lists pages only: `data.js` carries the `.md` files,
+never the images.
 
 Put the wiki on a shared network drive and several people can work on it with
 no server: everyone opens `index.html` from the drive in Chrome or Edge and
@@ -387,6 +390,10 @@ Link resolution:
   no `..`, case-sensitive.
 - Plain `.md` links are relative to the current page's folder
   (`./` and `../` work; a leading `/` is root-absolute), case-sensitive.
+- Spaces in a file or folder name work in every link form — `[[My Page]]`,
+  `[x](My File.md)`, `![pic](Some Dir/My Pic.png)`, attachments included. Plain
+  Markdown normally needs `<My File.md>` or `%20` there; the wiki encodes them
+  for you, and both spellings keep working.
 
 ## How it works
 

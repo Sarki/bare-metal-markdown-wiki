@@ -12,8 +12,8 @@ global.md = md;
 const grab = require('./test-grab.js');
 const STEMS = {};
 global.STEM = {}; global.PAGES = {};
-(0, eval)([grab('escapeHtml'), grab('markHits'), grab('resolveSlug'), grab('outsideCode'), grab('WIKI_LINK_RE'), grab('normalizeParts'), grab('absPath'), grab('extRe'),
-           grab('wikiLinks'), grab('withFootnotes'), grab('isSearchShortcut'), grab('usesDarkScheme'), grab('nextTheme'), grab('uiDict'), grab('tr')].join('\n') + '\n;global.nextTheme=nextTheme;global.isSearchShortcut=isSearchShortcut;global.usesDarkScheme=usesDarkScheme;global.withFootnotes=withFootnotes;global.wikiLinks=wikiLinks;global.absPath=absPath;global.extRe=extRe;global.markHits=markHits;global.tr=tr;');
+(0, eval)([grab('escapeHtml'), grab('markHits'), grab('resolveSlug'), grab('outsideCode'), grab('WIKI_LINK_RE'), grab('normalizeParts'), grab('absPath'), grab('resolveMdPath'), grab('decodeLinkRef'), grab('extRe'),
+           grab('wikiLinks'), grab('encodeLinkSpaces'), grab('withFootnotes'), grab('isSearchShortcut'), grab('usesDarkScheme'), grab('nextTheme'), grab('uiDict'), grab('tr')].join('\n') + '\n;global.nextTheme=nextTheme;global.isSearchShortcut=isSearchShortcut;global.usesDarkScheme=usesDarkScheme;global.withFootnotes=withFootnotes;global.wikiLinks=wikiLinks;global.encodeLinkSpaces=encodeLinkSpaces;global.absPath=absPath;global.extRe=extRe;global.markHits=markHits;global.tr=tr;global.decodeLinkRef=decodeLinkRef;');
 ['Home', 'Guides/Basics', 'Guides/Nope'].forEach(function (s) {
   global.PAGES[s] = { slug: s };
   const k = s.split('/').pop().toLowerCase();
@@ -28,6 +28,10 @@ const cases = [
   ['fence protects wiki links',     'x\n```\n[[Basics]]\n```\ny',                     'code>[[Basics]'],
   ['backtick span protects links',  'see `[[Home]]` here',                            '[[Home]]', '!<span class="broken-wiki">'],
   ['inline backticks inside fence', 'a\n```html\npress `<kbd>x</kbd>` code\n[[Basics]]\n```', '[[Basics]]'],
+  ['space in a .md link',           '[x](My File.md)',                                'href="My%20File.md"', '!>[x]('],
+  ['space in an image',             '![pic](My Pic.png)',                             'src="My%20Pic.png"'],
+  ['link title keeps its spaces',   '[x](My File.md "a title")',                      'href="My%20File.md"', 'title="a title"'],
+  ['fence protects link spaces',    '```\n[x](My File.md)\n```',                      '[x](My File.md)'],
   ['footnote ref outside code',     'claim.[^a]\n\n[^a]: def',                         '<sup id="fnref-1">'],
   ['footnote def not eaten in fence','```\n[^a]: def\n```\n',                           'code>[^a]: def', '!class="footnotes"'],
   ['footnote ref in fence kept',    '```\n[^a]\n```',                                   '[^a]'],
@@ -35,7 +39,7 @@ const cases = [
 ];
 let bad = 0;
 for (const c of cases) {
-  const html = withFootnotes(wikiLinks(c[1]));
+  const html = withFootnotes(encodeLinkSpaces(wikiLinks(c[1]))); // exactly renderMarkdown's chain
   const ok = c.slice(2).every(function (s) {
     return s.charAt(0) === '!' ? !html.includes(s.slice(1)) : html.includes(s);
   });
@@ -50,6 +54,15 @@ const pathCases = [ // image/.md refs resolve against the page's folder
   ['pic.png#frag', 'Guides', 'Guides/pic.png'],
   ['pic.png', '', 'pic.png'],
 ];
+for (const [t, want] of [['My%20File.md', 'My File.md'], ['a%2Bb.md', 'a+b.md'], ['bad%zz.md', 'bad%zz.md']]) { // %20 from the encoder, hand-typed %xx, and a malformed escape left as typed
+  const got = decodeLinkRef(t);
+  if (got !== want) { bad++; console.log('FAIL: decodeLinkRef ' + JSON.stringify(t) + ' -> ' + JSON.stringify(got) + ', want ' + JSON.stringify(want)); }
+}
+global.PAGES['My File'] = { slug: 'My File' }; // slugs carry no .md, exactly like the real index
+{ // the path fixMdLinks walks for [x](My File.md): decoded ref, then the slug lookup
+  const s = resolveMdPath(decodeLinkRef('My%20File.md'), '');
+  if (s !== 'My File') { bad++; console.log('FAIL: a spaced link resolves to ' + JSON.stringify(s)); }
+}
 for (const [t, base, want] of pathCases) {
   const got = absPath(t, base);
   if (got !== want) { bad++; console.log('FAIL: absPath ' + JSON.stringify(t) + ' @ ' + JSON.stringify(base) + ': got ' + JSON.stringify(got) + ', want ' + JSON.stringify(want)); }

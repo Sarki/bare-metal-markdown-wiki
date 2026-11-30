@@ -256,6 +256,9 @@
     const abs = absPath(t, base).replace(/\.md$/i, '');
     return PAGES[abs] ? abs : null;
   }
+  function decodeLinkRef(h) { // undo the %20 encodeLinkSpaces added, plus any hand-typed %xx: the folder/file names on disk carry real spaces (malformed escapes stay as typed)
+    try { return decodeURIComponent(h); } catch (e) { return h; }
+  }
 
   // ---------- index ----------
   function buildIndex() {
@@ -345,7 +348,14 @@
     }
     return html;
   }
-  function renderMarkdown(src) { return withFootnotes(wikiLinks(src)); }
+  function encodeLinkSpaces(src) { // CommonMark refuses an unquoted link destination with a space: [x](My File.md) doesn't even parse as a link. Encode the spaces first and markdown-it accepts it; a destination already spelled <My File.md> or with %20 is left alone, and so is a link title's spaces
+    return outsideCode(src, function (s) {
+      return s.replace(/(!?)\]\(([^()[\]\s<][^"']*?)(\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\)/g, function (m, bang, dest, title) {
+        return bang + '](' + dest.replace(/ /g, '%20') + (title || '') + ')';
+      });
+    });
+  }
+  function renderMarkdown(src) { return withFootnotes(encodeLinkSpaces(wikiLinks(src))); }
 
   // ---------- post-render ----------
   function fixMdLinks(pageNode, base) {
@@ -353,14 +363,16 @@
       const h = a.getAttribute('href');
       if (!h || h.charAt(0) === '#') return;
       if (/^(https?:|mailto:|file:)/i.test(h)) { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); a.classList.add('ext-link'); } // external + file: links: keep the wiki in place
-      else if (/\.md($|#|\?)/i.test(h)) { const s = resolveMdPath(h, base); if (s) a.setAttribute('href', '#' + encodeURIComponent(s)); }
-      else if (/\.html?($|#|\?)/i.test(h)) { const abs = absPath(h, base); if (abs) { a.setAttribute('href', 'articles/' + abs); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); a.classList.add('html-file'); } } // local HTML files leave the frame: new tab, like external links
-      else if (fileExtRe.test(absPath(h, base))) { const abs = absPath(h, base); a.setAttribute('href', 'articles/' + abs); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); a.classList.add('file-link'); } // attachments: no download attribute on purpose — the browser opens what it natively speaks (pdf, csv) and saves the rest
+      else { const ref = decodeLinkRef(h); // local refs only: the PAGES/IMAGES keys and the files on disk carry real spaces, not %20
+        if (/\.md($|#|\?)/i.test(ref)) { const s = resolveMdPath(ref, base); if (s) a.setAttribute('href', '#' + encodeURIComponent(s)); }
+        else if (/\.html?($|#|\?)/i.test(ref)) { const abs = absPath(ref, base); if (abs) { a.setAttribute('href', 'articles/' + abs); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); a.classList.add('html-file'); } } // local HTML files leave the frame: new tab, like external links
+        else if (fileExtRe.test(absPath(ref, base))) { const abs = absPath(ref, base); a.setAttribute('href', 'articles/' + abs); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); a.classList.add('file-link'); } // attachments: no download attribute on purpose — the browser opens what it natively speaks (pdf, csv) and saves the rest
+      }
     });
     pageNode.querySelectorAll('img[src]').forEach(function (im) { // local images resolve against the page folder, same as .md links; live mode holds the bytes in IMAGES, bundled mode points at the articles/ files so they lazy-load
       const s = im.getAttribute('src');
       if (!s || /^(https?:|file:|data:)/i.test(s)) return; // no extension filter: the browser renders whatever format it supports
-      const abs = absPath(s, base);
+      const abs = absPath(decodeLinkRef(s), base);
       im.src = IMAGES[abs] || 'articles/' + abs; // shortcut: 'articles' must match build.sh's KB dir — read from settings if it ever becomes configurable
     });
   }
@@ -1037,20 +1049,23 @@
       return kids.length === 1 ? kids[0] : { name: g.name, title: g.title, children: kids };
     });
   }
-  function hintTrigger(before) { // text from line start to caret: does it end in a half-typed link worth completing? [[word gives bare slugs, [x](word gives filenames with .md
+  function hintTrigger(before) { // text from line start to caret: does it end in a half-typed link worth completing? [[word gives pages, ![alt](word gives the images, [x](word gives both
     var m = /\[\[([^\[\]|]*)$/.exec(before); // the | of [[slug|alias]] ends the completion word
-    if (m) return { start: before.length - m[1].length, word: m[1], ext: '' };
-    m = /\]\(([^()\s]*)$/.exec(before);
-    if (m) return { start: before.length - m[1].length, word: m[1], ext: '.md' };
+    if (m) return { start: before.length - m[1].length, word: m[1], ext: '', close: ']]', list: 'pages' };
+    m = /!\[[^\]\n]*\]\(([^()]*)?$/.exec(before);
+    if (m) return { start: before.length - (m[1] || '').length, word: m[1] || '', ext: '', close: ')', list: 'media' };
+    m = /\]\(([^()\s][^()]*)?$/.exec(before); // spaces allowed now: file names really carry them; a ( or ) still ends the target
+    if (m) return { start: before.length - (m[1] || '').length, word: m[1] || '', ext: '.md', close: ')', list: 'both' };
     return null;
   }
-  function attachLinkHint(cm) { // the [[ / ]( link autocomplete: a filterable page list straight from the live PAGES index
+  function attachLinkHint(cm) { // the [[ / ]( / ![]( link autocomplete: a filterable list built from the live PAGES and IMAGES indexes
     let box = null, hits = [], sel = 0, trig = null;
     const close = function () { if (box) { box.remove(); box = null; } };
     const pick = function () {
       const cur = cm.getCursor();
-      const close2 = trig.ext ? ')' : ']]'; // ]( wants a file name, [[ wants the bare slug; completing the closing pair both finishes the link and stops refresh from reopening the list around the just-picked word
-      cm.replaceRange(hits[sel] + trig.ext + close2, { line: cur.line, ch: trig.start }, cur);
+      const hit = hits[sel];
+      const tail = trig.ext && !IMAGES[hit] ? trig.ext : ''; // a page slug still needs its .md; a scanned image path already carries its extension (checked in IMAGES, not by regex: a slug can end in a dot)
+      cm.replaceRange(hit + tail + trig.close, { line: cur.line, ch: trig.start }, cur); // closing the pair finishes the link and keeps refresh from reopening the list around the just-picked word
       close();
     };
     const paint = function () {
@@ -1065,7 +1080,8 @@
       const t = hintTrigger(cm.getRange({ line: cur.line, ch: 0 }, cur));
       if (!t) return close();
       const lower = t.word.toLowerCase();
-      hits = Object.keys(PAGES).filter(function (p) { return p.toLowerCase().indexOf(lower) !== -1; }).sort();
+      const pool = t.list === 'pages' ? Object.keys(PAGES) : t.list === 'media' ? Object.keys(IMAGES) : Object.keys(PAGES).concat(Object.keys(IMAGES)); // a wikilink never points at an image, ![ ]( only ever does, a plain ]( takes either — page keys carry no extension, image keys always do, so nothing collides
+      hits = pool.filter(function (p) { return p.toLowerCase().indexOf(lower) !== -1; }).sort();
       if (!hits.length) return close();
       if (!box) {
         box = document.createElement('div'); box.className = 'cm-hint';
