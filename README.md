@@ -120,8 +120,9 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   page render, with how long it took. A step that has started and not come
   back reads *not finished*, which is how you see what a slow load is waiting
   on, and one that threw reads *failed*. The log holds the load that opened
-  the folder plus the latest re-read only, and opening another folder starts
-  it afresh. The 5 s poll is left out. `node make-stress-folder.js <folder>` writes
+  the folder plus the latest re-read, both whole whatever the folder's size,
+  and the last 2,000 steps of page views; opening another folder starts it
+  afresh. The 5 s poll is left out. `node make-stress-folder.js <folder>` writes
   a folder to try it on: four 200 MB files and 10,000 small ones
 - The walk reads **up to 8 files at a time**, in folders too: on a share where
   every "does this file exist / when did it change" is a round-trip, that is

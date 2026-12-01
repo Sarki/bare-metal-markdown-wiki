@@ -2,7 +2,7 @@
 
 
 const grab = require('./test-grab.js');
-const api = (0, eval)('(function () { const imgExtRe = /\\.png$/i; let showAllText = false; let loadLog = [], loadLogOpen = false, rereadSteps = null;' + ['heavyTextBytes', 'loadLogMax', 'logStep', 'endStep', 'stepText', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'chromeSaveTempFile', 'listsAsText', 'watchedFile', 'fileAt', 'versionOf', 'readForEdit', 'saveFile', 'stampHeader', 'folderStamp', 'isIndexed', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'splitLines', 'matchLines', 'merge3'].map(grab).join('\n') +
+const api = (0, eval)('(function () { const imgExtRe = /\\.png$/i; let showAllText = false; let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null;' + ['heavyTextBytes', 'looseStepsMax', 'logStep', 'dropFromLoadLog', 'endStep', 'stepText', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'chromeSaveTempFile', 'listsAsText', 'watchedFile', 'fileAt', 'versionOf', 'readForEdit', 'saveFile', 'stampHeader', 'folderStamp', 'isIndexed', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'splitLines', 'matchLines', 'merge3'].map(grab).join('\n') +
   '\nreturn { setShowAllText: function (on) { showAllText = on; }, readForEdit: readForEdit, saveFile: saveFile, folderStamp: folderStamp, merge3: merge3 }; })()');
 
 let clock = Date.now();
