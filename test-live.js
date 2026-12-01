@@ -5,7 +5,7 @@ const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
   'applyLive', 'sameTextFiles', 'syncLeave', 'folderOf', 'showPage', 'listDir', 'pageNamed', 'readBeforeItChanged', 'statFile', 'dirsAtOnce', 'wholeWalk', 'nearFocus', 'inTurn', 'walkLayers', 'showLayer', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText',
-  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'focusClickedFolder', 'looseStepsMax', 'logStep', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
+  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'focusClickedFolder', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
   const el = env.el, location = env.location, document = env.document, window = env.window || {};
@@ -14,6 +14,7 @@ const factory = (0, eval)(`(function (env) {
   const IDB = { get: async function () { return env.remembered; }, set: async function (k) { env.savedKey = k; }, del: async function () { env.forgot = true; } };
   function loadBundled() { RAW = env.bundled || []; BUNDLED = Object.create(null); RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; }); IMAGES = {}; TEXTRAW = []; folderTexts = { folder: null, items: [] }; } // env.bundled is the stand-in for data.js's PAGES_BUNDLED
   let RAW = [], BUNDLED = Object.create(null), PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], lastRefresh = 0, pollEvery = 5000, scanCache = {}, liveStamp = '', editing = null, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null;
+  const navigator = { clipboard: { writeText: async function (text) { env.clipboard = text; } } };
   const setTimeout = function () { return 0; }, clearTimeout = function () {}; // the toast's 2.5s auto-hide must not keep the test process awake
   let landingPage = env.landingPage || '';
   let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null;
@@ -39,7 +40,7 @@ const factory = (0, eval)(`(function (env) {
     mergeIncoming: mergeIncoming, showChanges: showChanges, pickConflict: pickConflict, previewEditor: previewEditor, createEntry: createEntry, deleteEntry: deleteEntry, folderStamp: folderStamp, moveEntry: moveEntry, hintTrigger: hintTrigger, imageBytes: imageBytes, pageText: pageText,
     async start(h) { loadBundled(); applyLive(await loadLive(h)); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); return route(); }, // loadBundled first, like boot: the data.js text is what indexes live pages nobody has opened yet; route's promise resolves once the lazy read of the page on screen has landed
     async restore(h) { loadBundled(); buildIndex(); setMode('bundled'); route(); await showFolder(h); }, // the startup auto-restore path, mirror of app.js start(): snapshot GUI first, folder walk second
-    loadBundled: loadBundled, showLoadLog: showLoadLog, hideLoadLog: hideLoadLog,
+    loadBundled: loadBundled, showLoadLog: showLoadLog, hideLoadLog: hideLoadLog, copyLoadLog: copyLoadLog,
     async boot() { loadBundled(); buildIndex(); setMode(mode); route(); const h = await IDB.get(dirKey); if (h) await showFolder(h, true); },
     forceRefresh(showProgress) { lastRefresh = 0; return refreshLive(showProgress); },
     clickFolderRow(path, isOpen) { const row = { open: isOpen, getAttribute() { return path; } }; focusClickedFolder({ target: { closest(selector) { return selector === 'summary' ? { parentNode: row } : null; } } }); },
@@ -55,7 +56,7 @@ function page(text) { return { bytes: Buffer.isBuffer(text) ? text : Buffer.from
 function textOf(f) { return f.bytes.toString('utf8'); }
 function isFile(n) { return Buffer.isBuffer(n.bytes); }
 function fakeFolder(name, tree) {
-  const ctl = { hold: new Set(), pending: [], failOnce: new Set(), failAlways: new Set(), failStat: new Set(), holdWrite: new Set(), pendingWrites: [], reads: {}, samples: {}, failSampleOnce: new Set(), slowStat: null };
+  const ctl = { hold: new Set(), pending: [], failOnce: new Set(), failAlways: new Set(), failStat: new Set(), holdWrite: new Set(), pendingWrites: [], reads: {}, samples: {}, holdSamples: false, heldSamples: [], failSampleOnce: new Set(), slowStat: null };
   function dir(node, prefix) {
     return {
       kind: 'directory',
@@ -80,7 +81,7 @@ function fakeFolder(name, tree) {
         return {
           lastModified: f.modified,
           size: snap.length, // a real File has one, and the scan's unchanged-file cache keys on it
-          slice(a, b) { const part = snap.subarray(a, b); return { async arrayBuffer() { ctl.samples[p] = (ctl.samples[p] || 0) + 1; if (ctl.failSampleOnce.delete(p)) throw new Error('NotReadableError'); return part.buffer.slice(part.byteOffset, part.byteOffset + part.length); } }; },
+          slice(a, b) { const part = snap.subarray(a, b); return { async arrayBuffer() { ctl.samples[p] = (ctl.samples[p] || 0) + 1; if (ctl.failSampleOnce.delete(p)) throw new Error('NotReadableError'); if (ctl.holdSamples) await new Promise(function (r) { ctl.heldSamples.push(r); }); return part.buffer.slice(part.byteOffset, part.byteOffset + part.length); } }; },
           bytes: snap, // so a stub File handed to another stub's write() keeps its exact bytes, like a real Blob
           async text() {
             ctl.reads[p] = (ctl.reads[p] || 0) + 1; // every fetch of the bytes, so a test can tell a stat from a read
@@ -1841,76 +1842,77 @@ t('a remembered folder that reads cleanly opens live', async function () {
 });
 
 t('a text file is sampled once: rescans and polls of an unchanged folder do not sample it again', async function () {
-  const f = fakeFolder('A', { 'Home.md': page('home'), 'notes.txt': page('hello') });
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'notes.memo': page('hello') });
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
   await w.app.forceRefresh(); await w.app.pollLive(); await w.app.forceRefresh(); await settle();
   const bad = [];
-  check(bad, f.ctl.samples['notes.txt'] === 1, 'samples of notes.txt: ' + f.ctl.samples['notes.txt']);
-  check(bad, w.app.files.indexOf('/notes.txt') !== -1, 'not listed: ' + JSON.stringify(w.app.files));
+  check(bad, f.ctl.samples['notes.memo'] === 1, 'samples of notes.memo: ' + f.ctl.samples['notes.memo']);
+  check(bad, w.app.files.indexOf('/notes.memo') !== -1, 'not listed: ' + JSON.stringify(w.app.files));
   return bad;
 });
 
 t('a text file whose first sample failed is sampled again by the next scan and listed', async function () {
-  const f = fakeFolder('A', { 'Home.md': page('home'), 'notes.txt': page('hello') });
-  f.ctl.failSampleOnce.add('notes.txt');
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'notes.memo': page('hello') });
+  f.ctl.failSampleOnce.add('notes.memo');
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
   const bad = [];
-  check(bad, w.app.files.indexOf('/notes.txt') === -1, 'listed although its sample failed: ' + JSON.stringify(w.app.files));
+  check(bad, w.app.files.indexOf('/notes.memo') === -1, 'listed although its sample failed: ' + JSON.stringify(w.app.files));
   await w.app.forceRefresh(); await settle();
-  check(bad, f.ctl.samples['notes.txt'] === 2, 'samples of notes.txt: ' + f.ctl.samples['notes.txt']);
-  check(bad, w.app.files.indexOf('/notes.txt') !== -1, 'still not listed after the second sample: ' + JSON.stringify(w.app.files));
+  check(bad, f.ctl.samples['notes.memo'] === 2, 'samples of notes.memo: ' + f.ctl.samples['notes.memo']);
+  check(bad, w.app.files.indexOf('/notes.memo') !== -1, 'still not listed after the second sample: ' + JSON.stringify(w.app.files));
   return bad;
 });
 
-t('a text file sampled by a scan that then failed on another file is listed by the next clean scan', async function () {
-  const f = fakeFolder('A', { 'Home.md': page('home'), 'notes.txt': page('hello') });
-  f.ctl.failSampleOnce.add('notes.txt');
+t('a text file whose sample failed, followed by a scan that failed on another file, is listed by the next clean scan', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'notes.memo': page('hello') });
+  f.ctl.failSampleOnce.add('notes.memo');
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
   let failed = false;
   f.ctl.slowStat = function (p) { if (p === 'Home.md' && !failed) { failed = true; return new Promise(function (res, rej) { setImmediate(function () { setImmediate(function () { rej(new Error('NotReadableError')); }); }); }); } return Promise.resolve(); };
   const bad = [];
   check(bad, (await w.app.forceRefresh()) === false, 'the second scan did not fail'); await settle();
-  check(bad, f.ctl.samples['notes.txt'] === 2, 'samples of notes.txt after the failed scan: ' + f.ctl.samples['notes.txt']);
+  check(bad, f.ctl.samples['notes.memo'] === 1, 'a scan that died while statting still sampled: samples of notes.memo ' + f.ctl.samples['notes.memo']);
   f.ctl.slowStat = null;
   await w.app.forceRefresh(); await settle();
-  check(bad, w.app.files.indexOf('/notes.txt') !== -1, 'not listed after a clean scan: ' + JSON.stringify(w.app.files));
+  check(bad, f.ctl.samples['notes.memo'] === 2, 'samples of notes.memo after the clean scan: ' + f.ctl.samples['notes.memo']);
+  check(bad, w.app.files.indexOf('/notes.memo') !== -1, 'not listed after a clean scan: ' + JSON.stringify(w.app.files));
   return bad;
 });
 
 t('a file whose retried sample turns out binary costs no redraw of the open page', async function () {
-  const f = fakeFolder('A', { 'Home.md': page('home'), 'blob.bin': page(Buffer.from([0, 1, 2, 3])) });
-  f.ctl.failSampleOnce.add('blob.bin');
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'blob.dat': page(Buffer.from([0, 1, 2, 3])) });
+  f.ctl.failSampleOnce.add('blob.dat');
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
   const before = w.env.pageRenders;
   await w.app.forceRefresh(); await settle();
   const bad = [];
-  check(bad, f.ctl.samples['blob.bin'] === 2, 'the retry did not happen, so the test proves nothing: samples of blob.bin ' + f.ctl.samples['blob.bin']);
+  check(bad, f.ctl.samples['blob.dat'] === 2, 'the retry did not happen, so the test proves nothing: samples of blob.dat ' + f.ctl.samples['blob.dat']);
   check(bad, w.env.pageRenders === before, 'page renders went ' + before + ' -> ' + w.env.pageRenders);
   return bad;
 });
 
 t('a file listed late while another stops being text at the same time and count: the list follows', async function () {
-  const tree = { 'Home.md': page('home'), 'a.txt': page('late text'), 'b.txt': page('was text') }; const f = fakeFolder('A', tree);
-  f.ctl.failSampleOnce.add('a.txt');
+  const tree = { 'Home.md': page('home'), 'a.memo': page('late text'), 'b.memo': page('was text') }; const f = fakeFolder('A', tree);
+  f.ctl.failSampleOnce.add('a.memo');
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
   const bad = [];
-  check(bad, JSON.stringify(w.app.files) === '["/b.txt"]', 'setup: ' + JSON.stringify(w.app.files));
-  tree['b.txt'].bytes = Buffer.from([0, 1, 2, 3]);
+  check(bad, JSON.stringify(w.app.files) === '["/b.memo"]', 'setup: ' + JSON.stringify(w.app.files));
+  tree['b.memo'].bytes = Buffer.from([0, 1, 2, 3]);
   await w.app.forceRefresh(); await settle();
-  check(bad, JSON.stringify(w.app.files) === '["/a.txt"]', 'the list did not follow: ' + JSON.stringify(w.app.files));
+  check(bad, JSON.stringify(w.app.files) === '["/a.memo"]', 'the list did not follow: ' + JSON.stringify(w.app.files));
   return bad;
 });
 
 t('once a late-sampled file is listed, later refreshes and polls redraw nothing', async function () {
-  const f = fakeFolder('A', { 'Home.md': page('home'), 'notes.txt': page('hello'), 'other.txt': page('there') });
-  f.ctl.failSampleOnce.add('notes.txt');
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'notes.memo': page('hello'), 'other.memo': page('there') });
+  f.ctl.failSampleOnce.add('notes.memo');
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
   const r0 = w.env.pageRenders;
   await w.app.forceRefresh(); await settle();
   const r1 = w.env.pageRenders;
   await w.app.forceRefresh(); await w.app.pollLive(); await w.app.forceRefresh(); await settle();
   const bad = [];
-  check(bad, w.app.files.indexOf('/notes.txt') !== -1, 'not listed: ' + JSON.stringify(w.app.files));
+  check(bad, w.app.files.indexOf('/notes.memo') !== -1, 'not listed: ' + JSON.stringify(w.app.files));
   check(bad, r1 === r0 + 1, 'listing the late file should cost one redraw: ' + r0 + ' -> ' + r1);
   check(bad, w.env.pageRenders === r1, 'the same list was redrawn: ' + r1 + ' -> ' + w.env.pageRenders);
   return bad;
@@ -1926,13 +1928,13 @@ t('text files that answer in another order on the next scan are the same list: n
 });
 
 t('a text file rewritten as binary at another size stops being listed', async function () {
-  const tree = { 'Home.md': page('home'), 'notes.txt': page('hello') }; const f = fakeFolder('A', tree);
+  const tree = { 'Home.md': page('home'), 'notes.memo': page('hello') }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
   const bad = [];
-  check(bad, w.app.files.indexOf('/notes.txt') !== -1, 'not listed at first: ' + JSON.stringify(w.app.files));
-  tree['notes.txt'] = page(Buffer.from([0, 1, 2, 3, 4, 5, 6, 7]));
+  check(bad, w.app.files.indexOf('/notes.memo') !== -1, 'not listed at first: ' + JSON.stringify(w.app.files));
+  tree['notes.memo'] = page(Buffer.from([0, 1, 2, 3, 4, 5, 6, 7]));
   await w.app.pollLive(); await settle();
-  check(bad, w.app.files.indexOf('/notes.txt') === -1, 'binary now, still listed: ' + JSON.stringify(w.app.files));
+  check(bad, w.app.files.indexOf('/notes.memo') === -1, 'binary now, still listed: ' + JSON.stringify(w.app.files));
   return bad;
 });
 
@@ -2334,16 +2336,16 @@ t('load log: a read that has not come back shows as not finished, and gets its d
 });
 
 t('load log: with All text files on, the scan logs the 4 KB sample it takes of each other file, and the full read when one is opened', async function () {
-  const f = fakeFolder('A', { 'Home.md': page('v1'), 'notes.txt': page('hello'), 'blob.dat': page(Buffer.from([0, 1, 2])) });
+  const f = fakeFolder('A', { 'Home.md': page('v1'), 'notes.memo': page('hello'), 'blob.dat': page(Buffer.from([0, 1, 2])) });
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
   const bad = [];
   w.app.showLoadLog();
   const lines = w.logLines();
-  check(bad, lines.some(function (l) { return /^read first 4 KB  notes\.txt  \d+ ms  text$/.test(l); }), 'no sample line for notes.txt: ' + JSON.stringify(lines));
+  check(bad, lines.some(function (l) { return /^read first 4 KB  notes\.memo  \d+ ms  text$/.test(l); }), 'no sample line for notes.memo: ' + JSON.stringify(lines));
   check(bad, lines.some(function (l) { return /^read first 4 KB  blob\.dat  \d+ ms  not text$/.test(l); }), 'no sample line for blob.dat: ' + JSON.stringify(lines));
-  check(bad, lines.some(function (l) { return /^read text for search  notes\.txt  \d+ ms  5 bytes$/.test(l); }), 'the search read of the folder on screen is not logged: ' + JSON.stringify(lines));
-  await w.go('#/notes.txt'); await settle();
-  check(bad, w.logLines().some(function (l) { return /^read text file  notes\.txt  \d+ ms  5 bytes$/.test(l); }), 'opening the text file logged no read: ' + JSON.stringify(w.logLines()));
+  check(bad, lines.some(function (l) { return /^read text for search  notes\.memo  \d+ ms  5 bytes$/.test(l); }), 'the search read of the folder on screen is not logged: ' + JSON.stringify(lines));
+  await w.go('#/notes.memo'); await settle();
+  check(bad, w.logLines().some(function (l) { return /^read text file  notes\.memo  \d+ ms  5 bytes$/.test(l); }), 'opening the text file logged no read: ' + JSON.stringify(w.logLines()));
   return bad;
 });
 
@@ -2964,6 +2966,71 @@ t('a first walk that ended under an open editor leaves the folder whole when a l
   releaseC(); await settle();
   check(bad, pagesOf(w) === WHOLE, 'pages after the write landed, before any poll: ' + pagesOf(w) + '; stamp ' + JSON.stringify(w.app.stamp));
   check(bad, w.noteMsg() === null && !w.env.el('refresh').classList.has('scanning'), 'nothing is reading, yet the note or the spinning refresh is up: note ' + JSON.stringify(w.noteMsg()));
+  return bad;
+});
+
+t('load log: the copy button puts every row of the log on the clipboard, one per line, and shows that it did', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('v1'), notes: { 'a.md': page('four') } });
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; };
+  w.app.loadBundled(); await w.go('#Home'); await w.app.chooseFolder(); await settle();
+  const bad = [];
+  w.app.copyLoadLog(); await settle();
+  check(bad, typeof w.env.clipboard === 'string' && /^open folder  A  \d+ ms\nlist folder  \/  \d+ ms  2 entries\n/.test(w.env.clipboard), 'copied with the panel closed: ' + JSON.stringify((w.env.clipboard || '').slice(0, 120)));
+  w.app.showLoadLog();
+  check(bad, w.env.clipboard === w.logLines().join('\n'), 'the clipboard and the panel differ: ' + (w.env.clipboard || '').split('\n').length + ' lines copied, ' + w.logLines().length + ' rows shown');
+  check(bad, w.env.el('loadLogCopy').classList.has('copied'), 'the button does not show that the log was copied');
+  return bad;
+});
+
+t('with All text files on, the file name decides first: images and known binary files cost nothing, known text files cost one stat, and only a file whose extension says nothing is sampled', async function () {
+  const binary = page(Buffer.from([0, 1, 2]));
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'pic.png': binary, 'pack.zip': binary, 'manual.pdf': binary, 'notes.txt': page('n'), 'query.sql': page('select 1'), 'data.csv': page('a,b'), 'memo.xyz': page('plain words'), 'blob.dat': binary, 'README': page('read me') });
+  const w = makeApp({ hash: '#Home', showAllText: true }); w.env.pick = async function () { return f.root; };
+  w.app.loadBundled(); await w.go('#Home'); await w.app.chooseFolder(); await settle();
+  w.app.showLoadLog();
+  const bad = [], named = function (step) { return rowsOf(w, step).map(function (l) { return l.split('  ')[1]; }).sort().join(); };
+  check(bad, named('stat file') === 'Home.md,README,blob.dat,data.csv,memo.xyz,notes.txt,query.sql', 'files statted: ' + named('stat file'));
+  check(bad, named('read first 4 KB') === 'README,blob.dat,memo.xyz', 'files sampled: ' + named('read first 4 KB'));
+  check(bad, w.app.files.slice().sort().join() === '/README,/data.csv,/memo.xyz,/notes.txt,/query.sql', 'text files listed: ' + w.app.files.slice().sort().join());
+  check(bad, !!w.app.images['pic.png'], 'the image is no longer known to pages');
+  const stamp = await w.app.folderStamp(f.root);
+  check(bad, !/pic\.png|pack\.zip|manual\.pdf/.test(stamp) && /notes\.txt/.test(stamp), 'the poll\'s stamp: ' + JSON.stringify(stamp));
+  return bad;
+});
+
+t('with All text files on, no file is sampled before every folder is listed and every file statted, and the pages are whole on screen while the samples run', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'top.xyz': page('t'), Sub: { 'c.md': page('c'), 'mid.xyz': page('m'), Deep: { 'd.md': page('d'), 'low.xyz': page('l') } } });
+  f.ctl.holdSamples = true;
+  const w = makeApp({ hash: '#Home', showAllText: true }); w.env.pick = async function () { return f.root; }; w.go('#Home');
+  const opening = w.app.chooseFolder(); await settle();
+  w.app.showLoadLog();
+  const bad = [], kinds = w.logLines().map(function (l) { return l.split('  ')[0]; });
+  const firstSample = kinds.indexOf('read first 4 KB'), lastWalk = Math.max(kinds.lastIndexOf('list folder'), kinds.lastIndexOf('stat file'));
+  check(bad, f.ctl.heldSamples.length === 3, 'setup: samples in flight: ' + f.ctl.heldSamples.length);
+  check(bad, rowsOf(w, 'list folder').length === 3 && rowsOf(w, 'stat file').length === 6, 'listings ' + rowsOf(w, 'list folder').length + ', stats ' + rowsOf(w, 'stat file').length + ' before the first sample landed');
+  check(bad, firstSample > lastWalk, 'a sample started at row ' + firstSample + ', before the last listing or stat at row ' + lastWalk);
+  check(bad, Object.keys(w.app.pages).sort().join() === 'Home,Sub/Deep/d,Sub/c', 'pages on screen while the samples hang: ' + Object.keys(w.app.pages).sort().join());
+  f.ctl.holdSamples = false; f.ctl.heldSamples.splice(0).forEach(function (r) { r(); }); await opening; await settle();
+  check(bad, w.app.files.slice().sort().join() === '/Sub/Deep/low.xyz,/Sub/mid.xyz,/top.xyz' && !!w.app.stamp, 'after the samples: files ' + w.app.files.slice().sort().join() + ', stamp ' + !!w.app.stamp);
+  return bad;
+});
+
+t('a page opened while the walk has stats queued is read before the stats still waiting their turn', async function () {
+  const tree = { 'Home.md': page('home'), 'Other.md': page('other text'), big: {} };
+  for (let i = 10; i < 30; i++) tree.big['p' + i + '.md'] = page('x');
+  const f = fakeFolder('A', tree), held = [];
+  f.ctl.slowStat = function (p) { return /^big\//.test(p) ? new Promise(function (r) { held.push(r); }) : null; };
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.go('#Home');
+  const opening = w.app.chooseFolder(); await settle();
+  const bad = [];
+  check(bad, held.length === 8, 'setup: stats in flight: ' + held.length);
+  w.go('#Other'); await settle();
+  held.splice(0, 1).forEach(function (r) { r(); }); await settle();
+  w.app.showLoadLog();
+  const started = w.logLines().map(function (l) { return l.split('  ').slice(0, 2).join(' '); }).filter(function (step) { return /^(stat file big\/|read page Other)/.test(step); });
+  check(bad, started[8] === 'read page Other.md', 'what took the first free slot after 8 stats: ' + started[8]);
+  f.ctl.slowStat = null; held.splice(0).forEach(function (r) { r(); }); await opening; await settle();
+  check(bad, /other text/.test(w.screen()) && Object.keys(w.app.pages).length === 22, 'screen: ' + w.screen().slice(0, 60) + ', pages ' + Object.keys(w.app.pages).length);
   return bad;
 });
 

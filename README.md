@@ -123,7 +123,8 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   the folder plus the latest re-read, both whole whatever the folder's size
   and each including whatever else ran while it did, and the last 2,000
   steps of page views made between loads; opening another folder starts it
-  afresh. The 5 s poll is left out. `node make-stress-folder.js <folder>` writes
+  afresh. The 5 s poll is left out. A button beside the panel's close button
+  copies the whole log to the clipboard, one step per line. `node make-stress-folder.js <folder>` writes
   a folder to try it on: four 200 MB files and 10,000 small ones
 - The walk reads **up to 8 files at a time**, in folders too: on a share where
   every "does this file exist / when did it change" is a round-trip, that is
@@ -133,10 +134,12 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
 - The first walk of a folder goes **one layer at a time**, in a fixed order:
   the folders of a layer are listed (one round-trip each, up to 8 at once)
   and their folder and page names go on screen straight from the listing;
-  then the files of that layer are statted, and sampled when *All text
-  files* is on; only then is the next layer down listed. Until its stat
-  lands a page shows without a date, and a non-`.md` text file is not listed
-  yet, because only its sample says whether it is text. Inside a layer, the
+  then the files of that layer are statted; only then is the next layer
+  down listed. Until its stat lands a page shows without a date, and a
+  non-`.md` text file is not listed yet. With *All text files* on, the files
+  whose name does not say what they are get sampled last of all, once every
+  folder is listed and every file statted. A page you open while the walk
+  has reads waiting goes to the front of the queue. Inside a layer, the
   folder of the page you open, or of the sidebar folder you unfold, goes
   first together with the path down to it; a deep page still waits for the
   layers above it. While the walk runs, a folder not reached yet shows empty,
@@ -186,11 +189,15 @@ has no menu and the bundled snapshot is used instead.
 
 In live mode the sidebar has an **All text files** checkbox. With it on, the
 wiki also lists every other text file in the folder (`.txt`, `.js`, `.json`,
-`.csv`, …) and opens it as highlighted source. A file counts as text when its
-first 4 KB contain no NUL byte and are valid UTF-8. To find that out, every
-scan checks every other file, images included, and reads its first 4 KB the
-first time and again whenever its time or size changes; the background poll
-only checks. A changed image then counts as a change to the folder. Files
+`.csv`, …) and opens it as highlighted source. The file name decides first:
+a known text extension (`.txt`, `.log`, `.csv`, `.json`, `.xml`, `.sql`,
+`.svg`, source code, …) is listed for the cost of one stat, and images and
+known binary types (`.zip`, `.pdf`, Office files, media, …) are left out
+without being touched. Only a file whose extension says nothing is read: it
+counts as text when its first 4 KB contain no NUL byte and are valid UTF-8,
+checked the first time and again whenever its time or size changes; the
+background poll only stats. A binary file wearing a text extension is
+therefore listed, and shows as garbage. Files
 whose name starts with a dot (`.env`) and files inside a dot folder (`.git`)
 are left out of this, not checked and not listed, unless they are `.md` pages. Search covers these
 files only in the folder of the file on screen; a file over 1 MB matches by
