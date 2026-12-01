@@ -2,8 +2,8 @@
 
 
 const grab = require('./test-grab.js');
-const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'snapshotSeed', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
-  'applyLive', 'sameTextFiles', 'showPage', 'walkDir', 'showFolder', 'restoreFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'isIndexed',
+const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
+  'applyLive', 'sameTextFiles', 'showPage', 'walkDir', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'isIndexed',
   'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes',
   'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'isTextSample', 'chromeSaveTempFile', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
@@ -19,7 +19,7 @@ const factory = (0, eval)(`(function (env) {
   let FILES = {}, TEXTRAW = [], showAllText = !!env.showAllText, folderTexts = { folder: null, items: [] }, textRender = null;
   function highlightCode() {} function addCopyButtons() {}
   function closeNav() {} function renderSidebar() {} function renderTags() {} function placeToc() {} function markActive() {}
-  function setMode(m) { env.label = m === 'live' ? liveHandle.name : 'bundled'; el('mode').textContent = m === 'live' ? 'live · ' + liveHandle.name : 'bundled'; }
+  function setMode(m) { env.label = m === 'live' ? liveHandle.name : 'bundled'; el('mode').textContent = m === 'live' ? 'live · ' + liveHandle.name : 'bundled'; ['refresh', 'leave'].forEach(function (id) { el(id).classList.toggle('hidden', m !== 'live'); }); } // mirrors the real setMode's button states
   function crumbHtml(slug) { return '<nav>' + slug + '</nav>'; }
   function escapeHtml(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
   function outLinks() { return new Set(); }
@@ -37,9 +37,9 @@ const factory = (0, eval)(`(function (env) {
     route: route, refreshLive: refreshLive, pollLive: pollLive, openEditor: openEditor, saveEditor: saveEditor, cancelEditor: cancelEditor, chooseFolder: chooseFolder, leaveLive: leaveLive,
     mergeIncoming: mergeIncoming, showChanges: showChanges, pickConflict: pickConflict, previewEditor: previewEditor, createEntry: createEntry, deleteEntry: deleteEntry, folderStamp: folderStamp, moveEntry: moveEntry, hintTrigger: hintTrigger, imageBytes: imageBytes,
     async start(h) { applyLive(await loadLive(h)); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); route(); },
-    async restore(h) { loadBundled(); applyLive(await loadLive(h, snapshotSeed())); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); route(); }, // the startup auto-restore path, mirror of app.js start()
-    loadBundled: loadBundled, snapshotSeed: snapshotSeed,
-    async boot() { loadBundled(); await restoreFolder(); buildIndex(); setMode(mode); route(); },
+    async restore(h) { loadBundled(); buildIndex(); setMode('bundled'); route(); await showFolder(h); }, // the startup auto-restore path, mirror of app.js start(): snapshot GUI first, folder walk second
+    loadBundled: loadBundled,
+    async boot() { loadBundled(); buildIndex(); setMode(mode); route(); const h = await IDB.get(dirKey); if (h) await showFolder(h, true); },
     forceRefresh(showProgress) { lastRefresh = 0; return refreshLive(showProgress); },
     setShowAllText(on) { showAllText = on; },
     get files() { return Object.keys(FILES); }, get folderTexts() { return folderTexts; }, get mode() { return mode; },
@@ -113,7 +113,8 @@ function makeApp(opts) {
   const els = {}; let html = ''; let editorEls = null;
   function mk() {
     return { innerHTML: '', value: '', textContent: '', scrollTop: 0, readOnly: false, disabled: false, selectionStart: 0, selectionEnd: 0, scrolledTo: false,
-      classList: { add() {}, remove() {}, toggle() {} }, focus() {}, scrollIntoView() { this.scrolledTo = true; }, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; } };
+      classList: (function () { const s = new Set(); return { add(c) { s.add(c); }, remove(c) { s.delete(c); }, toggle(c, on) { if (on === undefined) { if (s.has(c)) s.delete(c); else s.add(c); } else if (on) s.add(c); else s.delete(c); }, has(c) { return s.has(c); } }; })(), // real enough that the loading-note overlay's hidden state can be asserted
+      focus() {}, scrollIntoView() { this.scrolledTo = true; }, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; } };
   }
   const pageEl = mk();
   Object.defineProperty(pageEl, 'innerHTML', {
@@ -131,6 +132,8 @@ function makeApp(opts) {
     editor() { return env.el('editText'); },
     msg() { const m = env.el('editMsg'); return m ? m.textContent : null; },
     toastMsg() { const t = els.toast; return t ? t.textContent : null; },
+    hidden(id) { const e = els[id]; return !e || e.classList.has('hidden'); },
+    noteMsg() { const n = els.loadNote; return n && n.textContent && !n.classList.has('hidden') ? n.textContent : null; },
     alert() { const a = env.el('editAlert'); return a ? a.innerHTML : null; },
     conflicts() { const c = env.el('editConflicts'); return c ? c.innerHTML : null; },
     go(hash) { env.location.hash = hash; app.route(); }
@@ -151,6 +154,37 @@ test('baseline: an edit is saved and the saved text is shown', async function ()
   check(bad, /^Saved\./.test(w.toastMsg() || ''), 'no centered overlay after Save: ' + JSON.stringify(w.toastMsg()));
   check(bad, /build/.test(w.toastMsg() || ''), 'no build reminder in the overlay: ' + JSON.stringify(w.toastMsg()));
   if (bad.length) throw new Error(bad.join('\n  '));
+});
+
+t('Bundled clicked while a walk is running works and sticks: the walk forfeits its slot and cannot put live back', async function () {
+  const tree = { 'Home.md': page('v1') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' });
+  w.env.bundled = [{ slug: 'Home', mtime: 1, src: 'bundled home' }];
+  await w.app.start(f.root); // live, Home showing v1
+  const g = holdFirstWalk(f); // the next walk is held: a ↻/focus refresh in flight when Bundled gets clicked
+  const refreshing = w.app.forceRefresh(); await settle();
+  w.app.leaveLive();
+  const bad = [];
+  check(bad, w.env.label === 'bundled' && w.env.forgot, 'clicking Bundled mid-walk left it at ' + w.env.label + ', forgot=' + w.env.forgot);
+  check(bad, /bundled home/.test(w.screen()) && !w.noteMsg(), 'right after the click: screen ' + w.screen() + ', note ' + w.noteMsg()); // leaveLive re-renders the snapshot at once
+  g.release(); await refreshing; await settle();
+  check(bad, w.env.label === 'bundled' && !/v1/.test(w.screen()) && !w.app.handle, 'the landed walk put live back: label ' + w.env.label + ', handle ' + w.app.handle + ', screen ' + w.screen());
+  check(bad, /bundled home/.test(w.screen()), 'the bundled snapshot is not on screen: ' + w.screen());
+  check(bad, !w.noteMsg(), 'the walking note stayed up after the abandoned walk');
+  return bad;
+});
+
+t('the Bundled (leave) button is off the screen while an editor is open, and back when the editor closes', async function () {
+  const tree = { 'Home.md': page('v1') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
+  const bad = [];
+  check(bad, !w.hidden('leave'), 'no Bundled button in live mode to begin with');
+  await w.app.openEditor();
+  check(bad, !!w.app.editing, 'the editor did not open');
+  check(bad, w.hidden('leave'), 'Bundled still clickable while editing — that click can only be ignored, which reads as a dead button mid-edit');
+  w.app.cancelEditor(); await settle();
+  check(bad, !w.app.editing && !w.hidden('leave'), 'Bundled never came back after the editor closed');
+  return bad;
 });
 
 test('Preview renders the draft through the wiki engine and toggles off; it never touches disk', async function () {
@@ -933,9 +967,26 @@ t('a slow folder walk shows a loading note instead of a blank screen', async fun
   w.env.pick = async function () { return f.root; };
   const choosing = w.app.chooseFolder(); await settle();
   const bad = [];
-  check(bad, /Reading your folder/.test(w.screen()), 'while walking the screen showed: ' + w.screen());
+  check(bad, /Reading your folder/.test(w.noteMsg() || ''), 'while walking the note said: ' + w.noteMsg());
   g.release(); await choosing; await settle();
-  check(bad, !/Reading your folder/.test(w.screen()) && w.env.label === 'A', 'after the walk: ' + w.screen() + ', label ' + w.env.label);
+  check(bad, !w.noteMsg() && w.env.label === 'A', 'after the walk: note ' + w.noteMsg() + ', label ' + w.env.label);
+  return bad;
+});
+
+t('the restore walk keeps its note in a top-left overlay over the snapshot content, and a dead walk hides it', async function () {
+  const tree = { 'Home.md': page('v1') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' });
+  w.env.bundled = [{ slug: 'Home', mtime: 1, src: 'bundled home' }]; // data.js content, so the page is NOT blank when the walk starts
+  const g = holdFirstWalk(f);
+  const restoring = w.app.restore(f.root); await settle();
+  const bad = [];
+  check(bad, /bundled home/.test(w.screen()) && /Reading your folder/.test(w.noteMsg() || ''), 'while walking: screen ' + w.screen() + ', note ' + w.noteMsg());
+  g.release(); await restoring;
+  check(bad, !w.noteMsg() && /v1/.test(w.screen()), 'after the walk: note ' + w.noteMsg() + ', screen ' + w.screen());
+  f.root.values = async function* () { throw new Error('share gone'); }; // now a walk that dies over the content: its note must not stay up
+  w.env.pick = async function () { return f.root; };
+  await w.app.chooseFolder();
+  check(bad, !w.noteMsg() && /v1/.test(w.screen()), 'after the dead walk: note ' + w.noteMsg() + ', screen ' + w.screen());
   return bad;
 });
 
@@ -2035,46 +2086,6 @@ t('the scan cache cannot hide what someone else saved while you edit', async fun
   check(bad, w.alert() !== '', 'no warning about their save: ' + JSON.stringify(w.alert()));
   w.app.mergeIncoming();
   check(bad, w.editor().value.includes('theirs'), 'the merge worked from the cache instead of the disk: ' + JSON.stringify(w.editor().value));
-  return bad;
-});
-
-t('the auto-restore seeds its first scan from the build snapshot: pages unchanged since the build are not re-read, changed ones are, and the stamp still matches the poll', async function () {
-  const home = page('h'), a = page('a');
-  const tree = { 'Home.md': home, 'A.md': a }; const f = fakeFolder('A', tree);
-  const w = makeApp({ hash: '#Home' });
-  w.env.bundled = [
-    { slug: 'Home', mtime: Math.floor(home.modified / 1000), src: 'h' }, // same text in the same second: the seed already IS the file
-    { slug: 'A', mtime: Math.floor(a.modified / 1000) - 5, src: 'old text' } // saved again after that build: the seed of it is stale
-  ];
-  await w.app.restore(f.root);
-  const bad = [];
-  check(bad, !f.ctl.reads['Home.md'], 'the scan re-read a page the snapshot already had: ' + f.ctl.reads['Home.md']);
-  check(bad, f.ctl.reads['A.md'] === 1, 'the page changed since the build was not re-read: ' + f.ctl.reads['A.md']);
-  check(bad, !/old text/.test(w.screen()), 'the stale snapshot text survived the scan');
-  check(bad, !/NOTFOUND/.test(w.screen()), 'a seeded page vanished from the index');
-  check(bad, (await w.app.folderStamp(f.root)) === w.app.stamp, 'the seeded scan and the poll no longer produce the same stamp');
-  const hm = w.app.cache['Home.md'];
-  check(bad, hm && hm.ms === home.modified, 'the seeded entry never took the file\'s real timestamp: ' + JSON.stringify(hm));
-  return bad;
-});
-
-t('snapshotSeed is shaped like the scan cache, quiet for a fresh build, warns when the snapshot is over a week old, and invents nothing without data.js', async function () {
-  const w = makeApp();
-  const now = Math.floor(Date.now() / 1000);
-  w.env.bundled = [{ slug: 'Sub/Home', mtime: now, src: 'h \u00e9' }];
-  w.app.loadBundled();
-  const seed = w.app.snapshotSeed();
-  const bad = [];
-  check(bad, seed && seed['Sub/Home.md'] && seed['Sub/Home.md'].src === 'h \u00e9' && seed['Sub/Home.md'].page.slug === 'Sub/Home', 'seed entry: ' + JSON.stringify(seed));
-  check(bad, seed && seed['Sub/Home.md'].size === Buffer.byteLength('h \u00e9', 'utf8'), 'the seed size is not the encoded byte length: ' + (seed && seed['Sub/Home.md'].size));
-  check(bad, !w.toastMsg(), 'a warning for a fresh snapshot: ' + w.toastMsg());
-  w.env.bundled = [{ slug: 'X', mtime: now - 8 * 86400, src: 'x' }];
-  w.app.loadBundled();
-  w.app.snapshotSeed(); // the warning rides the seeding: build the seed, then see what it said
-  check(bad, /week/.test(w.toastMsg() || ''), 'no warning for an eight-day-old snapshot: ' + w.toastMsg());
-  w.env.bundled = [];
-  w.app.loadBundled();
-  check(bad, w.app.snapshotSeed() === null, 'a seed invented out of no data.js');
   return bad;
 });
 

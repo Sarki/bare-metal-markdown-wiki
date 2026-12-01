@@ -139,7 +139,6 @@
         savedToast: 'Saved. Re-run the build (build.sh, or build.bat / build.ps1 on Windows) to refresh the bundled snapshot, so wikis opened without live render see this edit.',
         conflictOnSave: 'Someone else saved this page while you were editing, on the same lines as you. Nothing was saved: choose what to keep above, then Save again.',
         someoneSaved: 'Someone else saved this page while you were editing.', mergeBtn: 'Merge their changes into mine', changesBtn: 'Show what changed',
-        snapshotOld: 'The bundled snapshot is more than a week old: this screen shows that copy while the folder is read again.',
         conflictsIntro: 'Your edit and theirs changed the same lines. For each place below, choose what to keep; the text box unlocks once every one is decided.',
         theirs: 'Theirs', yours: 'Yours', keepMine: 'Keep mine', keepTheirs: 'Keep theirs', keepBoth: 'Keep both',
         mergedMsg: 'Their changes are merged into your text. Check it, then Save.',
@@ -191,7 +190,6 @@
         savedToast: 'Enregistr\u00e9. Relancez le build (build.sh, ou build.bat / build.ps1 sous Windows) pour rafra\u00eechir l\u2019instantan\u00e9 embarqu\u00e9, afin que les wikis ouverts sans rendu en direct voient cette modification.',
         conflictOnSave: 'Quelqu\u2019un d\u2019autre a sauvegard\u00e9 cette page pendant votre \u00e9dition, sur les m\u00eames lignes. Rien n\u2019a \u00e9t\u00e9 sauvegard\u00e9 : choisissez quoi garder ci-dessus, puis enregistrez \u00e0 nouveau.',
         someoneSaved: 'Quelqu\u2019un d\u2019autre a sauvegard\u00e9 cette page pendant votre \u00e9dition.', mergeBtn: 'Fusionner ses changements dans les miens', changesBtn: 'Voir ce qui a chang\u00e9',
-        snapshotOld: 'L\u2019instantan\u00e9 embarqu\u00e9 date de plus d\u2019une semaine : cet \u00e9cran affiche cette copie pendant que le dossier est relu.',
         conflictsIntro: 'Votre \u00e9dition et la sienne ont modifi\u00e9 les m\u00eames lignes. Pour chaque endroit ci-dessous, choisissez quoi garder ; la zone de texte se d\u00e9verrouille une fois tous les choix faits.',
         theirs: 'La sienne', yours: 'La v\u00f4tre', keepMine: 'Garder la mienne', keepTheirs: 'Garder la sienne', keepBoth: 'Garder les deux',
         mergedMsg: 'Ses changements sont fusionn\u00e9s dans votre texte. V\u00e9rifiez-le, puis enregistrez.',
@@ -769,6 +767,7 @@
   function showPage(slug, sameFolderRedraw) {
     if (editing && editing.cm) editing.cm.toTextArea();
     shownPage = slug; editing = null;
+    setMode(mode); // an editor was maybe just torn down: the Bundled button hidden with it comes back here
     el('page').classList.remove('home');
     if (!slug) { document.title = renderLanding() + ' — ' + wikiName; }
     else if (FILES[slug]) { renderTextFile(slug, sameFolderRedraw); document.title = FILES[slug].name + ' — ' + wikiName; }
@@ -798,21 +797,9 @@
     const parts = dirs.concat(Object.keys(files).map(function (p) { return p + ':' + files[p].ms; }));
     return parts.sort().join('\n') + '\n';
   }
-  function snapshotSeed() { // the first activation of an auto-restored folder gets a head start from the build snapshot: data.js already holds these files' text, so the scan that follows re-reads only files whose second and size differ from the build's. Only the auto-restore path calls this — a hand-picked folder may not be the one data.js was built from
-    if (mode !== 'bundled' || !RAW.length) return null; // live mode already has a real cache; no snapshot, no seed
-    const enc = new TextEncoder(), cache = Object.create(null), weekAgo = Date.now() - 7 * 864e5;
-    let newest = 0;
-    RAW.forEach(function (p) {
-      newest = Math.max(newest, p.mtime || 0);
-      const path = p.slug + '.md';
-      cache[path] = { ms: p.mtime * 1000, size: enc.encode(p.src).length, src: p.src, page: { slug: p.slug, path: path, mtime: p.mtime, src: p.src } }; // the size is the encoded byte length; a file that disagrees with the guess gets re-read, so a wrong seed costs one read, never wrong content
-    });
-    if (newest * 1000 < weekAgo) toast(tr('snapshotOld')); // the screen is about to show a week-old copy for a few seconds: say so
-    return cache;
-  }
-  async function loadLive(handle, seed, scan) { // seed: what snapshotSeed made, on the auto-restore's first scan
+  async function loadLive(handle, scan) {
     const header = stampHeader();
-    const live = { stamp: '', raw: [], images: Object.create(null), texts: [], dirs: [], cache: Object.create(null), prev: handle === liveHandle ? scanCache : (seed || Object.create(null)), prevImg: handle === liveHandle ? IMAGES : Object.create(null) }; // prev is the last scan's record of every md file; prevImg keeps the image entries' already-read bytes across a rescan
+    const live = { stamp: '', raw: [], images: Object.create(null), texts: [], dirs: [], cache: Object.create(null), prev: handle === liveHandle ? scanCache : Object.create(null), prevImg: handle === liveHandle ? IMAGES : Object.create(null) }; // prev is the last scan's record of every md file; prevImg keeps the image entries' already-read bytes across a rescan
     await walkDir(handle, '', live, scan);
     live.dirs.sort();
     live.raw.sort(function (a, b) { return a.slug < b.slug ? -1 : 1; }); // a concurrent walk finishes files in whatever order the share answers, so the index is put back in slug order: search order and ambiguous wikilinks stay the same from one scan to the next
@@ -1005,10 +992,8 @@
       if (!isIndexed(path)) return;
       const f = await watchedFile(e, path);
       if (!f) return;
-      let entry = live.prev[path]; // last scan's record — or the data.js seed on a restored folder's first scan
-      if (entry && (entry.size !== f.size || !(entry.ms === f.lastModified || (entry.ms % 1000 === 0 && Math.floor(entry.ms / 1000) === Math.floor(f.lastModified / 1000))))) entry = null; // size joins the timestamp; whole seconds count only for seed entries, whose ms is whole seconds by construction (data.js stores seconds) — shortcut: a seed cannot tell a same-second, same-size rewrite from untouched, and a wiki save always busts the cache
-      if (!entry) entry = { ms: f.lastModified, size: f.size };
-      else entry.ms = f.lastModified; // the stat's real ms, so the poll's stamp and every later scan compare exactly
+      const hit = live.prev[path];
+      const entry = hit && hit.ms === f.lastModified && hit.size === f.size ? hit : { ms: f.lastModified, size: f.size }; // size joins the timestamp: a share that rounds mtimes still busts the cache on a rewrite
       live.cache[path] = entry;
       if (/\.md$/i.test(path)) {
         if (entry.src === undefined) entry.src = await readOf(f);
@@ -1070,16 +1055,19 @@
     async set(k, v) { const d = await this.open(); const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); },
     async del(k) { const d = await this.open(); const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); }
   };
-  function loadingNote() { // walking a folder on a network drive can take a while; without this the screen just sits blank and looks broken
-    if (!el('page').innerHTML) el('page').innerHTML = '<p class="loading-note">' + tr('loadingFolder') + '</p>';
+  function loadingNote() { // walking a folder on a network drive can take a while; without this it just looks frozen. top-left overlay (the toast's pattern): it floats over whatever is on screen, blank or snapshot content
+    let n = el('loadNote');
+    if (!n) { n = document.createElement('div'); n.id = 'loadNote'; n.setAttribute('role', 'status'); document.body.appendChild(n); }
+    n.textContent = tr('loadingFolder'); n.classList.remove('hidden');
   }
   async function showFolder(h, showProgress) {
     const mine = loading = { h: h, showProgress: showProgress };
     el('refresh').classList.add('scanning'); // the ↻ turns and changes colour for as long as this scan owns the loading slot
     try {
       if ((await h.queryPermission({ mode: 'read' })) !== 'granted') return false;
+      if (loading !== mine) return false; // the permission check can be a round-trip; if Bundled or another pick took over meanwhile, this walk must not even decorate the screen it no longer owns
       loadingNote();
-      const live = await loadLive(h, null, showProgress ? scanBadge(h.name, function () { return loading === mine; }) : null);
+      const live = await loadLive(h, showProgress ? scanBadge(h.name, function () { return loading === mine; }) : null);
       if (loading !== mine || editing) return false;
       if (h === liveHandle && live.stamp === liveStamp && sameTextFiles(live.texts, TEXTRAW)) return true; // nothing changed: no redraw, so a folder you are browsing survives focus refreshes and live polls
       const sameFolder = h === liveHandle, scroll = sameFolder ? el('content').scrollTop : 0;
@@ -1088,16 +1076,14 @@
       el('content').scrollTop = scroll;
       return true;
     } catch (e) { return false; } finally {
-      if (loading === mine) { loading = null; el('refresh').classList.remove('scanning'); } // whoever holds the slot clears the spin, so a scan replaced mid-way cannot un-spin the one that replaced it
+      if (loading === mine) {
+        loading = null;
+        el('refresh').classList.remove('scanning');
+        const n = el('loadNote'); // whoever ends the walk hides the overlay — success, permission denied or error alike
+        if (n) n.classList.add('hidden');
+      }
       if (showProgress && !(loading && loading.showProgress)) setMode(mode);
     }
-  }
-  async function restoreFolder() {
-    let restoring = true;
-    try {
-      const h = await IDB.get(dirKey);
-      if (h && (await h.queryPermission({ mode: 'read' })) === 'granted') { loadingNote(); applyLive(await loadLive(h, snapshotSeed(), scanBadge(h.name, function () { return restoring; }))); liveHandle = h; mode = 'live'; }
-    } catch (e) {} finally { restoring = false; }
   }
   async function chooseFolder() {
     if (editing) return;
@@ -1114,7 +1100,10 @@
   }
   function leaveLive() { // the way back out: bundled snapshot now, and this wiki forgets the folder so the next open does not quietly live-render it again
     if (editing || mode !== 'live') return;
-    liveHandle = null; liveDirs = []; liveStamp = ''; scanCache = Object.create(null); mode = 'bundled'; loading = null; el('refresh').classList.remove('scanning'); // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
+    loading = null; // a walk in flight must forfeit its slot: both walks re-check ownership before they land, so this stops it from silently putting live back under the click. ↻ spin and note are cleared here because the dead walk's finally skips its cleanup once it is no longer the owner
+    el('refresh').classList.remove('scanning');
+    const n = el('loadNote'); if (n) n.classList.add('hidden');
+    liveHandle = null; liveDirs = []; liveStamp = ''; scanCache = Object.create(null); mode = 'bundled'; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
     IDB.del(dirKey).catch(function () {}); // best effort: if IDB is broken, the cost is just the folder reopening next time
     loadBundled();
     buildIndex(); renderTags(); renderSidebar(); setMode('bundled');
@@ -1321,6 +1310,7 @@
         return;
       }
       editing = { root: h, slug: slug, path: p.path, version: opened.version, saving: false, incoming: null, conflict: null, cm: null };
+      el('leave').classList.add('hidden'); // the only click this button could take mid-edit is one leaveLive must ignore — so the button waits for the editor to close; showPage puts it back via setMode
       const page = el('page');
       page.innerHTML = crumbHtml(slug + '.md') + '<div class="editor"><div id="editAlert" class="edit-alert"></div><div id="editConflicts" class="edit-conflicts"></div>' +
         '<textarea id="editText" spellcheck="false"></textarea>' +
@@ -1660,8 +1650,7 @@
 
     try { const saved = localStorage.getItem('sidebar-sort'); if (Object.keys(sidebarOrderSpecs()).indexOf(saved) !== -1) sidebarSort = saved; showAllText = localStorage.getItem('all-text') === '1'; } catch (e) {}
     el('allText').checked = showAllText;
-    loadBundled(); // the snapshot first: what the screen shows while a folder is being read, and what seeds a restored folder's first scan
-    await restoreFolder();
+    loadBundled(); // the snapshot first: it is what the screen shows while a folder is being read
     el('mode').addEventListener('click', function () {
       const open = el('modeMenu').classList.toggle('hidden') === false;
       el('mode').setAttribute('aria-expanded', String(open));
@@ -1704,6 +1693,10 @@
     }
     route();
     lastRefresh = Date.now();
+    try { // the auto-restore waits for the snapshot GUI to be on screen, then showFolder owns the whole walk: spin ↻ with a note, and flip the view to live once the folder has been read
+      const h = await IDB.get(dirKey);
+      if (h) await showFolder(h, true);
+    } catch (e) {}
   }
   document.addEventListener('DOMContentLoaded', init);
 })();

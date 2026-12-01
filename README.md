@@ -98,17 +98,22 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   computer shares one IndexedDB)
 - In live mode the badge shows the folder's name. Its menu offers **Open
   another folder…** to live-render a different folder, and **Back to bundled
-  (data.js)**, which leaves live render and forgets the folder
+  (data.js)**, which leaves live render and forgets the folder — even
+  mid-walk: a re-read in progress is abandoned and cannot put live render back
+  after you left
 - The folder is **checked for changes every 5 seconds** (on a share too slow to
   finish a check in 5 s the gap grows to fit it, up to a minute, so the wiki
   stops queueing walks back to back on a drive that is already busy) and
   re-read when the tab regains focus, plus a **↻** button for manual refresh —
   a serverless `file://` page has no real file watcher
-- While the folder is being walked (startup, or right after picking it) the
-  page shows a *Reading your folder…* note instead of sitting blank — on a
-  shared network drive the first walk can take a while. Whenever a rescan
-  is running, the **↻** button turns green and spins until the folder has
-  been read again
+- A remembered folder never holds up the screen: at startup the wiki paints
+  from `data.js` first and the folder is re-checked **in the background**, so
+  the whole interface works while the walk runs and flips to the live folder
+  once it lands. While any walk is running (startup, or right after picking
+  the folder) a *Reading your folder…* card floats over the **top-left corner**
+  of the screen, whatever is on it, and the **↻** button turns green and
+  spins until the folder has been read again; when the walk ends — folder
+  read, or walk dead — the card goes away
 - The walk reads **up to 8 files at a time**, in folders too: on a share where
   every "does this file exist / when did it change" is a round-trip, that is
   the difference between minutes and seconds. The cap is deliberately modest —
@@ -116,19 +121,10 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   gets slower
 - A rescan **only re-reads the files that changed**: a file whose timestamp and
   size match what the last scan saw is not touched again. A tool that rewrites
-  a file keeping exactly the same size *and* timestamp would look untouched
-  (compared to the whole second for files known only from the build snapshot,
-  since `data.js` stores seconds); saving from the wiki always busts it, so
-  your own edit is never read back stale. Editing a page still checks the file
-  on disk from scratch every time, so "someone else saved this page" never
-  depends on the cache
-- **Opening a remembered folder starts from the last build**: `data.js` already
-  holds every page's text and timestamp, so that is on screen at once and the
-  first folder walk re-reads only files changed since the build — on a slow
-  share, the difference between walking the whole KB and walking nothing new.
-  A snapshot more than a week old is announced in a pop-up while the folder is
-  re-checked. Picking a folder by hand skips this head start: the picked folder
-  may not be the one `data.js` was built from
+  a file keeping exactly the same size *and* timestamp would look untouched;
+  saving from the wiki always busts it, so your own edit is never read back
+  stale. Editing a page still checks the file on disk from scratch every time,
+  so "someone else saved this page" never depends on the cache
 - **Images are never touched by a scan or a poll** — not even their metadata.
   The walks only *name* the image files the folder listing gives them (that is
   what the editor's image completion lists). A page showing a picture costs one
@@ -246,8 +242,9 @@ Put the wiki on a shared network drive and several people can work on it with
 no server: everyone opens `index.html` from the drive in Chrome or Edge and
 picks the same folder. Each open wiki checks the folder every 5 seconds and
 shows changes made by others (it pauses while the tab is in the background).
-While you are editing, **Open another folder…** does nothing; save or cancel
-first to switch folders.
+While you are editing, you cannot switch folders: **Open another folder…**
+does nothing and **Back to bundled (data.js)** disappears from the menu for as
+long as the editor is open — save or cancel first.
 
 - While you edit, the wiki checks every 5 seconds whether someone else saved
   the same page. If they did, a banner says so and offers **Merge their changes
