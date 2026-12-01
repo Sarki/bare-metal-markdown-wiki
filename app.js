@@ -772,6 +772,7 @@
     try { if (slug) slug = decodeURIComponent(slug); } catch (e) {} // a hand-typed hash like #a% is bad percent-encoding: keep it raw, it just misses every page and the not-found view shows
     if (slug && /^(fn|fnref)-/.test(slug)) return; // in-page footnote anchor
     closeNav(); // picking a page in the drawer closes it
+    folderFocus = folderOf(slug);
     const p = showPage(slug);
     el('content').scrollTop = 0; // hash-only navigation: the browser never resets the article container, so do it here
     return p; // the lazy read's promise: startup and the tests await it, a plain click ignores it
@@ -780,7 +781,6 @@
   async function showPage(slug, sameFolderRedraw) {
     if (editing && editing.cm) editing.cm.toTextArea();
     shownPage = slug; editing = null;
-    folderFocus = folderOf(slug || '');
     syncLeave(); // an editor was maybe just torn down: the Back to bundled entry hidden with it comes back here
     el('page').classList.remove('home');
     if (mode === 'live') { const key = slug || landingPage; const p = PAGES[key]; if (p) { await pageText(p); if (shownPage !== slug || editing || PAGES[key] !== p) return; } } // lazy md (the image pattern): the page you open is read here, the old one stays on screen while the share answers — the wait the liveWarning toast promised; if navigation, an editor or a fresh scan took over meanwhile, whoever won the race paints the screen
@@ -1171,7 +1171,7 @@
     buildIndex(); renderTags(); renderSidebar();
     if (arriving) setMode('live');
     const reached = !key || !!PAGES[key] || !!FILES[key];
-    if (reached && (arriving || !key || PAGES[key] !== pageWas || (!!FILES[key] && !fileWas))) { const focus = folderFocus; showPage(shownPage, !arriving); if (!arriving) folderFocus = focus; }
+    if (reached && (arriving || !key || PAGES[key] !== pageWas || (!!FILES[key] && !fileWas))) showPage(shownPage, !arriving);
     else if (!reached && fromAnotherFolder) { el('page').innerHTML = '<p class="meta">' + tr('loadingFolder') + '</p>'; tocHtml = ''; el('backlinks').innerHTML = ''; placeToc(); }
     });
   }
@@ -1471,7 +1471,7 @@
     catch (e) { r = { error: e }; }
     if (r.ok) {
       if (loading && loading.h === ed.root && !loading.firstWalk) loading = null;
-      if (liveHandle === ed.root && PAGES[ed.slug]) { const p = PAGES[ed.slug]; delete scanCache[ed.path]; p.fullBytes = new Blob([r.version.raw]).size; if (p.fullBytes > heavyTextBytes) delete p.src; else p.src = r.version.raw; buildIndex(); liveStamp = null; } // the entry keeps the saved text as its lazy src (no re-read for the next view), but its stat pair predates our write, so the cache entry itself goes: the next scan rebuilds the file from disk, which is the only way a colleague's overlapping save is ever noticed
+      if (liveHandle === ed.root && PAGES[ed.slug]) { const p = PAGES[ed.slug]; delete scanCache[ed.path]; p.fullBytes = new Blob([r.version.raw]).size; if (p.fullBytes > heavyTextBytes) delete p.src; else p.src = r.version.raw; buildIndex(); if (liveStamp) liveStamp = null; } // the entry keeps the saved text as its lazy src (no re-read for the next view), but its stat pair predates our write, so the cache entry itself goes: the next scan rebuilds the file from disk, which is the only way a colleague's overlapping save is ever noticed
     }
     if (editing !== ed) return;
     if (!r.ok) {
@@ -1483,6 +1483,7 @@
       return;
     }
     renderTags(); showPage(shownPage);
+    if (liveStamp === '') { lastRefresh = 0; refreshLive(); }
     // the confirmation lands in a centered overlay over the re-rendered page, and always reminds
     // about the build: what Save updates is the .md file, so others only see it in the bundled
     // snapshot after build.sh/build.bat runs — everyone who saves needs to know this, not just once
