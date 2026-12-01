@@ -12,8 +12,8 @@ global.md = md;
 const grab = require('./test-grab.js');
 const STEMS = {};
 global.STEM = {}; global.PAGES = {};
-(0, eval)([grab('escapeHtml'), grab('markHits'), grab('resolveSlug'), grab('outsideCode'), grab('WIKI_LINK_RE'), grab('normalizeParts'), grab('absPath'), grab('extRe'),
-           grab('wikiLinks'), grab('withFootnotes'), grab('isSearchShortcut'), grab('usesDarkScheme'), grab('nextTheme')].join('\n') + '\n;global.nextTheme=nextTheme;global.isSearchShortcut=isSearchShortcut;global.usesDarkScheme=usesDarkScheme;global.withFootnotes=withFootnotes;global.wikiLinks=wikiLinks;global.absPath=absPath;global.extRe=extRe;global.markHits=markHits;');
+(0, eval)([grab('escapeHtml'), grab('markHits'), grab('resolveSlug'), grab('outsideCode'), grab('WIKI_LINK_RE'), grab('normalizeParts'), grab('absPath'), grab('resolveMdPath'), grab('decodeLinkRef'), grab('extRe'),
+           grab('wikiLinks'), grab('encodeLinkSpaces'), grab('withFootnotes'), grab('isSearchShortcut'), grab('usesDarkScheme'), grab('nextTheme'), grab('uiDict'), grab('tr')].join('\n') + '\n;global.nextTheme=nextTheme;global.isSearchShortcut=isSearchShortcut;global.usesDarkScheme=usesDarkScheme;global.withFootnotes=withFootnotes;global.wikiLinks=wikiLinks;global.encodeLinkSpaces=encodeLinkSpaces;global.absPath=absPath;global.extRe=extRe;global.markHits=markHits;global.tr=tr;global.decodeLinkRef=decodeLinkRef;');
 ['Home', 'Guides/Basics', 'Guides/Nope'].forEach(function (s) {
   global.PAGES[s] = { slug: s };
   const k = s.split('/').pop().toLowerCase();
@@ -28,6 +28,10 @@ const cases = [
   ['fence protects wiki links',     'x\n```\n[[Basics]]\n```\ny',                     'code>[[Basics]'],
   ['backtick span protects links',  'see `[[Home]]` here',                            '[[Home]]', '!<span class="broken-wiki">'],
   ['inline backticks inside fence', 'a\n```html\npress `<kbd>x</kbd>` code\n[[Basics]]\n```', '[[Basics]]'],
+  ['space in a .md link',           '[x](My File.md)',                                'href="My%20File.md"', '!>[x]('],
+  ['space in an image',             '![pic](My Pic.png)',                             'src="My%20Pic.png"'],
+  ['link title keeps its spaces',   '[x](My File.md "a title")',                      'href="My%20File.md"', 'title="a title"'],
+  ['fence protects link spaces',    '```\n[x](My File.md)\n```',                      '[x](My File.md)'],
   ['footnote ref outside code',     'claim.[^a]\n\n[^a]: def',                         '<sup id="fnref-1">'],
   ['footnote def not eaten in fence','```\n[^a]: def\n```\n',                           'code>[^a]: def', '!class="footnotes"'],
   ['footnote ref in fence kept',    '```\n[^a]\n```',                                   '[^a]'],
@@ -37,7 +41,7 @@ const cases = [
 (async function () {
 let bad = 0;
 for (const c of cases) {
-  const html = withFootnotes(wikiLinks(c[1]));
+  const html = withFootnotes(encodeLinkSpaces(wikiLinks(c[1]))); // exactly renderMarkdown's chain
   const ok = c.slice(2).every(function (s) {
     return s.charAt(0) === '!' ? !html.includes(s.slice(1)) : html.includes(s);
   });
@@ -52,6 +56,15 @@ const pathCases = [ // image/.md refs resolve against the page's folder
   ['pic.png#frag', 'Guides', 'Guides/pic.png'],
   ['pic.png', '', 'pic.png'],
 ];
+for (const [t, want] of [['My%20File.md', 'My File.md'], ['a%2Bb.md', 'a+b.md'], ['bad%zz.md', 'bad%zz.md']]) { // %20 from the encoder, hand-typed %xx, and a malformed escape left as typed
+  const got = decodeLinkRef(t);
+  if (got !== want) { bad++; console.log('FAIL: decodeLinkRef ' + JSON.stringify(t) + ' -> ' + JSON.stringify(got) + ', want ' + JSON.stringify(want)); }
+}
+global.PAGES['My File'] = { slug: 'My File' }; // slugs carry no .md, exactly like the real index
+{ // the path fixMdLinks walks for [x](My File.md): decoded ref, then the slug lookup
+  const s = resolveMdPath(decodeLinkRef('My%20File.md'), '');
+  if (s !== 'My File') { bad++; console.log('FAIL: a spaced link resolves to ' + JSON.stringify(s)); }
+}
 for (const [t, base, want] of pathCases) {
   const got = absPath(t, base);
   if (got !== want) { bad++; console.log('FAIL: absPath ' + JSON.stringify(t) + ' @ ' + JSON.stringify(base) + ': got ' + JSON.stringify(got) + ', want ' + JSON.stringify(want)); }
@@ -66,6 +79,8 @@ for (const [name, list, inList, outList] of extCases) {
   for (const n of inList) if (!re.test(n)) { bad++; console.log('FAIL: extRe(' + name + ') should match ' + n); }
   for (const n of outList) if (re.test(n)) { bad++; console.log('FAIL: extRe(' + name + ') should NOT match ' + n); }
 }
+const fre = extRe([], 'zip|tar|gz'); // fileExts fallback: an empty or junk list keeps the built-in list, and gz catches .tar.gz through the $ anchor
+for (const [n, want] of [['a.TAR.GZ', true], ['data.zip', true], ['x.tar', true], ['y.png', false]]) if (fre.test(n) !== want) { bad++; console.log('FAIL: fileExts fallback list on ' + n); }
 const markCases = [ // searched terms come back <mark>ed in results, query never injects HTML
   ['marks all hits, any case', 'Foo bar BAZ bar', 'bar', 'Foo <mark>bar</mark> BAZ <mark>bar</mark>'],
   ['escapes text and query',   'a<b> a',           'a<b', '<mark>a&lt;b</mark>&gt; a'],
@@ -108,7 +123,7 @@ for (const [from, want] of themeCases) {
 }
 const sidebarFactory = (0, eval)('(function (env) {\n' +
   'let PAGES = env.pages, FILES = env.files, mode = env.mode, showAllText = env.showAllText, sidebarSort = env.sort, activeTag = "", treeOpen = null, shownPage = env.shown || "", landingPage = "", foldersOpen = false, sidebarOrder = env.order;\n' +
-  'const out = {}; function el() { return out; } function markActive() {}\n' +
+  'const liveDirs = env.dirs || [], liveHandle = env.handle || null, editButton = true; const out = {}; function el() { return out; } function markActive() {} function tr(k) { return k; }\n' +
   [grab('escapeHtml'), grab('titleOf'), grab('taggedSlugs'), grab('sidebarOrderSpecs'), grab('offeredOrders'), grab('shownOrder'), grab('renderSidebar')].join('\n') +
   '\nrenderSidebar(); return out.innerHTML; })');
 function sidebarFor(sort, opts) {
@@ -145,6 +160,23 @@ for (const [name, sort, opts, want] of sidebarCases) {
   const got = sort === null ? alphaFactory(['beta', 'yak', 'Zeta/x', 'archive/y'], opts) : sidebarFor(sort, opts);
   if (got !== want) { bad++; console.log('FAIL: sidebar ' + name + ':\n  got  ' + got + '\n  want ' + want); }
 }
+function liveSidebar(sort) {
+  const pages = { 'Guides/Basics': { slug: 'Guides/Basics', title: 'Basics', folder: 'Guides', tags: [] } };
+  const files = { '/Guides/data.csv': { key: '/Guides/data.csv', path: 'Guides/data.csv', folder: 'Guides', name: 'data.csv', title: 'data.csv', ext: 'csv' } };
+  return sidebarFactory({ pages: pages, files: files, mode: 'live', showAllText: true, sort: sort, order: 'files', handle: { name: 'A' }, dirs: ['Empty', 'Guides'] });
+}
+const inFolders = liveSidebar('name'), byType = liveSidebar('type-grouped');
+const liveSidebarCases = [
+  ['a page row can be renamed, deleted and dragged', /<span class="trow"><a draggable="true" data-move="page" data-path="Guides\/Basics"[^>]*>Basics\.md<\/a><button[^>]*data-ren="page"[^>]*data-path="Guides\/Basics"/.test(inFolders) && /data-del="page" data-path="Guides\/Basics"/.test(inFolders)],
+  ['a text file row is a plain link', /<\/div><a href="#%2FGuides%2Fdata\.csv" data-slug="\/Guides\/data\.csv">data\.csv<\/a>|<\/span><a href="#%2FGuides%2Fdata\.csv" data-slug="\/Guides\/data\.csv">data\.csv<\/a>/.test(inFolders) && !/data-path="\/Guides\/data\.csv"/.test(inFolders)],
+  ['an empty folder gets a row with its own buttons', /<details class="grp" data-path="Empty">/.test(inFolders) && /data-new="page" data-path="Empty"/.test(inFolders)],
+  ['grouped by type lists both files', /data-slug="Guides\/Basics"/.test(byType) && /data-slug="\/Guides\/data\.csv"/.test(byType)],
+  ['grouped by type offers nothing to create, rename, delete or drag', !/data-new|data-ren|data-del|data-move|draggable/.test(byType)],
+  ['grouped by type shows no empty folder among the type groups', !/data-path="Empty"/.test(byType)],
+];
+for (const [name, ok] of liveSidebarCases) {
+  if (!ok) { bad++; console.log('FAIL: live sidebar ' + name + ':\n  ' + inFolders + '\n  ' + byType); }
+}
 const searchFactory = (0, eval)('(function (env) {\n' +
   'let PAGES = env.pages, FILES = env.files, liveHandle = env.root, folderTexts = { folder: null, items: [] };\n' +
   'const WIKI = {}; const els = { searchResults: { innerHTML: "", classList: { add() {}, remove() {} } }, clearSearch: { classList: { toggle() {} } } }; function el(id) { return els[id]; }\n' +
@@ -175,7 +207,7 @@ for (const [name, folder, want] of searchCases) {
 }
 const builtinWiki = (0, eval)('(function (window) {\n' +
   'let RAW, TEXTRAW, IMAGES, PAGES, STEM, FILES, folderTexts, mode = "bundled", showAllText = false, sidebarSort = "title", activeTag = "", treeOpen = null, shownPage = "", landingPage = "", foldersOpen = false, sidebarOrder = "files";\n' +
-  'const els = {}; function el(id) { return els[id] = els[id] || { innerHTML: "", classList: { add() {} } }; } function markActive() {} function placeToc() {}\n' +
+  'const els = {}; function el(id) { return els[id] = els[id] || { innerHTML: "", classList: { add() {} } }; } function markActive() {} function placeToc() {} function tr(k) { return k; } const liveDirs = [], liveHandle = null, editButton = true;\n' +
   ['b64toUtf8', 'loadBundled', 'escapeHtml', 'titleOf', 'parseFrontmatter', 'normalizeParts', 'resolveSlug', 'absPath', 'resolveMdPath', 'buildIndex', 'WIKI_LINK_RE', 'outLinks', 'outsideCode', 'wikiLinks',
    'fixMdLinks', 'taggedSlugs', 'sidebarOrderSpecs', 'offeredOrders', 'shownOrder', 'renderSidebar', 'renderHome', 'renderTags'].map(grab).join('\n') +
   '\nloadBundled(); buildIndex(); renderSidebar(); renderHome(); renderTags();\n' +
@@ -203,7 +235,21 @@ const builtinCases = [
 for (const [name, got, want] of builtinCases) {
   if (got !== want) { bad++; console.log('FAIL: built-in names: ' + name + ':\n  got  ' + got + '\n  want ' + want); }
 }
-const total = builtinCases.length + searchCases.length + sidebarCases.length + themeCases.length + schemeCases.length + cases.length + pathCases.length + extCases.length + markCases.length + keyCases.length;
+const i18nCases = [ // the interface dictionary: language choice, fallbacks, config override
+  ['browser fr, no config = fr', function () { global.WIKI = {}; Object.defineProperty(global, 'navigator', { value: { language: 'fr-FR' }, configurable: true }); delete tr.lang; return tr('save') === 'Enregistrer' && tr('langCode') === 'fr'; }],
+  ['browser de (no pack) falls back to en', function () { global.WIKI = {}; Object.defineProperty(global, 'navigator', { value: { language: 'de' }, configurable: true }); delete tr.lang; return tr('save') === 'Save'; }],
+  ['config language beats the browser', function () { global.WIKI = { language: 'en' }; Object.defineProperty(global, 'navigator', { value: { language: 'fr' }, configurable: true }); delete tr.lang; return tr('save') === 'Save'; }],
+  ['unknown config language falls back to en', function () { global.WIKI = { language: 'zz' }; delete tr.lang; return tr('save') === 'Save'; }],
+  ['a pack in config.js languages works, missing keys fall back to en', function () { global.WIKI = { language: 'de', languages: { de: { save: 'Speichern' } } }; Object.defineProperty(global, 'navigator', { value: { language: 'de' }, configurable: true }); delete tr.lang; return tr('save') === 'Speichern' && tr.lang === 'de' && tr('cancel') === 'Cancel'; }],
+  ['owner pack beats the built-in one', function () { global.WIKI = { language: 'fr', languages: { fr: { save: 'Sauver' } } }; delete tr.lang; return tr('save') === 'Sauver' && tr('cancel') === 'Annuler'; }],
+  ['config ui override wins', function () { global.WIKI = { language: 'fr', ui: { save: 'Stocker' } }; delete tr.lang; return tr('save') === 'Stocker' && tr('cancel') === 'Annuler'; }],
+  ['the fr pack covers every en key', function () { const d = uiDict(); return Object.keys(d.en).every(function (k) { return k in d.fr; }); }],
+];
+for (const [name, fn] of i18nCases) {
+  if (!fn()) { bad++; console.log('FAIL: i18n ' + name); }
+}
+global.WIKI = {}; delete tr.lang;
+const total = builtinCases.length + searchCases.length + sidebarCases.length + liveSidebarCases.length + themeCases.length + schemeCases.length + cases.length + pathCases.length + extCases.length + markCases.length + keyCases.length + i18nCases.length;
 if (bad) { console.log(bad + ' failed'); process.exit(1); }
 console.log('test-app: ' + total + '/' + total + ' passed');
 })();
