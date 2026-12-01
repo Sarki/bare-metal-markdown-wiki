@@ -137,7 +137,8 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   page displays it. A folder with a thousand pictures adds nothing to the scan,
   nothing to a poll, and the wiki stops holding a copy of every one of them in
   memory. Side effect: images are not in the change-detection stamp, so a
-  purely image change never redraws the open page by itself
+  purely image change never redraws the open page by itself. All of this holds
+  with **All text files** off; see below for what changes with it on
 - A reload only redraws the page when something actually changed, and folders
   you open or close in the sidebar stay as you left them — mid-browse, the
   background reload never slams your open folders shut
@@ -151,8 +152,12 @@ has no menu and the bundled snapshot is used instead.
 In live mode the sidebar has an **All text files** checkbox. With it on, the
 wiki also lists every other text file in the folder (`.txt`, `.js`, `.json`,
 `.csv`, …) and opens it as highlighted source. A file counts as text when its
-first 4 KB contain no NUL byte and are valid UTF-8. Files and folders whose
-name starts with a dot (`.git`, `.env`) are never listed. Search covers these
+first 4 KB contain no NUL byte and are valid UTF-8. To find that out, every
+scan and poll checks each file that is not a page or a dot file, images
+included, and reads
+its first 4 KB once; a changed image then counts as a change to the folder.
+Files whose name starts with a dot (`.env`) and files inside such a folder
+(`.git`) are never listed as text files. Search covers these
 files only in the folder of the file on screen; a file over 1 MB matches by
 its name only, and opens showing its first 1 MB. The
 choice is remembered in this browser.

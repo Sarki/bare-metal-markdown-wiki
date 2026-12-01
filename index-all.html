@@ -4994,8 +4994,8 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
         modeTitle: 'Where pages come from: bundled snapshot (data.js) or a connected live folder',
         themeTitle: 'Theme: %1 (click for %2)', themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark',
         refreshTitle: 'Re-read the connected folder now (live mode)',
-        btnBundled: 'Bundled', btnBundledTitle: 'Leave live render and go back to the bundled data.js snapshot. This wiki then forgets the folder until you pick one again.',
-        btnLive: 'Live render', btnLiveTitle: 'Point the wiki at your markdown folder for live rendering (one-time, remembered).',
+        btnBundled: 'Back to bundled (data.js)', btnOpenAnother: 'Open another folder\u2026', btnBundledTitle: 'Leave live render and go back to the bundled data.js snapshot. This wiki then forgets the folder until you pick one again.',
+        btnLive: 'Live render a folder\u2026', btnLiveTitle: 'Point the wiki at your markdown folder for live rendering (one-time, remembered).',
         resizer: 'Drag to resize the sidebar',
         linkedFrom: 'Linked from', notFound: 'Not found', noPageAt: 'No page at',
         home: 'Home', recent: 'Recent', allPages: 'All pages', tagPrefix: 'Tagged: ', noPages: 'No pages yet. Add <code>.md</code> files to <code>articles/</code> and run the build, or use',
@@ -5046,8 +5046,8 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
         modeTitle: 'D\u2019où viennent les pages : instantan\u00e9 embarqu\u00e9 (data.js) ou dossier en direct connect\u00e9',
         themeTitle: 'Th\u00e8me : %1 (cliquer pour %2)', themeSystem: 'Syst\u00e8me', themeLight: 'Clair', themeDark: 'Sombre',
         refreshTitle: 'Relire le dossier connect\u00e9 maintenant (mode en direct)',
-        btnBundled: 'Embarqu\u00e9', btnBundledTitle: 'Quitter le rendu en direct et revenir \u00e0 l\u2019instantan\u00e9 data.js. Le wiki oublie alors le dossier jusqu\u2019\u00e0 ce que vous en re-choisissiez un.',
-        btnLive: 'Rendu en direct', btnLiveTitle: 'Pointer le wiki vers votre dossier markdown pour le rendu en direct (une seule fois, m\u00e9moris\u00e9).',
+        btnBundled: 'Revenir au mode embarqu\u00e9 (data.js)', btnOpenAnother: 'Ouvrir un autre dossier\u2026', btnBundledTitle: 'Quitter le rendu en direct et revenir \u00e0 l\u2019instantan\u00e9 data.js. Le wiki oublie alors le dossier jusqu\u2019\u00e0 ce que vous en re-choisissiez un.',
+        btnLive: 'Rendu en direct d\u2019un dossier\u2026', btnLiveTitle: 'Pointer le wiki vers votre dossier markdown pour le rendu en direct (une seule fois, m\u00e9moris\u00e9).',
         resizer: 'Faire glisser pour redimensionner la barre lat\u00e9rale',
         linkedFrom: 'Li\u00e9 depuis', notFound: 'Introuvable', noPageAt: 'Aucune page \u00e0',
         home: 'Accueil', recent: 'R\u00e9cents', allPages: 'Toutes les pages', tagPrefix: 'Tag\u00e9 : ', noPages: 'Aucune page pour l\u2019instant. Ajoutez des fichiers <code>.md</code> dans <code>articles/</code> et lancez le build, ou utilisez',
@@ -5628,7 +5628,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     e.className = 'mode' + (m === 'live' ? ' live' : '');
     el('refresh').classList.toggle('hidden', m !== 'live');
     el('leave').classList.toggle('hidden', m !== 'live');
-    el('choose').textContent = m === 'live' ? 'Open another folder\u2026' : 'Live render a folder\u2026';
+    el('choose').textContent = tr(m === 'live' ? 'btnOpenAnother' : 'btnLive');
     el('choose').classList.toggle('hidden', typeof showDirectoryPicker !== 'function'); // the menu entry stays in live mode too: there it opens another folder
     e.disabled = m !== 'live' && el('choose').classList.contains('hidden');
     el('allTextLbl').classList.toggle('hidden', m !== 'live');
@@ -5906,7 +5906,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
         if (!entry.page) entry.page = { slug: path.replace(/\.md$/i, ''), path: path, mtime: Math.floor(entry.ms / 1000), src: entry.src };
         live.raw.push(entry.page);
       } else {
-        if (entry.isText === undefined) { try { entry.isText = await looksLikeText(f); } catch (err) {} } // a sample that could not be read is asked for again at the next scan
+        if (entry.isText === undefined) { try { entry.isText = await looksLikeText(f); live.sampledLate = live.sampledLate || entry === live.prev[path]; } catch (err) {} } // a sample that could not be read is asked for again at the next scan
         if (entry.isText) live.texts.push({ path: path, mtime: Math.floor(entry.ms / 1000) });
       }
       if (scan) scan.read(folder);
@@ -5972,7 +5972,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       loadingNote();
       const live = await loadLive(h, null, showProgress ? scanBadge(h.name, function () { return loading === mine; }) : null);
       if (loading !== mine || editing) return false;
-      if (h === liveHandle && live.stamp === liveStamp) return true; // nothing changed: no redraw, so a folder you are browsing survives focus refreshes and live polls
+      if (h === liveHandle && live.stamp === liveStamp && !live.sampledLate) return true; // nothing changed: no redraw, so a folder you are browsing survives focus refreshes and live polls
       const sameFolder = h === liveHandle, scroll = sameFolder ? el('content').scrollTop : 0;
       liveHandle = h; applyLive(live); mode = 'live';
       buildIndex(); renderTags(); setMode('live'); showPage(shownPage, sameFolder);
@@ -5982,6 +5982,13 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       if (loading === mine) { loading = null; el('refresh').classList.remove('scanning'); } // whoever holds the slot clears the spin, so a scan replaced mid-way cannot un-spin the one that replaced it
       if (showProgress && !(loading && loading.showProgress)) setMode(mode);
     }
+  }
+  async function restoreFolder() {
+    let restoring = true;
+    try {
+      const h = await IDB.get(dirKey);
+      if (h && (await h.queryPermission({ mode: 'read' })) === 'granted') { loadingNote(); applyLive(await loadLive(h, snapshotSeed(), scanBadge(h.name, function () { return restoring; }))); liveHandle = h; mode = 'live'; }
+    } catch (e) {} finally { restoring = false; }
   }
   async function chooseFolder() {
     if (editing) return;
@@ -5998,7 +6005,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
   }
   function leaveLive() { // the way back out: bundled snapshot now, and this wiki forgets the folder so the next open does not quietly live-render it again
     if (editing || mode !== 'live') return;
-    liveHandle = null; liveDirs = []; liveStamp = ''; scanCache = Object.create(null); mode = 'bundled'; loading = null; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
+    liveHandle = null; liveDirs = []; liveStamp = ''; scanCache = Object.create(null); mode = 'bundled'; loading = null; el('refresh').classList.remove('scanning'); // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
     IDB.del(dirKey).catch(function () {}); // best effort: if IDB is broken, the cost is just the folder reopening next time
     loadBundled();
     buildIndex(); renderTags(); renderSidebar(); setMode('bundled');
@@ -6057,7 +6064,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     });
   }
   function renameRisks(page, name) {
-    return page ? [tr('riskRenamePage').replace('%1', escapeHtml(name))] : [tr('riskRenameFolder'), tr('riskTab')];
+    return page ? [tr('riskRenamePage').replace('%1', function () { return escapeHtml(name); })] : [tr('riskRenameFolder'), tr('riskTab')];
   }
   function askName(title, okKey, prefill, risks) { // the name modal: Enter accepts, cancel paths resolve null; rename pre-fills the old name and lists its risks
     return new Promise(function (resolve) {
@@ -6355,7 +6362,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     el('clearSearch').title = tr('clearSearch');
     el('mode').title = tr('modeTitle');
     el('refresh').title = tr('refreshTitle'); el('refresh').setAttribute('aria-label', tr('refreshTitle'));
-    el('leave').title = tr('btnBundledTitle'); el('choose').title = tr('btnLiveTitle');
+    el('leave').textContent = tr('btnBundled'); el('leave').title = tr('btnBundledTitle'); el('choose').title = tr('btnLiveTitle');
     el('resizer').title = tr('resizer');
     el('refresh').addEventListener('click', function () { refreshLive(true); });
     window.addEventListener('focus', function () { if (!loading) refreshLive(); }); // re-read live folder when the tab regains focus
@@ -6545,10 +6552,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     try { const saved = localStorage.getItem('sidebar-sort'); if (Object.keys(sidebarOrderSpecs()).indexOf(saved) !== -1) sidebarSort = saved; showAllText = localStorage.getItem('all-text') === '1'; } catch (e) {}
     el('allText').checked = showAllText;
     loadBundled(); // the snapshot first: what the screen shows while a folder is being read, and what seeds a restored folder's first scan
-    try {
-      const h = await IDB.get(dirKey);
-      if (h) { const perm = await h.queryPermission({ mode: 'read' }); if (perm === 'granted') { loadingNote(); applyLive(await loadLive(h, snapshotSeed(), scanBadge(h.name, function () { return true; }))); liveHandle = h; mode = 'live'; } }
-    } catch (e) {}
+    await restoreFolder();
     el('mode').addEventListener('click', function () {
       const open = el('modeMenu').classList.toggle('hidden') === false;
       el('mode').setAttribute('aria-expanded', String(open));

@@ -3,7 +3,7 @@
 
 const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'snapshotSeed', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
-  'applyLive', 'showPage', 'walkDir', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'isIndexed',
+  'applyLive', 'showPage', 'walkDir', 'showFolder', 'restoreFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'isIndexed',
   'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes',
   'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'isTextSample', 'chromeSaveTempFile', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
@@ -11,7 +11,7 @@ const factory = (0, eval)(`(function (env) {
   const el = env.el, location = env.location, document = env.document, window = env.window || {};
   const showDirectoryPicker = function (o) { env.pickOpts = o; return env.pick(); };
   const imgExtRe = /\\.(png|svg)$/i, wikiName = 'W', dirKey = 'dir /w/';
-  const IDB = { set: async function (k) { env.savedKey = k; }, del: async function () { env.forgot = true; } };
+  const IDB = { get: async function () { return env.remembered; }, set: async function (k) { env.savedKey = k; }, del: async function () { env.forgot = true; } };
   function loadBundled() { RAW = env.bundled || []; IMAGES = {}; TEXTRAW = []; } // env.bundled is the stand-in for data.js's PAGES_BUNDLED
   let RAW = [], PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], lastRefresh = 0, pollEvery = 5000, scanCache = {}, liveStamp = '', editing = null, shownPage = '', loading = null, tocHtml = '', toastTimer = null;
   const setTimeout = function () { return 0; }, clearTimeout = function () {}; // the toast's 2.5s auto-hide must not keep the test process awake
@@ -39,6 +39,7 @@ const factory = (0, eval)(`(function (env) {
     async start(h) { applyLive(await loadLive(h)); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); route(); },
     async restore(h) { loadBundled(); applyLive(await loadLive(h, snapshotSeed())); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); route(); }, // the startup auto-restore path, mirror of app.js start()
     loadBundled: loadBundled, snapshotSeed: snapshotSeed,
+    async boot() { loadBundled(); await restoreFolder(); buildIndex(); setMode(mode); route(); },
     forceRefresh(showProgress) { lastRefresh = 0; return refreshLive(showProgress); },
     setShowAllText(on) { showAllText = on; },
     get files() { return Object.keys(FILES); }, get folderTexts() { return folderTexts; }, get mode() { return mode; },
@@ -52,7 +53,7 @@ function page(text) { return { bytes: Buffer.isBuffer(text) ? text : Buffer.from
 function textOf(f) { return f.bytes.toString('utf8'); }
 function isFile(n) { return Buffer.isBuffer(n.bytes); }
 function fakeFolder(name, tree) {
-  const ctl = { hold: new Set(), pending: [], failOnce: new Set(), failAlways: new Set(), holdWrite: new Set(), pendingWrites: [], reads: {}, slowStat: null };
+  const ctl = { hold: new Set(), pending: [], failOnce: new Set(), failAlways: new Set(), holdWrite: new Set(), pendingWrites: [], reads: {}, samples: {}, failSampleOnce: new Set(), slowStat: null };
   function dir(node, prefix) {
     return {
       kind: 'directory',
@@ -76,7 +77,7 @@ function fakeFolder(name, tree) {
         return {
           lastModified: f.modified,
           size: snap.length, // a real File has one, and the scan's unchanged-file cache keys on it
-          slice(a, b) { const part = snap.subarray(a, b); return { async arrayBuffer() { return part.buffer.slice(part.byteOffset, part.byteOffset + part.length); } }; },
+          slice(a, b) { const part = snap.subarray(a, b); return { async arrayBuffer() { ctl.samples[p] = (ctl.samples[p] || 0) + 1; if (ctl.failSampleOnce.delete(p)) throw new Error('NotReadableError'); return part.buffer.slice(part.byteOffset, part.byteOffset + part.length); } }; },
           bytes: snap, // so a stub File handed to another stub's write() keeps its exact bytes, like a real Blob
           async text() {
             ctl.reads[p] = (ctl.reads[p] || 0) + 1; // every fetch of the bytes, so a test can tell a stat from a read
@@ -1570,7 +1571,7 @@ t('a page and a folder named after built-in object properties open, and other su
 });
 
 function scanTree() { return { 'a.md': page('a'), 'b.md': page('b'), Sub: { 'c.md': page('c') } }; }
-t('opening a folder shows how many files it has read and which folder it is in, then the folder name', async function () {
+t('opening a folder shows how many files it has read beside the folder of the latest file, then the folder name', async function () {
   const f = fakeFolder('A', scanTree());
   const w = makeApp(); w.env.pick = async function () { return f.root; };
   f.ctl.hold.add('Sub/c.md');
@@ -1626,6 +1627,92 @@ t('a scan that fails on a read puts the badge back instead of leaving it on scan
   const refreshed = await w.app.forceRefresh(true);
   check(bad, refreshed === false, 'the refresh did not fail: ' + refreshed);
   check(bad, badge() === 'live · A', 'badge after a failed refresh: ' + JSON.stringify(badge()));
+  return bad;
+});
+
+t('a remembered folder whose scan fails on one file leaves the badge on bundled, even when another file finishes afterwards', async function () {
+  const f = fakeFolder('A', { 'a.md': page('a'), 'b.md': page('b') });
+  let releaseB = null;
+  f.ctl.slowStat = function (p) { return p === 'a.md' ? Promise.reject(new Error('NotReadableError')) : new Promise(function (r) { releaseB = r; }); };
+  const w = makeApp(); w.env.remembered = f.root; await w.app.boot(); await settle();
+  const bad = [];
+  const badge = function () { return w.env.el('mode').textContent; };
+  check(bad, w.app.mode === 'bundled', 'mode after the failed restore: ' + w.app.mode);
+  check(bad, badge() === 'bundled', 'badge right after the failed restore: ' + JSON.stringify(badge()));
+  releaseB(); await settle();
+  check(bad, badge() === 'bundled', 'badge after the late file finished: ' + JSON.stringify(badge()));
+  return bad;
+});
+
+t('a remembered folder that reads cleanly opens live', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home') });
+  const w = makeApp({ hash: '#Home' }); w.env.remembered = f.root; await w.app.boot(); await settle();
+  const bad = [];
+  check(bad, w.app.mode === 'live', 'mode: ' + w.app.mode);
+  check(bad, w.env.el('mode').textContent === 'live · A', 'badge: ' + JSON.stringify(w.env.el('mode').textContent));
+  check(bad, w.screen().includes('| home'), 'screen: ' + w.screen());
+  return bad;
+});
+
+t('a text file is sampled once: rescans and polls of an unchanged folder do not sample it again', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'notes.txt': page('hello') });
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  await w.app.forceRefresh(); await w.app.pollLive(); await w.app.forceRefresh(); await settle();
+  const bad = [];
+  check(bad, f.ctl.samples['notes.txt'] === 1, 'samples of notes.txt: ' + f.ctl.samples['notes.txt']);
+  check(bad, w.app.files.indexOf('/notes.txt') !== -1, 'not listed: ' + JSON.stringify(w.app.files));
+  return bad;
+});
+
+t('a text file whose first sample failed is sampled again by the next scan and listed', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'notes.txt': page('hello') });
+  f.ctl.failSampleOnce.add('notes.txt');
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  check(bad, w.app.files.indexOf('/notes.txt') === -1, 'listed although its sample failed: ' + JSON.stringify(w.app.files));
+  await w.app.forceRefresh(); await settle();
+  check(bad, f.ctl.samples['notes.txt'] === 2, 'samples of notes.txt: ' + f.ctl.samples['notes.txt']);
+  check(bad, w.app.files.indexOf('/notes.txt') !== -1, 'still not listed after the second sample: ' + JSON.stringify(w.app.files));
+  return bad;
+});
+
+t('a text file rewritten as binary at another size stops being listed', async function () {
+  const tree = { 'Home.md': page('home'), 'notes.txt': page('hello') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  check(bad, w.app.files.indexOf('/notes.txt') !== -1, 'not listed at first: ' + JSON.stringify(w.app.files));
+  tree['notes.txt'] = page(Buffer.from([0, 1, 2, 3, 4, 5, 6, 7]));
+  await w.app.pollLive(); await settle();
+  check(bad, w.app.files.indexOf('/notes.txt') === -1, 'binary now, still listed: ' + JSON.stringify(w.app.files));
+  return bad;
+});
+
+t('an edit to a text file moves the poll stamp, and only with all text files on', async function () {
+  const bad = [];
+  for (const on of [true, false]) {
+    const tree = { 'Home.md': page('home'), 'notes.txt': page('hello') }; const f = fakeFolder('A', tree);
+    const w = makeApp({ hash: '#Home', showAllText: on }); await w.app.start(f.root); await settle();
+    const before = await w.app.folderStamp(f.root);
+    tree['notes.txt'] = page('hello again');
+    const moved = (await w.app.folderStamp(f.root)) !== before;
+    check(bad, moved === on, 'all text files ' + (on ? 'on' : 'off') + ': stamp moved = ' + moved);
+  }
+  return bad;
+});
+
+t('leaving live mode while a refresh is still reading stops the refresh button spinning', async function () {
+  const tree = scanTree(), f = fakeFolder('A', tree);
+  const w = makeApp(); const spinning = new Set();
+  w.env.el('refresh').classList = { add(c) { spinning.add(c); }, remove(c) { spinning.delete(c); }, toggle() {} };
+  await w.app.start(f.root);
+  tree.Sub['c.md'] = page('c changed'); f.ctl.hold.add('Sub/c.md');
+  const refreshing = w.app.forceRefresh(true); await settle();
+  const bad = [];
+  check(bad, spinning.has('scanning'), 'the button does not spin mid-refresh');
+  w.app.leaveLive();
+  f.releaseAll(); await refreshing; await settle();
+  check(bad, w.app.mode === 'bundled', 'mode after leaving: ' + w.app.mode);
+  check(bad, !spinning.has('scanning'), 'the button still spins after leaving');
   return bad;
 });
 
