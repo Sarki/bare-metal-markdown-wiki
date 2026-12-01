@@ -471,6 +471,7 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
   color: var(--text);
   font-size: 14px;
   line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 .tree a:hover { background: var(--hover); color: var(--text); }
 .tree a.active {
@@ -494,8 +495,8 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
 @media (any-hover: hover) and (any-pointer: fine) {
   .tree .newbtn svg { width: 16px; height: 16px; }
   .tree .trow .newbtn, .tree .grp-new .newbtn { opacity: 0; }
-  .tree .trow:hover .newbtn, .tree .trow:focus-within .newbtn,
-  .tree summary:hover .newbtn, .tree summary:focus-within .newbtn { opacity: 1; }
+  .tree .trow:hover .newbtn, .tree .trow:has(:focus-visible) .newbtn,
+  .tree summary:hover .newbtn, .tree summary:focus-visible .newbtn, .tree summary:has(:focus-visible) .newbtn { opacity: 1; }
 }
 /* live drag-n-drop: the folder the dragged row would land in gets a dashed outline; the empty tree area means the top level */
 .tree details.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: 8px; }
