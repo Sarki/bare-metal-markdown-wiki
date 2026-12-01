@@ -252,6 +252,11 @@ const i18nCases = [ // the interface dictionary: language choice, fallbacks, con
     const shown = function (language, m) { make({ WIKI: { language: language } }, el, function () {})(m); return els.choose.textContent + ' | ' + els.leave.textContent; };
     return shown('fr', 'bundled') === 'Rendu en direct d’un dossier… | Revenir au mode embarqué (data.js)' && shown('fr', 'live') === 'Ouvrir un autre dossier… | Revenir au mode embarqué (data.js)' && shown('en', 'bundled') === 'Live render a folder… | Back to bundled (data.js)' && shown('en', 'live') === 'Open another folder… | Back to bundled (data.js)';
   }],
+  ['the empty home names the Live render menu entry without its ellipsis', function () {
+    const page = { innerHTML: '', classList: { add: function () {}, remove: function () {} } };
+    const home = (0, eval)('(function (window, el, PAGES, document) { let tocHtml = "", activeTag = ""; function placeToc() {} function taggedSlugs() { return []; }\n' + [grab('uiDict'), grab('tr'), grab('renderHome')].join('\n') + '\nreturn renderHome; })');
+    return ['en', 'fr'].every(function (language) { home({ WIKI: { language: language } }, function () { return page; }, {}, { title: '' })(); return /<b>[^<\u2026]+<\/b>\.<\/p>$/.test(page.innerHTML); });
+  }],
   ['the fr pack covers every en key', function () { const d = uiDict(); return Object.keys(d.en).every(function (k) { return k in d.fr; }); }],
 ];
 for (const [name, fn] of i18nCases) {

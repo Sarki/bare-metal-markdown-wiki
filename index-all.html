@@ -5446,7 +5446,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     const byFolder = Object.create(null);
     slugs.forEach(function (s) { const f = PAGES[s].folder || '(root)'; (byFolder[f] = byFolder[f] || []).push(s); });
     if (!Object.keys(PAGES).length) {
-      page.innerHTML = '<h1>' + tr('home') + '</h1><p class="meta">' + tr('noPages') + ' <b>' + tr('btnLive') + '</b>.</p>';
+      page.innerHTML = '<h1>' + tr('home') + '</h1><p class="meta">' + tr('noPages') + ' <b>' + tr('btnLive').replace(/\u2026$/, '') + '</b>.</p>';
       return;
     }
     const recent = slugs.map(function (s) { return PAGES[s]; }).sort(function (a, b) { return b.mtime - a.mtime; }).slice(0, 8);

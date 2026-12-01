@@ -153,10 +153,11 @@ In live mode the sidebar has an **All text files** checkbox. With it on, the
 wiki also lists every other text file in the folder (`.txt`, `.js`, `.json`,
 `.csv`, …) and opens it as highlighted source. A file counts as text when its
 first 4 KB contain no NUL byte and are valid UTF-8. To find that out, every
-scan and poll checks every other file, images included, and reads its first
-4 KB once; a changed image then counts as a change to the folder.
-Files whose name starts with a dot (`.env`) and files inside such a folder
-(`.git`) are skipped: never checked, never listed as text files. Search covers these
+scan checks every other file, images included, and reads its first 4 KB the
+first time and again whenever its time or size changes; the background poll
+only checks. A changed image then counts as a change to the folder. Files
+whose name starts with a dot (`.env`) and files inside a dot folder (`.git`)
+are left out of this, not checked and not listed, unless they are `.md` pages. Search covers these
 files only in the folder of the file on screen; a file over 1 MB matches by
 its name only, and opens showing its first 1 MB. The
 choice is remembered in this browser.
