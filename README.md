@@ -114,11 +114,41 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   of the screen, whatever is on it, and the **↻** button turns green and
   spins until the folder has been read again; when the walk ends — folder
   read, or walk dead — the card goes away
+- **Load log** in the mode menu opens a panel that lists, in the order they
+  ran, every step the wiki took on the folder: each folder listing, each file
+  stat with its size, each 4 KB sample, each full read, each index build and
+  page render, with how long it took. A step that has started and not come
+  back reads *not finished*, which is how you see what a slow load is waiting
+  on, and one that threw reads *failed*. The log holds the load that opened
+  the folder plus the latest re-read, both whole whatever the folder's size
+  and each including whatever else ran while it did, and the last 2,000
+  steps of page views made between loads; opening another folder starts it
+  afresh. The 5 s poll is left out. A button beside the panel's close button
+  copies the whole log to the clipboard, one step per line. `node make-stress-folder.js <folder>` writes
+  a folder to try it on: four 200 MB files and 10,000 small ones
 - The walk reads **up to 8 files at a time**, in folders too: on a share where
   every "does this file exist / when did it change" is a round-trip, that is
   the difference between minutes and seconds. The cap is deliberately modest —
   past a dozen or so operations one SMB share starts thrashing and it only
   gets slower
+- The first walk of a folder goes **one layer at a time**, in a fixed order:
+  the folders of a layer are listed (one round-trip each, up to 8 at once)
+  and their folder and page names go on screen straight from the listing;
+  then the files of that layer are statted; only then is the next layer
+  down listed. Until its stat lands a page shows without a date, and a
+  non-`.md` text file is not listed yet. With *All text files* on, the files
+  whose name does not say what they are get sampled last of all, once every
+  folder is listed and every file statted. A page you open while the walk
+  has reads waiting goes to the front of the queue. Inside a layer, the
+  folder of the page you open, or of the sidebar folder you unfold, goes
+  first together with the path down to it; a deep page still waits for the
+  layers above it. While the walk runs, a folder not reached yet shows empty,
+  a link to a page not reached yet shows as missing, and search covers only
+  what has been read. A first walk that dies half-way takes its layers back
+  and returns to the bundled snapshot; the folder stays remembered. Rescans
+  (the poll, **↻**, tab focus) still land all at once
+- A page **over 1 MB** opens showing its first 1 MB, with a note saying so,
+  and has no Edit button: saving a partly loaded page would cut the file
 - The scan **never reads a `.md` file's content**: it stats every file, and the
   text of a page is read **when you open it** — the same lazy treatment images
   get. On a share where every operation is a round-trip, that is the
@@ -159,11 +189,15 @@ has no menu and the bundled snapshot is used instead.
 
 In live mode the sidebar has an **All text files** checkbox. With it on, the
 wiki also lists every other text file in the folder (`.txt`, `.js`, `.json`,
-`.csv`, …) and opens it as highlighted source. A file counts as text when its
-first 4 KB contain no NUL byte and are valid UTF-8. To find that out, every
-scan checks every other file, images included, and reads its first 4 KB the
-first time and again whenever its time or size changes; the background poll
-only checks. A changed image then counts as a change to the folder. Files
+`.csv`, …) and opens it as highlighted source. The file name decides first:
+a known text extension (`.txt`, `.log`, `.csv`, `.json`, `.xml`, `.sql`,
+`.svg`, source code, …) is listed for the cost of one stat, and images and
+known binary types (`.zip`, `.pdf`, Office files, media, …) are left out
+without being touched. Only a file whose extension says nothing is read: it
+counts as text when its first 4 KB contain no NUL byte and are valid UTF-8,
+checked the first time and again whenever its time or size changes; the
+background poll only stats. A binary file wearing a text extension is
+therefore listed, and shows as garbage. Files
 whose name starts with a dot (`.env`) and files inside a dot folder (`.git`)
 are left out of this, not checked and not listed, unless they are `.md` pages. Search covers these
 files only in the folder of the file on screen; a file over 1 MB matches by
@@ -196,8 +230,10 @@ tree and one on each folder: they create an empty page or a new folder, each
 asked in a modal input for the name (the page's `.md` is added for you, and
 the new page opens once created). Names with `:` `/` `\` `*` `?`
 `"` `<` `>` `|`, a leading dot or a trailing dot are refused, as is any name
-already taken. Next to every page and folder sit a small pencil and a
-trash button: the pencil renames it in place — the old name is pre-filled
+already taken. Next to every page and folder sit a small rename button (a
+text cursor in a field) and a trash button — with a mouse they are larger
+and show only on the row under the cursor, on a touch-only screen they are
+small and always shown: the first renames it in place — the old name is pre-filled
 and you confirm by Enter — and the trash deletes that file, or the whole
 folder and everything inside it. Both first show a modal spelling out what
 is at stake: renames and moves do **not** rewrite the wiki links and
@@ -520,6 +556,7 @@ test-app.js       smoke test: node test-app.js (link/footnote source passes)
 index-all.html    generated by CI on main (don't edit): index.html with everything but data.js inlined
 bundle.js         writes index-all.html (CI runs node bundle.js)
 test-bundle.js    smoke test: node test-bundle.js (bundle.js output)
+make-stress-folder.js  writes a big test folder: node make-stress-folder.js <folder>
 ```
 
 ## Limitations
