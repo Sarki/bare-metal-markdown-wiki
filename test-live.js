@@ -3,7 +3,7 @@
 
 const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'snapshotSeed', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
-  'applyLive', 'showPage', 'walkDir', 'showFolder', 'restoreFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'isIndexed',
+  'applyLive', 'sameTextFiles', 'showPage', 'walkDir', 'showFolder', 'restoreFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'isIndexed',
   'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes',
   'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'isTextSample', 'chromeSaveTempFile', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
@@ -1696,6 +1696,45 @@ t('a file whose retried sample turns out binary costs no redraw of the open page
   f.ctl.failSampleOnce.add('blob.bin');
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
   const before = w.env.pageRenders;
+  await w.app.forceRefresh(); await settle();
+  const bad = [];
+  check(bad, f.ctl.samples['blob.bin'] === 2, 'the retry did not happen, so the test proves nothing: samples of blob.bin ' + f.ctl.samples['blob.bin']);
+  check(bad, w.env.pageRenders === before, 'page renders went ' + before + ' -> ' + w.env.pageRenders);
+  return bad;
+});
+
+t('a file listed late while another stops being text at the same time and count: the list follows', async function () {
+  const tree = { 'Home.md': page('home'), 'a.txt': page('late text'), 'b.txt': page('was text') }; const f = fakeFolder('A', tree);
+  f.ctl.failSampleOnce.add('a.txt');
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  check(bad, JSON.stringify(w.app.files) === '["/b.txt"]', 'setup: ' + JSON.stringify(w.app.files));
+  tree['b.txt'].bytes = Buffer.from([0, 1, 2, 3]);
+  await w.app.forceRefresh(); await settle();
+  check(bad, JSON.stringify(w.app.files) === '["/a.txt"]', 'the list did not follow: ' + JSON.stringify(w.app.files));
+  return bad;
+});
+
+t('once a late-sampled file is listed, later refreshes and polls redraw nothing', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'notes.txt': page('hello'), 'other.txt': page('there') });
+  f.ctl.failSampleOnce.add('notes.txt');
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const r0 = w.env.pageRenders;
+  await w.app.forceRefresh(); await settle();
+  const r1 = w.env.pageRenders;
+  await w.app.forceRefresh(); await w.app.pollLive(); await w.app.forceRefresh(); await settle();
+  const bad = [];
+  check(bad, w.app.files.indexOf('/notes.txt') !== -1, 'not listed: ' + JSON.stringify(w.app.files));
+  check(bad, r1 === r0 + 1, 'listing the late file should cost one redraw: ' + r0 + ' -> ' + r1);
+  check(bad, w.env.pageRenders === r1, 'the same list was redrawn: ' + r1 + ' -> ' + w.env.pageRenders);
+  return bad;
+});
+
+t('text files that answer in another order on the next scan are the same list: no redraw', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'a.txt': page('one'), 'b.txt': page('two') });
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const before = w.env.pageRenders;
+  f.ctl.slowStat = function (p) { return p === 'a.txt' ? new Promise(function (res) { setImmediate(function () { setImmediate(res); }); }) : Promise.resolve(); };
   await w.app.forceRefresh(); await settle();
   return w.env.pageRenders === before ? [] : ['page renders went ' + before + ' -> ' + w.env.pageRenders];
 });

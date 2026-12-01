@@ -821,6 +821,7 @@
     return live;
   }
   function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; TEXTRAW = live.texts; liveDirs = live.dirs; scanCache = live.cache; }
+  function sameTextFiles(a, b) { return a.length === b.length && a.every(function (t, i) { return t.path === b[i].path; }); }
   function stampHeader() { return 'all text files: ' + showAllText + '\n'; }
   async function folderStamp(dir) {
     const header = stampHeader(), acc = { dirs: [], files: Object.create(null) };
@@ -1080,7 +1081,7 @@
       loadingNote();
       const live = await loadLive(h, null, showProgress ? scanBadge(h.name, function () { return loading === mine; }) : null);
       if (loading !== mine || editing) return false;
-      if (h === liveHandle && live.stamp === liveStamp && live.texts.length === TEXTRAW.length) return true; // nothing changed: no redraw, so a folder you are browsing survives focus refreshes and live polls
+      if (h === liveHandle && live.stamp === liveStamp && sameTextFiles(live.texts, TEXTRAW)) return true; // nothing changed: no redraw, so a folder you are browsing survives focus refreshes and live polls
       const sameFolder = h === liveHandle, scroll = sameFolder ? el('content').scrollTop : 0;
       liveHandle = h; applyLive(live); mode = 'live';
       buildIndex(); renderTags(); setMode('live'); showPage(shownPage, sameFolder);
