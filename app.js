@@ -1008,7 +1008,7 @@
         if (entry.isText === undefined) { try { entry.isText = await looksLikeText(f); } catch (err) {} } // a sample that could not be read is asked for again at the next scan
         if (entry.isText) live.texts.push({ path: path, mtime: Math.floor(entry.ms / 1000) });
       }
-      if (scan) scan.read(folder);
+      if (scan) scan.count(folder);
     }));
   }
   function pageText(p) { // the lazy md load, imageBytes' pattern: the walk only statted the file, its text is fetched when a page is opened — one read per page per scan generation. A rescan that finds the file changed drops the text, so the next view reads the new one; the 5 s poll is what notices, a stat here would only duplicate it
@@ -1036,7 +1036,7 @@
     }
     return {
       enter: show,
-      read(folder) { files++; show(folder); }
+      count(folder) { files++; show(folder); }
     };
   }
   async function fileToDataURI(f, name) {
