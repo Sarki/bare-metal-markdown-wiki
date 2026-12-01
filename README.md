@@ -119,6 +119,16 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   the difference between minutes and seconds. The cap is deliberately modest —
   past a dozen or so operations one SMB share starts thrashing and it only
   gets slower
+- The first walk of a folder goes **one layer at a time**: the top of the
+  folder is on screen as soon as it has been read, and each deeper layer is
+  added when it is complete. Up to 8 folders are read at once. The folder of
+  the page you open, or of the sidebar folder you unfold, jumps the queue
+  together with the path down to it, so a deep page does not wait for its
+  neighbours. While the walk runs, a folder not reached yet shows empty, a
+  link to a page not reached yet shows as missing, and search covers only
+  what has been read. A first walk that dies half-way takes its layers back
+  and returns to the bundled snapshot; the folder stays remembered. Rescans
+  (the poll, **↻**, tab focus) still land all at once
 - The scan **never reads a `.md` file's content**: it stats every file, and the
   text of a page is read **when you open it** — the same lazy treatment images
   get. On a share where every operation is a round-trip, that is the

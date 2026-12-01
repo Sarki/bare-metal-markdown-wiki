@@ -3,7 +3,7 @@
 
 const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
-  'applyLive', 'sameTextFiles', 'syncLeave', 'showPage', 'walkDir', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'isIndexed',
+  'applyLive', 'sameTextFiles', 'syncLeave', 'folderOf', 'showPage', 'walkDir', 'dirsAtOnce', 'wholeWalk', 'nearFocus', 'walkLayers', 'showLayer', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText',
   'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'isTextSample', 'chromeSaveTempFile', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
@@ -16,7 +16,7 @@ const factory = (0, eval)(`(function (env) {
   let RAW = [], BUNDLED = Object.create(null), PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], lastRefresh = 0, pollEvery = 5000, scanCache = {}, liveStamp = '', editing = null, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null;
   const setTimeout = function () { return 0; }, clearTimeout = function () {}; // the toast's 2.5s auto-hide must not keep the test process awake
   let landingPage = env.landingPage || '';
-  let FILES = {}, TEXTRAW = [], showAllText = !!env.showAllText, folderTexts = { folder: null, items: [] }, textRender = null;
+  let folderFocus = '', FILES = {}, TEXTRAW = [], showAllText = !!env.showAllText, folderTexts = { folder: null, items: [] }, textRender = null;
   function highlightCode() {} function addCopyButtons() {}
   function closeNav() {} function renderSidebar() {} function renderTags() {} function placeToc() {} function markActive() {}
   function setMode(m) { env.label = m === 'live' ? liveHandle.name : 'bundled'; el('mode').textContent = m === 'live' ? 'live · ' + liveHandle.name : 'bundled'; el('refresh').classList.toggle('hidden', m !== 'live'); syncLeave(); } // mirrors the real setMode's button states
@@ -1633,14 +1633,14 @@ t('a page and a folder named after built-in object properties open, and other su
 });
 
 function scanTree() { return { 'a.md': page('a'), 'b.md': page('b'), Sub: { 'c.md': page('c') } }; }
-t('opening a folder shows how many files it has read beside the folder of the latest file, then the folder name', async function () {
+t('opening a folder shows how many files it has read beside the folder being read, then the folder name', async function () {
   const f = fakeFolder('A', scanTree());
   const w = makeApp(); w.env.pick = async function () { return f.root; };
   const releaseC = holdStat(f, 'Sub/c.md');
   const opening = w.app.chooseFolder(); await settle();
   const bad = [];
   const badge = function () { return w.env.el('mode').textContent; };
-  check(bad, badge() === 'scanning\u2026 2 files \u00b7 A', 'badge mid-scan: ' + JSON.stringify(badge()));
+  check(bad, badge() === 'scanning\u2026 2 files \u00b7 Sub', 'badge mid-scan: ' + JSON.stringify(badge()));
   releaseC(); await opening;
   check(bad, badge() === 'live · A', 'badge after the scan: ' + JSON.stringify(badge()));
   return bad;
@@ -1653,7 +1653,7 @@ t('the refresh button shows the scan count while it re-reads the folder', async 
   const refreshing = w.app.refreshLive(true); await settle();
   const bad = [];
   const badge = function () { return w.env.el('mode').textContent; };
-  check(bad, badge() === 'scanning\u2026 2 files \u00b7 A', 'badge mid-refresh: ' + JSON.stringify(badge()));
+  check(bad, badge() === 'scanning\u2026 2 files \u00b7 Sub', 'badge mid-refresh: ' + JSON.stringify(badge()));
   releaseC(); await refreshing;
   check(bad, badge() === 'live · A', 'badge after the refresh: ' + JSON.stringify(badge()));
   return bad;
@@ -1743,6 +1743,88 @@ t('opening a page while a progress scan is walking leaves the scan count in the 
   const badge = w.env.el('mode').textContent;
   check(bad, /^scanning/.test(badge), 'badge after opening a page mid-scan: ' + JSON.stringify(badge));
   releaseC(); await refreshing;
+  return bad;
+});
+
+t('a freshly picked folder shows its top layer while deeper folders are still being read', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), Sub: { 'c.md': page('c'), Deep: { 'd.md': page('d') } } });
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.go('#Home');
+  const releaseC = holdStat(f, 'Sub/c.md');
+  const opening = w.app.chooseFolder(); await settle();
+  const bad = [];
+  check(bad, w.app.mode === 'live' && /home/.test(w.screen()), 'mid-walk: mode ' + w.app.mode + ', screen ' + w.screen());
+  check(bad, Object.keys(w.app.pages).join() === 'Home', 'pages listed mid-walk: ' + Object.keys(w.app.pages).join());
+  check(bad, w.app.dirs.join() === 'Sub', 'folders listed mid-walk: ' + w.app.dirs.join());
+  releaseC(); await opening; await settle();
+  check(bad, Object.keys(w.app.pages).sort().join() === 'Home,Sub/Deep/d,Sub/c', 'pages after the walk: ' + Object.keys(w.app.pages).sort().join());
+  check(bad, !!w.app.stamp, 'the finished walk left no stamp for the poll to compare');
+  return bad;
+});
+
+t('a deep-linked page shows as soon as its own folder is read, while a sibling folder is still being read', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), Other: { 'o.md': page('o') }, Sub: { Deep: { 'd.md': page('deep text') } } });
+  const w = makeApp({ hash: '#Sub/Deep/d' }); w.env.pick = async function () { return f.root; }; w.go('#Sub/Deep/d');
+  const releaseO = holdStat(f, 'Other/o.md');
+  const opening = w.app.chooseFolder(); await settle();
+  const bad = [];
+  check(bad, /deep text/.test(w.screen()), 'screen while Other is still being read: ' + w.screen());
+  releaseO(); await opening;
+  return bad;
+});
+
+t('the folder of the page you open is read before the folders still waiting their turn', async function () {
+  const tree = { 'Home.md': page('home') }; const names = [];
+  for (let i = 10; i < 30; i++) { names.push('D' + i); tree['D' + i] = { 'x.md': page('x' + i) }; }
+  const f = fakeFolder('A', tree); const statted = [], held = [];
+  f.ctl.slowStat = function (p) { if (p === 'Home.md') return null; statted.push(p.split('/')[0]); if (statted.length <= 8) return new Promise(function (r) { held.push(r); }); return null; };
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; };
+  const opening = w.app.chooseFolder(); await settle();
+  const bad = [];
+  check(bad, statted.length === 8, 'folders being read at once: ' + statted.length);
+  const waiting = names.filter(function (n) { return statted.indexOf(n) === -1; }), wanted = waiting[waiting.length - 1];
+  w.go('#' + wanted + '/x'); await settle();
+  held.splice(0).forEach(function (r) { r(); }); await opening; await settle();
+  check(bad, statted[8] === wanted, 'read first after the click on ' + wanted + ': ' + statted[8]);
+  check(bad, Object.keys(w.app.pages).length === 21, 'pages after the walk: ' + Object.keys(w.app.pages).length);
+  return bad;
+});
+
+t('a layer that lands while you edit does not close the editor', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), Sub: { 'c.md': page('c') } });
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.go('#Home');
+  const releaseC = holdStat(f, 'Sub/c.md');
+  const opening = w.app.chooseFolder(); await settle();
+  await w.app.openEditor();
+  const bad = [];
+  check(bad, !!w.app.editing, 'setup: the editor did not open on the top layer');
+  releaseC(); await opening; await settle();
+  check(bad, !!w.app.editing, 'the editor was closed by the rest of the walk');
+  return bad;
+});
+
+t('a refresh asked for while the first walk is still reading does not restart it', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), Sub: { 'c.md': page('c') } });
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; };
+  w.go('#Home'); const releaseC = holdStat(f, 'Sub/c.md'); let listings = 0;
+  const opening = w.app.chooseFolder(); await settle();
+  const orig = f.root.values.bind(f.root); f.root.values = function () { listings++; return orig(); };
+  const bad = [];
+  check(bad, w.app.forceRefresh() === false, 'the refresh was not refused');
+  releaseC(); await opening; await settle();
+  check(bad, listings === 0, 'the folder was listed again ' + listings + ' time(s) by the refresh');
+  check(bad, Object.keys(w.app.pages).sort().join() === 'Home,Sub/c', 'pages after the walk: ' + Object.keys(w.app.pages).sort().join());
+  return bad;
+});
+
+t('a first walk that dies after showing its top layer goes back to the bundled snapshot and keeps the folder remembered', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), Sub: { 'c.md': page('c') } });
+  const w = makeApp({ hash: '#Home' }); w.env.bundled = [{ slug: 'Home', mtime: 1, src: 'bundled home' }];
+  w.env.remembered = f.root; f.ctl.failStat.add('Sub/c.md');
+  await w.app.boot(); await settle();
+  const bad = [];
+  check(bad, w.app.mode === 'bundled' && /bundled home/.test(w.screen()), 'after the dead walk: mode ' + w.app.mode + ', screen ' + w.screen());
+  check(bad, w.app.dirs.length === 0, 'folders of the half-read tree still listed: ' + w.app.dirs.join());
+  check(bad, !w.env.forgot, 'the remembered folder was forgotten over one failed read');
   return bad;
 });
 
