@@ -855,7 +855,22 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
 .edit-preview-hint { margin: 6px 0 14px; font-size: 12px; color: var(--muted); }
 .edit-alert, .edit-conflicts { margin-bottom: 12px; padding: 12px 14px; font-size: 13px; border: 1px solid var(--warn); border-radius: var(--radius); }
 .edit-alert:empty, .edit-conflicts:empty { display: none; }
-.loading-note { color: var(--muted); font-size: 14px; }
+/* overlay while a folder is being walked, riding ON the topbar itself: it floats over whatever is on screen (blank or snapshot) and lives as long as the walk */
+#loadNote {
+  position: fixed;
+  top: calc((var(--topbar-h) - 1.4em) / 2); /* centered on the topbar's height for the one text line the note is */
+  left: 18px;
+  max-width: min(380px, calc(100vw - 36px));
+  padding: 10px 16px;
+  background: var(--field);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  color: var(--muted);
+  z-index: 25; /* over the topbar (20) and content, under the search panel (30) and toasts (40) */
+}
+@media print { #loadNote { display: none; } }
 .edit-alert { position: sticky; top: calc(0px - var(--padt, 0px)); z-index: 10; background: var(--bg); box-shadow: var(--shadow); }
 .edit-alert .btn, .conflict-bar .btn { height: 28px; padding: 0 12px; font-size: 12.5px; text-transform: none; letter-spacing: normal; }
 .edit-alert pre, .conflict pre { margin: 8px 0 0; padding: 8px 10px; max-height: 40vh; overflow: auto; font: 12.5px/1.5 var(--mono); background: var(--code-bg); border-radius: 6px; white-space: pre-wrap; }

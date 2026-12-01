@@ -952,10 +952,10 @@
     async set(k, v) { const d = await this.open(); const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); },
     async del(k) { const d = await this.open(); const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); }
   };
-  function loadingNote() { // walking a folder on a network drive can take a while; without this the screen just sits blank and looks broken
-    const note = '<p class="loading-note">' + tr('loadingFolder') + '</p>';
-    if (!el('page').innerHTML) { el('page').innerHTML = note; return; }
-    if (el('page').innerHTML.indexOf('loading-note') < 0) el('page').insertAdjacentHTML('afterbegin', note); // snapshot text already on screen: say the walk is running over it — the next render rebuilds the page and drops the note, and a dead walk clears it below
+  function loadingNote() { // walking a folder on a network drive can take a while; without this it just looks frozen. top-left overlay (the toast's pattern): it floats over whatever is on screen, blank or snapshot content
+    let n = el('loadNote');
+    if (!n) { n = document.createElement('div'); n.id = 'loadNote'; n.setAttribute('role', 'status'); document.body.appendChild(n); }
+    n.textContent = tr('loadingFolder'); n.classList.remove('hidden');
   }
   async function showFolder(h, seed) { // seed: only the startup auto-restore passes one — the build snapshot shaping the first scan (snapshotSeed)
     const mine = loading = { h: h };
@@ -975,8 +975,8 @@
       if (loading === mine) {
         loading = null;
         el('refresh').classList.remove('scanning');
-        const n = el('page').querySelector('.loading-note'); // a walk that ends without rendering (permission denied, error) must not leave its note hanging over the old content; a successful one already rebuilt the page
-        if (n) n.remove();
+        const n = el('loadNote'); // whoever ends the walk hides the overlay — success, permission denied or error alike
+        if (n) n.classList.add('hidden');
       }
     }
   }

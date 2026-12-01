@@ -107,19 +107,14 @@ function makeApp(opts) {
   const els = {}; let html = ''; let editorEls = null;
   function mk() {
     return { innerHTML: '', value: '', textContent: '', scrollTop: 0, readOnly: false, disabled: false, selectionStart: 0, selectionEnd: 0, scrolledTo: false,
-      classList: { add() {}, remove() {}, toggle() {} }, focus() {}, scrollIntoView() { this.scrolledTo = true; }, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; } };
+      classList: (function () { const s = new Set(); return { add(c) { s.add(c); }, remove(c) { s.delete(c); }, toggle(c, on) { if (on === undefined) { if (s.has(c)) s.delete(c); else s.add(c); } else if (on) s.add(c); else s.delete(c); }, has(c) { return s.has(c); } }; })(), // real enough that the loading-note overlay's hidden state can be asserted
+      focus() {}, scrollIntoView() { this.scrolledTo = true; }, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; } };
   }
   const pageEl = mk();
   Object.defineProperty(pageEl, 'innerHTML', {
     get() { return html; },
     set(v) { html = v; editorEls = {}; ['editText', 'editMsg', 'editSave', 'editCancel', 'editAlert', 'editConflicts', 'editPreview', 'editPreviewBox'].forEach(function (id) { if (v.indexOf('id="' + id + '"') !== -1) editorEls[id] = mk(); }); }
   });
-  pageEl.insertAdjacentHTML = function (pos, frag) { html = pos === 'afterbegin' ? frag + html : html + frag; };
-  pageEl.querySelector = function (sel) { // stub for exactly the one element kind these tests look for: <p class="loading-note">
-    const open = '<p class="' + sel.slice(1) + '">';
-    if (html.indexOf(open) < 0) return null;
-    return { remove() { const i = html.indexOf(open); html = html.slice(0, i) + html.slice(html.indexOf('</p>', i) + 4); } };
-  };
   const env = {
     location: { hash: opts.hash || '' }, document: { hidden: false, title: '' }, landingPage: opts.landingPage || '', label: '', pick: null, window: opts.window || {},
     el(id) { if (id === 'page') return pageEl; if (/^edit(Text|Msg|Save|Cancel|Alert|Conflicts|Preview|PreviewBox)$/.test(id)) return (editorEls && editorEls[id]) || null; return els[id] || (els[id] = mk()); }
@@ -131,6 +126,7 @@ function makeApp(opts) {
     editor() { return env.el('editText'); },
     msg() { const m = env.el('editMsg'); return m ? m.textContent : null; },
     toastMsg() { const t = els.toast; return t ? t.textContent : null; },
+    noteMsg() { const n = els.loadNote; return n && n.textContent && !n.classList.has('hidden') ? n.textContent : null; },
     alert() { const a = env.el('editAlert'); return a ? a.innerHTML : null; },
     conflicts() { const c = env.el('editConflicts'); return c ? c.innerHTML : null; },
     go(hash) { env.location.hash = hash; app.route(); }
@@ -933,26 +929,26 @@ t('a slow folder walk shows a loading note instead of a blank screen', async fun
   w.env.pick = async function () { return f.root; };
   const choosing = w.app.chooseFolder(); await settle();
   const bad = [];
-  check(bad, /Reading your folder/.test(w.screen()), 'while walking the screen showed: ' + w.screen());
+  check(bad, /Reading your folder/.test(w.noteMsg() || ''), 'while walking the note said: ' + w.noteMsg());
   g.release(); await choosing; await settle();
-  check(bad, !/Reading your folder/.test(w.screen()) && w.env.label === 'A', 'after the walk: ' + w.screen() + ', label ' + w.env.label);
+  check(bad, !w.noteMsg() && w.env.label === 'A', 'after the walk: note ' + w.noteMsg() + ', label ' + w.env.label);
   return bad;
 });
 
-t('the restore walk says it is running OVER the snapshot already on screen, and a dead walk takes the note with it', async function () {
+t('the restore walk keeps its note in a top-left overlay over the snapshot content, and a dead walk hides it', async function () {
   const tree = { 'Home.md': page('v1') }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#Home' });
   w.env.bundled = [{ slug: 'Home', mtime: 1, src: 'bundled home' }]; // data.js content, so the page is NOT blank when the walk starts
   const g = holdFirstWalk(f);
   const restoring = w.app.restore(f.root); await settle();
   const bad = [];
-  check(bad, /bundled home/.test(w.screen()) && /Reading your folder/.test(w.screen()), 'while walking, the screen showed: ' + w.screen());
+  check(bad, /bundled home/.test(w.screen()) && /Reading your folder/.test(w.noteMsg() || ''), 'while walking: screen ' + w.screen() + ', note ' + w.noteMsg());
   g.release(); await restoring;
-  check(bad, !/Reading your folder/.test(w.screen()) && /v1/.test(w.screen()), 'after the walk: ' + w.screen());
-  f.root.values = async function* () { throw new Error('share gone'); }; // now a walk that dies over the content: its note must not hang there
+  check(bad, !w.noteMsg() && /v1/.test(w.screen()), 'after the walk: note ' + w.noteMsg() + ', screen ' + w.screen());
+  f.root.values = async function* () { throw new Error('share gone'); }; // now a walk that dies over the content: its note must not stay up
   w.env.pick = async function () { return f.root; };
   await w.app.chooseFolder();
-  check(bad, !/Reading your folder/.test(w.screen()) && /v1/.test(w.screen()), 'after the dead walk: ' + w.screen());
+  check(bad, !w.noteMsg() && /v1/.test(w.screen()), 'after the dead walk: note ' + w.noteMsg() + ', screen ' + w.screen());
   return bad;
 });
 
