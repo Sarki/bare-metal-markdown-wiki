@@ -1096,9 +1096,9 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
 /* overlay while a folder is being walked, riding ON the topbar itself: it floats over whatever is on screen (blank or snapshot) and lives as long as the walk */
 #loadNote {
   position: fixed;
-  top: calc((var(--topbar-h) - 1.4em) / 2); /* centered on the topbar's height for the one text line the note is */
+  top: calc((var(--topbar-h) - 45px) / 2); /* the one-line card (22.4px line + 20px padding + 2px border) centered inside the topbar, overlapping nothing else */
   left: 18px;
-  max-width: min(380px, calc(100vw - 36px));
+  max-width: min(500px, calc(100vw - 36px)); /* the longest note line, English or French, fits on one line (482px); narrow windows still wrap */
   padding: 10px 16px;
   background: var(--field);
   border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
@@ -4971,6 +4971,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
   let sidebarSort = 'title';
   let activeTag = '';
   let liveHandle = null;       // FileSystemDirectoryHandle, once connected
+  let folderFocus = '';        // the folder of the page or sidebar row last opened: a first walk still in flight reads it, and the path down to it, before the folders waiting their turn
   let liveDirs = [];           // every folder the live scan saw, empty ones included: the sidebar seeds its folder rows from here
   let lastRefresh = 0;         // debounce for focus auto-refresh
   let pollEvery = 5000;        // wait before the next live poll, in ms — pollLive grows it when a stamp walk cannot finish in 5 s
@@ -5676,9 +5677,11 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     el('content').scrollTop = 0; // hash-only navigation: the browser never resets the article container, so do it here
     return p; // the lazy read's promise: startup and the tests await it, a plain click ignores it
   }
+  function folderOf(key) { const path = key.replace(/^\//, ''), cut = path.lastIndexOf('/'); return cut < 0 ? '' : path.slice(0, cut); }
   async function showPage(slug, sameFolderRedraw) {
     if (editing && editing.cm) editing.cm.toTextArea();
     shownPage = slug; editing = null;
+    folderFocus = folderOf(slug || '');
     syncLeave(); // an editor was maybe just torn down: the Back to bundled entry hidden with it comes back here
     el('page').classList.remove('home');
     if (mode === 'live') { const key = slug || landingPage; const p = PAGES[key]; if (p) { await pageText(p); if (shownPage !== slug || editing || PAGES[key] !== p) return; } } // lazy md (the image pattern): the page you open is read here, the old one stays on screen while the share answers — the wait the liveWarning toast promised; if navigation, an editor or a fresh scan took over meanwhile, whoever won the race paints the screen
@@ -5711,10 +5714,10 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     const parts = dirs.concat(Object.keys(files).map(function (p) { return p + ':' + files[p].ms; }));
     return parts.sort().join('\n') + '\n';
   }
-  async function loadLive(handle, scan) {
+  async function loadLive(handle, scan, walk) {
     const header = stampHeader();
     const live = { stamp: '', raw: [], images: Object.create(null), texts: [], dirs: [], cache: Object.create(null), prev: handle === liveHandle ? scanCache : Object.create(null), prevImg: handle === liveHandle ? IMAGES : Object.create(null) }; // prev is the last scan's record of every md file; prevImg keeps the image entries' already-read bytes across a rescan
-    await walkDir(handle, '', live, scan);
+    await walkLayers(handle, live, scan, walk || wholeWalk);
     live.dirs.sort();
     live.raw.sort(function (a, b) { return a.slug < b.slug ? -1 : 1; }); // a concurrent walk finishes files in whatever order the share answers, so the index is put back in slug order: search order and ambiguous wikilinks stay the same from one scan to the next
     live.texts.sort(function (a, b) { return a.path < b.path ? -1 : 1; });
@@ -5897,11 +5900,11 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
   // both walks share this filter, so the stamp and the content can never disagree about what counts; images are deliberately out — see walkDir and imageBytes
   function isIndexed(path) { return /\.md$/i.test(path) || listsAsText(path); }
   async function walkDir(handle, prefix, live, scan) { // the content walk: one stat per indexed file and no page text — md text is read at view time (pageText), images are only named here: no stat, no read, the walk never touches their bytes
-    const folder = prefix.slice(0, -1);
+    const folder = prefix.slice(0, -1), subs = [];
     if (scan) scan.enter(folder);
     await Promise.all((await entriesOf(handle)).map(async function (e) { // every entry starts at once; the gate keeps the share at 8 ops, so nesting folders cannot multiply the load
       const path = prefix + e.name;
-      if (e.kind === 'directory') { live.dirs.push(path); return walkDir(e, path + '/', live, scan); } // sibling folders are walked at the same time
+      if (e.kind === 'directory') { live.dirs.push(path); subs.push({ handle: e, prefix: path + '/' }); return; } // walkLayers decides when each one is read
       if (imgExtRe.test(e.name)) live.images[path] = live.prevImg[path] || {}; // the listing already gave the name, so an image costs nothing to know about: it lands in the list the editor completes from, and an entry read by a page earlier keeps its bytes across the rescan
       if (!isIndexed(path)) return;
       const f = await watchedFile(e, path);
@@ -5918,6 +5921,44 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       }
       if (scan) scan.count(folder);
     }));
+    return subs;
+  }
+  const dirsAtOnce = 8;
+  const wholeWalk = { alive: function () { return true; }, focus: function () { return ''; }, layer: function () {} };
+  function nearFocus(prefix, focus) { return !!focus && ((focus + '/').indexOf(prefix) === 0 || prefix.indexOf(focus + '/') === 0); } // on the way down to the focused folder, or inside it
+  function walkLayers(root, live, scan, walk) { // the walk goes down one layer of folders at a time, so the top of the tree is known after a handful of round-trips; walk.layer fires each time a whole layer, or the focused folder, has been read
+    return new Promise(function (done, fail) {
+      const pending = [{ handle: root, prefix: '', depth: 0 }], unread = [1];
+      let busy = 0, shownDepth = -1, stopped = false;
+      function before(a, b, focus) {
+        const na = nearFocus(a.prefix, focus), nb = nearFocus(b.prefix, focus);
+        return na !== nb ? na : a.depth < b.depth;
+      }
+      function next() {
+        if (stopped) return;
+        if (!walk.alive()) { stopped = true; done(); return; }
+        while (busy < dirsAtOnce && pending.length) {
+          const focus = walk.focus(); let best = 0;
+          for (let i = 1; i < pending.length; i++) if (before(pending[i], pending[best], focus)) best = i;
+          read(pending.splice(best, 1)[0]);
+        }
+        if (!busy && !pending.length) { stopped = true; done(); }
+      }
+      function read(dir) {
+        busy++;
+        walkDir(dir.handle, dir.prefix, live, scan).then(function (subs) {
+          busy--; unread[dir.depth]--;
+          subs.forEach(function (sub) { pending.push({ handle: sub.handle, prefix: sub.prefix, depth: dir.depth + 1 }); unread[dir.depth + 1] = (unread[dir.depth + 1] || 0) + 1; });
+          let depth = shownDepth;
+          while (unread[depth + 1] === 0) depth++;
+          const more = busy || pending.length;
+          if (more && !stopped && walk.alive() && (depth > shownDepth || dir.prefix === walk.focus() + '/')) walk.layer(live);
+          shownDepth = depth;
+          next();
+        }, function (e) { stopped = true; fail(e); });
+      }
+      next();
+    });
   }
   function pageText(p) { // the lazy md load, imageBytes' pattern: the walk only statted the file, its text is fetched when a page is opened — one read per page per scan generation. A rescan that finds the file changed drops the text, so the next view reads the new one; the 5 s poll is what notices, a stat here would only duplicate it
     if (p.src !== undefined) return Promise.resolve();
@@ -5978,14 +6019,27 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     if (!n) { n = document.createElement('div'); n.id = 'loadNote'; n.setAttribute('role', 'status'); document.body.appendChild(n); }
     n.textContent = tr('loadingFolder'); n.classList.remove('hidden');
   }
+  function showLayer(h, soFar) { // what a first walk has read so far goes on screen; the stamp stays empty until the walk is whole, so nothing mistakes this for a finished scan
+    const arriving = liveHandle !== h, key = shownPage || landingPage, had = !arriving && !!(PAGES[key] || FILES[key]);
+    liveHandle = h; mode = 'live';
+    applyLive({ stamp: '', raw: soFar.raw.slice().sort(function (a, b) { return a.slug < b.slug ? -1 : 1; }), images: soFar.images, texts: soFar.texts.slice().sort(function (a, b) { return a.path < b.path ? -1 : 1; }), dirs: soFar.dirs.slice().sort(), cache: soFar.cache });
+    buildIndex(); renderTags(); renderSidebar();
+    if (arriving) setMode('live');
+    if (!had && (PAGES[key] || FILES[key] || !key)) showPage(shownPage, true);
+  }
   async function showFolder(h, showProgress) {
-    const mine = loading = { h: h, showProgress: showProgress };
+    const firstWalk = h !== liveHandle;
+    const mine = loading = { h: h, showProgress: showProgress, firstWalk: firstWalk };
     el('refresh').classList.add('scanning'); // the ↻ turns and changes colour for as long as this scan owns the loading slot
     try {
       if ((await h.queryPermission({ mode: 'read' })) !== 'granted') return false;
       if (loading !== mine) return false; // the permission check can be a round-trip; if Bundled or another pick took over meanwhile, this walk must not even decorate the screen it no longer owns
       loadingNote();
-      const live = await loadLive(h, showProgress ? scanBadge(h.name, function () { return loading === mine; }) : null);
+      const live = await loadLive(h, showProgress ? scanBadge(h.name, function () { return loading === mine; }) : null, {
+        alive: function () { return loading === mine; },
+        focus: function () { return folderFocus; },
+        layer: function (soFar) { if (firstWalk && !editing) showLayer(h, soFar); } // a rescan stays all-or-nothing: its stamp is what tells the poll nothing changed
+      });
       if (loading !== mine || editing) return false;
       if (h === liveHandle && live.stamp === liveStamp && sameTextFiles(live.texts, TEXTRAW)) return true; // nothing changed: no redraw, so a folder you are browsing survives focus refreshes and live polls
       const sameFolder = h === liveHandle, scroll = sameFolder ? el('content').scrollTop : 0;
@@ -5993,7 +6047,10 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       buildIndex(); renderTags(); setMode('live'); await showPage(shownPage, sameFolder); // awaited so the walking note only drops once the page on screen is actually painted from disk
       el('content').scrollTop = scroll;
       return true;
-    } catch (e) { return false; } finally {
+    } catch (e) {
+      if (firstWalk && liveHandle === h && loading === mine && !editing) showBundled(); // a first walk that dies after showing its top layers takes them back: half a folder with no stamp is not a folder the poll can watch
+      return false;
+    } finally {
       if (loading === mine) {
         loading = null;
         el('refresh').classList.remove('scanning');
@@ -6021,14 +6078,17 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     loading = null; // a walk in flight must forfeit its slot: both walks re-check ownership before they land, so this stops it from silently putting live back under the click. ↻ spin and note are cleared here because the dead walk's finally skips its cleanup once it is no longer the owner
     el('refresh').classList.remove('scanning');
     const n = el('loadNote'); if (n) n.classList.add('hidden');
-    liveHandle = null; liveDirs = []; liveStamp = ''; scanCache = Object.create(null); mode = 'bundled'; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
     IDB.del(dirKey).catch(function () {}); // best effort: if IDB is broken, the cost is just the folder reopening next time
+    showBundled();
+  }
+  function showBundled() {
+    liveHandle = null; liveDirs = []; liveStamp = ''; scanCache = Object.create(null); mode = 'bundled'; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
     loadBundled();
     buildIndex(); renderTags(); renderSidebar(); setMode('bundled');
     route(); // the live page on screen may not exist in the snapshot
   }
   function refreshLive(showProgress) {
-    if (mode !== 'live' || editing || (loading && loading.h !== liveHandle)) return false;
+    if (mode !== 'live' || editing || (loading && (loading.h !== liveHandle || loading.firstWalk))) return false;
     const now = Date.now(); if (now - lastRefresh < 1500) return false; lastRefresh = now;
     return showFolder(liveHandle, showProgress);
   }
@@ -6591,7 +6651,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     });
     el('tree').addEventListener('toggle', function (e) { // capture phase: the toggle event does not bubble. remembers hand-opened folders across redraws
       const p = e.target.getAttribute('data-path');
-      if (p) { treeOpen = treeOpen || Object.create(null); treeOpen[p] = e.target.open; }
+      if (p) { treeOpen = treeOpen || Object.create(null); treeOpen[p] = e.target.open; if (e.target.open) folderFocus = p; }
     }, true);
 
     buildIndex();
