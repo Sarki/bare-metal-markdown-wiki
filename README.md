@@ -17,7 +17,8 @@ works from a plain `file://` double-click.
 - Automatic home page — recent edits (by mtime) + all pages grouped by folder
 - Subfolders — nested Markdown directories, mirrored in the sidebar as
   collapsible groups
-- `[[WikiLinks]]` — `[[Page]]`, `[[Page|alias]]`, `[[subfolder/page]]`, plus
+- `[[WikiLinks]]` — `[[Page]]`, `[[Page|alias]]`, `[[subfolder/page]]` (a leading
+  `/` is accepted as root anchor and drops out of the link text), plus
   regular `.md` links; unresolvable links are visibly marked
 - Backlinks panel under every page
 - Frontmatter **tags** with one-click filtering
@@ -278,9 +279,14 @@ and so does the formatting toolbar, right under the top bar.
 While you type a link, the editor offers **autocomplete** for file names (names
 with spaces included): after `[[` it lists the pages whose name contains what you
 typed (completing to the bare slug), after `![alt](` it lists the **images** it
-found in the folder, and after `[text](` it lists both (completing to the path,
-plus `.md` for a page — an image already carries its extension — and the closing
-`)`). Click an entry, or use ↑ ↓ and Enter/Tab; Esc closes
+found in the folder, and after `[text](` it lists both (completing to the path
+rooted at the KB with `/` — `![](/images/pic.png)` points at the same picture no
+matter which folder the edited page sits in — plus `.md` for a page, an image
+already carrying its extension, and the closing `)`). The hits come **ranked,
+not alphabetical**: entries in the edited page's own folder first (then folders
+touching it, then the rest), a match in the file's own name beats one in a
+folder name, and a prefix match beats a mid-word one. Click an entry, or use
+↑ ↓ and Enter/Tab; Esc closes
 the list. The list is the wiki's own index, so it follows renames and new
 files with no setup, and it works on huge folders because only the matches are
 shown. The offline snapshot lists pages only: `data.js` carries the `.md` files,

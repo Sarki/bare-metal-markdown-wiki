@@ -24,6 +24,7 @@ const cases = [
   ['wiki link in prose',            'go [[Basics|b]]',                               'href="#Guides%2FBasics"'],
   ['stem wins shallower',           '[[Basics]]',                                     '#Guides%2FBasics'],
   ['path form resolves',            '[[Guides/Nope]]',                                '#Guides%2FNope'],
+  ['rooted form resolves, label drops the /', '[[/Guides/Nope]]',                     '>Guides/Nope</a>'],
   ['unknown target marked',         '[[Ghost]]',                                      'class="broken-wiki"'],
   ['fence protects wiki links',     'x\n```\n[[Basics]]\n```\ny',                     'code>[[Basics]'],
   ['backtick span protects links',  'see `[[Home]]` here',                            '[[Home]]', '!<span class="broken-wiki">'],

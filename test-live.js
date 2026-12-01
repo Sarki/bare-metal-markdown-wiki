@@ -467,9 +467,19 @@ test('the popup lists what the link form can point at: [[ pages, ![ images, ]( b
   check(bad, both.indexOf('My Page') !== -1 && both.indexOf('My Pic.png') !== -1, ']( offers neither the page nor the image: ' + both);
   check(bad, shown('[[done]] next').length === 0, 'a closed [[done]] still shows a list');
   text = '![pic](My P'; h.cursorActivity(); h.keydown(null, { key: 'Enter', preventDefault: function () {} });
-  check(bad, text === '![pic](My Pic.png)', 'picking an image left: ' + JSON.stringify(text));
+  check(bad, text === '![pic](/My Pic.png)', 'picking an image left: ' + JSON.stringify(text));
   text = '[x](Basics'; h.cursorActivity(); h.keydown(null, { key: 'Enter', preventDefault: function () {} });
-  check(bad, text === '[x](Guides/Basics.md)', 'picking a page lost its .md: ' + JSON.stringify(text));
+  check(bad, text === '[x](/Guides/Basics.md)', 'picking a page lost its root-anchored .md path: ' + JSON.stringify(text));
+  text = '[[My P'; h.cursorActivity(); h.keydown(null, { key: 'Enter', preventDefault: function () {} });
+  check(bad, text === '[[My Page]]', 'a name-only wikilink was rooted for no reason: ' + JSON.stringify(text));
+  text = '[[Basics'; h.cursorActivity(); h.keydown(null, { key: 'Enter', preventDefault: function () {} });
+  check(bad, text === '[[Guides/Basics]]', 'a wikilink should stay a plain slug: ' + JSON.stringify(text));
+  PAGES['Aardvark/Deep'] = {}; PAGES['Guides/Notes'] = {}; IMAGES['Guides/guides.png'] = {}; // the pool is read fresh per keystroke, so widening the index after attach works
+  api.attachLinkHint(cm, 'Guides/Idx.md'); // attach again with the edited page's folder as context: these handlers replace the ones above
+  const deep = shown('](Deep').join(',');
+  check(bad, deep.indexOf('Guides/Deep') < deep.indexOf('Sub Dir') && deep.indexOf('Sub Dir') < deep.indexOf('Aardvark'), 'the edited page folder does not lead the list: ' + deep);
+  const g = shown('](guides').join(',');
+  check(bad, g.indexOf('guides.png') < g.indexOf('Notes'), 'the match moved by the folder-name match: ' + g);
   return bad;
 });
 

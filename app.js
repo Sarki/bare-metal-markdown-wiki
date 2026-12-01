@@ -334,7 +334,7 @@
     return outsideCode(src, function (s) {
       return s.replace(WIKI_LINK_RE, function (m, target, display) {
         const t = target.trim();
-        const label = (display ? display.trim() : t).replace(/\.md$/i, '');
+        const label = (display ? display.trim() : t).replace(/\.md$/i, '').replace(/^\/+/, ''); // the root-anchoring / the completion inserts is address, not text: a [[/Guides/Deep]] link reads "Guides/Deep"
         const slug = resolveSlug(t);
         if (slug) return '[' + label + '](#' + encodeURIComponent(slug) + ')';
         return '<span class="broken-wiki">[' + escapeHtml(label) + ']</span>';
@@ -1387,14 +1387,16 @@
     if (m) return { start: before.length - (m[1] || '').length, word: m[1] || '', ext: '.md', close: ')', list: 'both' };
     return null;
   }
-  function attachLinkHint(cm) { // the [[ / ]( / ![]( link autocomplete: a filterable list built from the live PAGES and IMAGES indexes
+  function attachLinkHint(cm, pagePath) { // the [[ / ]( / ![]( link autocomplete: a filterable list built from the live PAGES and IMAGES indexes, ranked around the edited page's folder
+    const edDir = pagePath && pagePath.indexOf('/') !== -1 ? pagePath.slice(0, pagePath.lastIndexOf('/')) : ''; // folder of the page being edited, '' at the KB root
     let box = null, hits = [], sel = 0, trig = null;
     const close = function () { if (box) { box.remove(); box = null; } };
     const pick = function () {
       const cur = cm.getCursor();
       const hit = hits[sel];
       const tail = trig.ext && !IMAGES[hit] ? trig.ext : ''; // a page slug still needs its .md; a scanned image path already carries its extension (checked in IMAGES, not by regex: a slug can end in a dot)
-      cm.replaceRange(hit + tail + trig.close, { line: cur.line, ch: trig.start }, cur); // closing the pair finishes the link and keeps refresh from reopening the list around the just-picked word
+      const lead = trig.close === ']]' ? '' : '/'; // [[ slugs are root-relative by nature (resolveSlug), but a ]( target without a / means the edited page's folder — only a leading / pins it to the KB root
+      cm.replaceRange(lead + hit + tail + trig.close, { line: cur.line, ch: trig.start }, cur); // closing the pair finishes the link and keeps refresh from reopening the list around the just-picked word
       close();
     };
     const paint = function () {
@@ -1410,7 +1412,16 @@
       if (!t) return close();
       const lower = t.word.toLowerCase();
       const pool = t.list === 'pages' ? Object.keys(PAGES) : t.list === 'media' ? Object.keys(IMAGES) : Object.keys(PAGES).concat(Object.keys(IMAGES)); // a wikilink never points at an image, ![ ]( only ever does, a plain ]( takes either — page keys carry no extension, image keys always do, so nothing collides
-      hits = pool.filter(function (p) { return p.toLowerCase().indexOf(lower) !== -1; }).sort();
+      hits = pool.filter(function (p) { return p.toLowerCase().indexOf(lower) !== -1; })
+        .map(function (p) { // ranked, not alphabetical: the edited page's folder first, then the file's own name over a folder name, then where the match starts — on a big KB the query alone leaves hundreds of hits and this decides which five you actually see
+          const low = p.toLowerCase(), nm = low.slice(low.lastIndexOf('/') + 1);
+          const inName = nm.indexOf(lower) !== -1;
+          const hd = p.lastIndexOf('/') === -1 ? '' : p.slice(0, p.lastIndexOf('/'));
+          const near = hd === edDir ? 0 : (edDir.indexOf(hd + '/') === 0 || hd.indexOf(edDir + '/') === 0) ? 1 : hd.split('/')[0] === edDir.split('/')[0] ? 2 : 3; // same folder, then touching it (ancestor/descendant), then the same top folder, then the rest
+          return [near, inName ? 0 : 1, inName ? nm.indexOf(lower) : low.indexOf(lower), p];
+        })
+        .sort(function (a, b) { return a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || (a[3] < b[3] ? -1 : 1); })
+        .map(function (r) { return r[3]; });
       if (!hits.length) return close();
       if (!box) {
         box = document.createElement('div'); box.className = 'cm-hint';
@@ -1431,7 +1442,7 @@
       e.preventDefault(); paint(); return true;
     });
   }
-  function makeEditor(ta) {
+  function makeEditor(ta, pagePath) {
     if (!window.EasyMDE) return null; // vendor/easymde.min.js missing: the plain textarea still edits
     const cm = new window.EasyMDE({
       element: ta, spellChecker: false, status: false, lineWrapping: true, minHeight: '50vh', autofocus: true,
@@ -1440,7 +1451,7 @@
         { name: 'wiki-break', title: '', action: function () {} }].concat(wikiButtons()) // the invisible break: the wiki buttons always start on their own row, so they never get cut in half by the wrap (and no separator dangles at the row end)
     });
     translateToolbar(cm);
-    if (cm.codemirror && cm.codemirror.on) attachLinkHint(cm.codemirror); // needs the real CodeMirror event API; a fallback editor just has no completion
+    if (cm.codemirror && cm.codemirror.on) attachLinkHint(cm.codemirror, pagePath); // needs the real CodeMirror event API; a fallback editor just has no completion
     return cm;
   }
   function draftText(ed) { return ed.cm ? ed.cm.value() : el('editText').value; }
@@ -1476,7 +1487,7 @@
         '<div id="editPreviewBox" class="edit-preview" hidden></div></div>';
       const ta = el('editText');
       ta.value = opened.text;
-      editing.cm = makeEditor(ta);
+      editing.cm = makeEditor(ta, p.path);
       if (!editing.cm) ta.focus();
       tocHtml = ''; placeToc(); markActive(); el('backlinks').innerHTML = '';
     } catch (e) {}
