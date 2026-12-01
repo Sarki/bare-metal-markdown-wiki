@@ -230,8 +230,10 @@ tree and one on each folder: they create an empty page or a new folder, each
 asked in a modal input for the name (the page's `.md` is added for you, and
 the new page opens once created). Names with `:` `/` `\` `*` `?`
 `"` `<` `>` `|`, a leading dot or a trailing dot are refused, as is any name
-already taken. Next to every page and folder sit a small pencil and a
-trash button: the pencil renames it in place — the old name is pre-filled
+already taken. Next to every page and folder sit a small rename button (a
+text cursor in a field) and a trash button — with a mouse they are larger
+and show only on the row under the cursor, on a touch-only screen they are
+small and always shown: the first renames it in place — the old name is pre-filled
 and you confirm by Enter — and the trash deletes that file, or the whole
 folder and everything inside it. Both first show a modal spelling out what
 is at stake: renames and moves do **not** rewrite the wiki links and
