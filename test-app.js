@@ -202,7 +202,7 @@ for (const [name, ok] of pageCases) {
 const searchFactory = (0, eval)('(function (env) {\n' +
   'let PAGES = env.pages, FILES = env.files, liveHandle = env.root, folderTexts = { folder: null, items: [] };\n' +
   'const WIKI = {}; const els = { searchResults: { innerHTML: "", classList: { add() {}, remove() {} } }, clearSearch: { classList: { toggle() {} } } }; function el(id) { return els[id]; }\n' +
-  'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null;\n' + ['looseStepsMax', 'logStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '\n' +
+  'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null;\n' + ['looseStepsMax', 'logStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '\n' +
   [grab('escapeHtml'), grab('markHits'), grab('snippet'), grab('intSetting'), grab('heavyTextBytes'), grab('fileAt'), grab('loadFolderTexts'), grab('doSearch')].join('\n') +
   '\nreturn async function (folder, q) { await loadFolderTexts(folder); doSearch(q); return els.searchResults.innerHTML; }; })');
 function fakeDir(node) {
@@ -231,7 +231,7 @@ for (const [name, folder, want] of searchCases) {
 const builtinWiki = (0, eval)('(function (window) {\n' +
   'let RAW, TEXTRAW, IMAGES, PAGES, STEM, FILES, folderTexts, mode = "bundled", showAllText = false, sidebarSort = "title", activeTag = "", treeOpen = null, shownPage = "", landingPage = "", foldersOpen = false, sidebarOrder = "files";\n' +
   'const els = {}; function el(id) { return els[id] = els[id] || { innerHTML: "", classList: { add() {} } }; } function markActive() {} function placeToc() {} function tr(k) { return k; } const liveDirs = [], liveHandle = null, editButton = true;\n' +
-  'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null;\n' + ['looseStepsMax', 'logStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '\n' +
+  'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null;\n' + ['looseStepsMax', 'logStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '\n' +
   ['b64toUtf8', 'loadBundled', 'escapeHtml', 'titleOf', 'parseFrontmatter', 'normalizeParts', 'resolveSlug', 'absPath', 'resolveMdPath', 'buildIndex', 'WIKI_LINK_RE', 'outLinks', 'outsideCode', 'wikiLinks',
    'fixMdLinks', 'taggedSlugs', 'sidebarOrderSpecs', 'offeredOrders', 'shownOrder', 'renderSidebar', 'renderHome', 'renderTags'].map(grab).join('\n') +
   '\nloadBundled(); buildIndex(); renderSidebar(); renderHome(); renderTags();\n' +

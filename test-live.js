@@ -2158,7 +2158,7 @@ t('a live page asks the folder for an image only as it shows it, blank while wai
   const f = fakeFolder('KB', tree);
   const IMAGES = { 'Guides/pic.png': {}, 'Guides/deep space.png': {} }; // what the scan leaves behind now: the name, nothing else
   let reads = 0;
-  const api = (0, eval)('(function (IMAGES, mode, liveHandle, fileToDataURI) { let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null;' + ['fixMdLinks', 'absPath', 'normalizeParts', 'decodeLinkRef', 'imageBytes', 'fileAt', 'looseStepsMax', 'logStep', 'dropFromLoadLog', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '; return { fixMdLinks: fixMdLinks }; })')(
+  const api = (0, eval)('(function (IMAGES, mode, liveHandle, fileToDataURI) { let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null;' + ['fixMdLinks', 'absPath', 'normalizeParts', 'decodeLinkRef', 'imageBytes', 'fileAt', 'looseStepsMax', 'logStep', 'dropFromLoadLog', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '; return { fixMdLinks: fixMdLinks }; })')(
     IMAGES, 'live', f.root, async function (file, name) { reads++; return 'data:' + file.bytes.toString('utf8'); }); // the real fileToDataURI needs a FileReader; the stub stands in with the same signature
   const mk = function (s) { const im = { src: s, getAttribute: function (k) { return k === 'src' ? im.src : null; }, removeAttribute: function (k) { if (k === 'src') im.src = ''; } }; return im; };
   const a = mk('pic.png'), b = mk('deep%20space.png'), gone = mk('elsewhere.png'); // a page in Guides/ showing a plain name, a spaced name, and an image the folder does not even have
@@ -2615,6 +2615,52 @@ t('a page rewritten between its first read and its stat is on screen with the ne
   check(bad, /new text/.test(w.screen()), 'screen while Sub/c.md is still being statted: ' + w.screen());
   releaseC(); await opening; await settle();
   check(bad, /new text/.test(w.screen()), 'screen after the walk: ' + w.screen());
+  return bad;
+});
+
+t('load log: the opening load\'s own "show folder list" rows are still in the log after many page views', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'Other.md': page('other'), Sub: { 'c.md': page('c') } });
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; };
+  w.app.loadBundled(); await w.go('#Home'); await w.app.chooseFolder(); await settle();
+  w.app.showLoadLog();
+  const bad = [], showsWas = rowsOf(w, 'show folder list').length, walkWas = rowsOf(w, 'list folder').length + rowsOf(w, 'stat file').length, firstWas = w.logLines().slice(0, 4);
+  check(bad, showsWas >= 2, 'setup: show rows in the opening load: ' + showsWas);
+  for (let i = 0; i < 2100; i++) await w.go(i % 2 ? '#Home' : '#Other');
+  await settle();
+  check(bad, rowsOf(w, 'open folder').length === 1 && rowsOf(w, 'list folder').length + rowsOf(w, 'stat file').length === walkWas, 'walk rows lost');
+  check(bad, rowsOf(w, 'show folder list').length === showsWas, 'after 2,100 page views: "show folder list" rows of the opening load ' + showsWas + ' -> ' + rowsOf(w, 'show folder list').length + '; log starts ' + JSON.stringify(firstWas) + ' -> ' + JSON.stringify(w.logLines().slice(0, 4)) + '; rows ' + w.logLines().length);
+  return bad;
+});
+
+t('load log: after three re-reads that each found a change, no row of the first two re-reads is left', async function () {
+  const tree = { 'Home.md': page('v1') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; };
+  w.app.loadBundled(); await w.go('#Home'); await w.app.chooseFolder(); await settle();
+  w.app.showLoadLog();
+  const bad = [], counts = [];
+  for (let i = 2; i <= 4; i++) {
+    tree['Home.md'].bytes = Buffer.from('v' + i); tree['Home.md'].modified = ++clock;
+    await w.app.forceRefresh(); await settle();
+    counts.push(w.logLines().length);
+  }
+  check(bad, /v4/.test(w.screen()), 'setup: screen ' + w.screen());
+  check(bad, rowsOf(w, 'reread folder').length === 1, 'reread rows: ' + rowsOf(w, 'reread folder').length);
+  check(bad, counts[0] === counts[1] && counts[1] === counts[2], 'log length after re-read 1, 2, 3: ' + counts.join(', ') + '; log: ' + JSON.stringify(w.logLines()));
+  return bad;
+});
+
+t('load log: a page read of folder A that lands after folder B was opened writes no row into B\'s log', async function () {
+  const a = fakeFolder('A', { 'Home.md': page('a home'), 'Other.md': page('a other') }), b = fakeFolder('B', { 'Home.md': page('b home') });
+  const w = makeApp({ hash: '#Home' }); w.go('#Home');
+  w.env.pick = async function () { return a.root; }; await w.app.chooseFolder(); await settle();
+  const release = holdStat(a, 'Other.md');
+  const viewing = w.go('#Other'); await settle(); // the page view's getFile of Other.md hangs
+  w.env.pick = async function () { return b.root; }; await w.app.chooseFolder(); await settle();
+  release(); await viewing; await settle();
+  w.app.showLoadLog();
+  const bad = [], stray = w.logLines().filter(function (l) { return /Other\.md/.test(l); });
+  check(bad, w.app.handle === 'B', 'setup: handle ' + w.app.handle);
+  check(bad, !stray.length, 'rows of folder A in the log of folder B: ' + JSON.stringify(stray) + '; screen: ' + w.screen());
   return bad;
 });
 

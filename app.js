@@ -811,9 +811,9 @@
   const looseStepsMax = 2000;
   function logStep(what, path, load) {
     if (path === undefined || (load && !load.alive())) return null;
-    const step = { what: what, path: path || '/', at: Date.now() };
+    const step = { what: what, path: path || '/', at: Date.now() }, runningLoad = load || (loading && loading.load);
     loadLog.push(step);
-    if (load) load.steps.push(step);
+    if (runningLoad) runningLoad.steps.push(step);
     else {
       looseSteps.push(step);
       if (looseSteps.length > looseStepsMax) dropFromLoadLog(looseSteps.splice(Math.max(looseSteps.findIndex(function (s) { return s.ms !== undefined; }), 0), 1));
@@ -1102,7 +1102,8 @@
   function pageText(p) { // the lazy md load, imageBytes' pattern: the walk only statted the file, its text is fetched when a page is opened — one read per page per scan generation. A rescan that finds the file changed drops the text, so the next view reads the new one; the 5 s poll is what notices, a stat here would only duplicate it
     if (p.src !== undefined) return Promise.resolve();
     if (p.read) return p.read; // a second view while a read is in flight joins that read instead of hammering the share
-    return p.read = logged('find page', p.path, function () { return fileAt(liveHandle, p.path).then(function (h) { return h.getFile(); }); }, bytesNote).then(function (f) { p.readStat = { ms: f.lastModified, size: f.size }; return readOf(f, { path: p.path }); }).then(function (t) { p.src = t; p.fullBytes = p.readStat.size; delete p.read; if (PAGES[p.slug] === p) buildIndex(); }, function () { delete p.read; }); // a newer scan already owns the index, its own view re-reads; gone between the walk and the view: the last-build copy stays on screen and the next poll redraws it away
+    const folder = liveHandle;
+    return p.read = logged('find page', p.path, function () { return fileAt(folder, p.path).then(function (h) { return h.getFile(); }); }, bytesNote).then(function (f) { if (liveHandle !== folder) throw new Error('another folder was opened'); p.readStat = { ms: f.lastModified, size: f.size }; return readOf(f, { path: p.path }); }).then(function (t) { p.src = t; p.fullBytes = p.readStat.size; delete p.read; if (PAGES[p.slug] === p) buildIndex(); }, function () { delete p.read; }); // a newer scan already owns the index, its own view re-reads; gone between the walk and the view: the last-build copy stays on screen and the next poll redraws it away
   }
   function imageBytes(abs, entry) { // the walk never touches an image, so this is where one shows up: every view of it costs one stat, and the bytes are re-read only when that stat differs from the last view's — a picture someone replaced on the share appears the next time a page shows it, and an unchanged one costs nothing beside the stat; live mode has no articles/ URL to point at
     if (entry.p) return entry.p; // while a call for this image is in flight, the other <img> asking for it joins that one instead of starting another
@@ -1174,7 +1175,7 @@
     const firstWalk = h !== liveHandle;
     const mine = loading = { h: h, showProgress: showProgress, firstWalk: firstWalk };
     el('refresh').classList.add('scanning'); // the ↻ turns and changes colour for as long as this scan owns the loading slot
-    const load = { steps: [], alive: function () { return loading === mine; } };
+    const load = mine.load = { steps: [], alive: function () { return loading === mine; } };
     if (firstWalk) clearLoadLog(); else { if (rereadLoad) dropFromLoadLog(rereadLoad.steps); rereadLoad = load; }
     const wholeLoad = logStep(firstWalk ? 'open folder' : 'reread folder', h.name, load);
     let outcome = 'abandoned', walked = false;
