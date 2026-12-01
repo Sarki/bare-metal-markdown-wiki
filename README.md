@@ -119,12 +119,24 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   the difference between minutes and seconds. The cap is deliberately modest —
   past a dozen or so operations one SMB share starts thrashing and it only
   gets slower
-- A rescan **only re-reads the files that changed**: a file whose timestamp and
-  size match what the last scan saw is not touched again. A tool that rewrites
-  a file keeping exactly the same size *and* timestamp would look untouched;
-  saving from the wiki always busts it, so your own edit is never read back
-  stale. Editing a page still checks the file on disk from scratch every time,
-  so "someone else saved this page" never depends on the cache
+- The scan **never reads a `.md` file's content**: it stats every file, and the
+  text of a page is read **when you open it** — the same lazy treatment images
+  get. On a share where every operation is a round-trip, that is the
+  difference between an activation that costs one stat per page and one that
+  reads the whole knowledge base. A rescan re-stats and only drops the copy a
+  page carries when its timestamp and size changed; the next opening of that
+  page reads the new text. A tool that rewrites a file keeping exactly the
+  same size *and* timestamp would look untouched; saving from the wiki always
+  busts the cache, so your own edit is never read back stale. Editing a page
+  still checks the file on disk from scratch every time, so "someone else
+  saved this page" never depends on the cache
+- Pages you have not opened are indexed from the `data.js` snapshot: their
+  sidebar titles, tags and search entries are what the last build saw. Open a
+  page once — or run the build script — and its current text answers. That is
+  the accepted cost of editing files directly: the search index only goes as
+  fresh as the last build. The first time live mode lands, a pop-up says
+  exactly this: pages come straight from the folder (expect a moment of delay
+  on a slow drive), and titles, tags and search ride the last build
 - **Images are never touched by a scan or a poll** — not even their metadata.
   The walks only *name* the image files the folder listing gives them (that is
   what the editor's image completion lists). A page showing a picture costs one
