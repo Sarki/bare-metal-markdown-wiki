@@ -3,21 +3,23 @@
 
 const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
-  'applyLive', 'showPage', 'walkDir', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'isIndexed',
+  'applyLive', 'sameTextFiles', 'syncLeave', 'showPage', 'walkDir', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'isIndexed',
   'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText',
-  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
+  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'isTextSample', 'chromeSaveTempFile', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
   const el = env.el, location = env.location, document = env.document, window = env.window || {};
   const showDirectoryPicker = function (o) { env.pickOpts = o; return env.pick(); };
-  const imgExtRe = /\\.png$/i, wikiName = 'W', dirKey = 'dir /w/';
-  const IDB = { set: async function (k) { env.savedKey = k; }, del: async function () { env.forgot = true; } };
-  function loadBundled() { RAW = env.bundled || []; BUNDLED = {}; RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; }); IMAGES = {}; } // env.bundled is the stand-in for data.js's PAGES_BUNDLED
-  let RAW = [], BUNDLED = {}, PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], lastRefresh = 0, pollEvery = 5000, scanCache = {}, liveStamp = '', editing = null, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null;
+  const imgExtRe = /\\.(png|svg)$/i, wikiName = 'W', dirKey = 'dir /w/';
+  const IDB = { get: async function () { return env.remembered; }, set: async function (k) { env.savedKey = k; }, del: async function () { env.forgot = true; } };
+  function loadBundled() { RAW = env.bundled || []; BUNDLED = Object.create(null); RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; }); IMAGES = {}; TEXTRAW = []; folderTexts = { folder: null, items: [] }; } // env.bundled is the stand-in for data.js's PAGES_BUNDLED
+  let RAW = [], BUNDLED = Object.create(null), PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], lastRefresh = 0, pollEvery = 5000, scanCache = {}, liveStamp = '', editing = null, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null;
   const setTimeout = function () { return 0; }, clearTimeout = function () {}; // the toast's 2.5s auto-hide must not keep the test process awake
   let landingPage = env.landingPage || '';
+  let FILES = {}, TEXTRAW = [], showAllText = !!env.showAllText, folderTexts = { folder: null, items: [] }, textRender = null;
+  function highlightCode() {} function addCopyButtons() {}
   function closeNav() {} function renderSidebar() {} function renderTags() {} function placeToc() {} function markActive() {}
-  function setMode(m) { env.label = m === 'live' ? liveHandle.name : 'bundled'; ['refresh', 'leave'].forEach(function (id) { el(id).classList.toggle('hidden', m !== 'live'); }); el('choose').classList.toggle('hidden', m === 'live'); } // mirrors the real setMode's button states
+  function setMode(m) { env.label = m === 'live' ? liveHandle.name : 'bundled'; el('mode').textContent = m === 'live' ? 'live · ' + liveHandle.name : 'bundled'; el('refresh').classList.toggle('hidden', m !== 'live'); syncLeave(); } // mirrors the real setMode's button states
   function crumbHtml(slug) { return '<nav>' + slug + '</nav>'; }
   function escapeHtml(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
   function outLinks() { return new Set(); }
@@ -36,7 +38,11 @@ const factory = (0, eval)(`(function (env) {
     mergeIncoming: mergeIncoming, showChanges: showChanges, pickConflict: pickConflict, previewEditor: previewEditor, createEntry: createEntry, deleteEntry: deleteEntry, folderStamp: folderStamp, moveEntry: moveEntry, hintTrigger: hintTrigger, imageBytes: imageBytes, pageText: pageText,
     async start(h) { loadBundled(); applyLive(await loadLive(h)); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); return route(); }, // loadBundled first, like boot: the data.js text is what indexes live pages nobody has opened yet; route's promise resolves once the lazy read of the page on screen has landed
     async restore(h) { loadBundled(); buildIndex(); setMode('bundled'); route(); await showFolder(h); }, // the startup auto-restore path, mirror of app.js start(): snapshot GUI first, folder walk second
-    forceRefresh() { lastRefresh = 0; return refreshLive(); },
+    loadBundled: loadBundled,
+    async boot() { loadBundled(); buildIndex(); setMode(mode); route(); const h = await IDB.get(dirKey); if (h) await showFolder(h, true); },
+    forceRefresh(showProgress) { lastRefresh = 0; return refreshLive(showProgress); },
+    setShowAllText(on) { showAllText = on; },
+    get files() { return Object.keys(FILES); }, get folderTexts() { return folderTexts; }, get mode() { return mode; },
     get editing() { return editing; }, get pages() { return PAGES; }, get handle() { return liveHandle && liveHandle.name; }, get dirs() { return liveDirs; },
     get pollEvery() { return pollEvery; }, get images() { return IMAGES; }, get cache() { return scanCache; }, get stamp() { return liveStamp; }
   };
@@ -47,7 +53,7 @@ function page(text) { return { bytes: Buffer.isBuffer(text) ? text : Buffer.from
 function textOf(f) { return f.bytes.toString('utf8'); }
 function isFile(n) { return Buffer.isBuffer(n.bytes); }
 function fakeFolder(name, tree) {
-  const ctl = { hold: new Set(), pending: [], failOnce: new Set(), failAlways: new Set(), failStat: new Set(), holdWrite: new Set(), pendingWrites: [], reads: {}, slowStat: null }; // failStat trips the stat itself: since the walk no longer reads md files, that is what a dead share does to a scan
+  const ctl = { hold: new Set(), pending: [], failOnce: new Set(), failAlways: new Set(), failStat: new Set(), holdWrite: new Set(), pendingWrites: [], reads: {}, samples: {}, failSampleOnce: new Set(), slowStat: null };
   function dir(node, prefix) {
     return {
       kind: 'directory',
@@ -72,6 +78,7 @@ function fakeFolder(name, tree) {
         return {
           lastModified: f.modified,
           size: snap.length, // a real File has one, and the scan's unchanged-file cache keys on it
+          slice(a, b) { const part = snap.subarray(a, b); return { async arrayBuffer() { ctl.samples[p] = (ctl.samples[p] || 0) + 1; if (ctl.failSampleOnce.delete(p)) throw new Error('NotReadableError'); return part.buffer.slice(part.byteOffset, part.byteOffset + part.length); } }; },
           bytes: snap, // so a stub File handed to another stub's write() keeps its exact bytes, like a real Blob
           async text() {
             ctl.reads[p] = (ctl.reads[p] || 0) + 1; // every fetch of the bytes, so a test can tell a stat from a read
@@ -116,7 +123,7 @@ function makeApp(opts) {
     set(v) { html = v; editorEls = {}; ['editText', 'editMsg', 'editSave', 'editCancel', 'editAlert', 'editConflicts', 'editPreview', 'editPreviewBox'].forEach(function (id) { if (v.indexOf('id="' + id + '"') !== -1) editorEls[id] = mk(); }); }
   });
   const env = {
-    location: { hash: opts.hash || '' }, document: { hidden: false, title: '' }, landingPage: opts.landingPage || '', label: '', pick: null, window: opts.window || {},
+    showAllText: opts.showAllText, location: { hash: opts.hash || '' }, document: { hidden: false, title: '' }, landingPage: opts.landingPage || '', label: '', pick: null, window: opts.window || {},
     el(id) { if (id === 'page') return pageEl; if (/^edit(Text|Msg|Save|Cancel|Alert|Conflicts|Preview|PreviewBox)$/.test(id)) return (editorEls && editorEls[id]) || null; return els[id] || (els[id] = mk()); }
   };
   const app = factory(env);
@@ -955,6 +962,11 @@ t('a save of A that is refused after the user left does not throw and says nothi
 });
 
 function pause(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+function holdStat(f, path) {
+  const waiting = [], others = f.ctl.slowStat; let held = true;
+  f.ctl.slowStat = function (p) { return p === path && held ? new Promise(function (r) { waiting.push(r); }) : others && others(p); };
+  return function () { held = false; waiting.splice(0).forEach(function (r) { r(); }); };
+}
 function holdFirstWalk(f) {
   const orig = f.root.values.bind(f.root); const g = { armed: true, waiters: [], walks: 0 };
   f.root.values = async function* () { g.walks++; const held = g.armed; g.armed = false; yield* orig(); if (held) await new Promise(function (r) { g.waiters.push(r); }); };
@@ -1275,8 +1287,8 @@ t('a save of A/Home that lands after a switch to B does not put A\'s text into B
 
 function sidebarHtml(shown, hash, treeOpen, live, folders) {
   const tree = { innerHTML: '' };
-  const fn = grab('taggedSlugs') + grab('renderSidebar');
-  const f = (0, eval)('(function (tree, location, shownPage) { const PAGES = { "guides/setup": { folder: "guides", tags: [], title: "Setup" }, Home: { folder: "", tags: [], title: "Home" } }; const activeTag = "", landingPage = "", foldersOpen = false, sidebarOrder = "files"; let treeOpen = arguments[3]; let liveHandle = arguments[4] ? { name: "A" } : null; let liveDirs = arguments[5] || []; const editButton = true; function tr(k) { return k; } function el() { return tree; } function escapeHtml(s) { return s; } function titleOf(s) { return PAGES[s].title; } function markActive() {} ' + fn + ' renderSidebar(); })');
+  const fn = grab('taggedSlugs') + grab('sidebarOrderSpecs') + grab('offeredOrders') + grab('shownOrder') + grab('renderSidebar');
+  const f = (0, eval)('(function (tree, location, shownPage) { const PAGES = { "guides/setup": { folder: "guides", tags: [], title: "Setup" }, Home: { folder: "", tags: [], title: "Home" } }; const activeTag = "", landingPage = "", foldersOpen = false, sidebarOrder = "files", FILES = {}, mode = "bundled", showAllText = false, sidebarSort = "title"; let treeOpen = arguments[3]; let liveHandle = arguments[4] ? { name: "A" } : null; let liveDirs = arguments[5] || []; const editButton = true; function tr(k) { return k; } function el() { return tree; } function escapeHtml(s) { return s; } function titleOf(s) { return PAGES[s].title; } function markActive() {} ' + fn + ' renderSidebar(); })');
   f(tree, { hash: hash }, shown, treeOpen || null, live, folders || []);
   return tree.innerHTML;
 }
@@ -1344,6 +1356,557 @@ t('the only page is saved, then someone removes it: the next polls stop showing 
   delete tree['Home.md'];
   await w.app.pollLive(); await w.app.pollLive();
   return w.screen().startsWith('NOTFOUND') ? [] : ['the folder is empty but after two polls the screen shows: ' + w.screen()];
+});
+
+t('with all text files on, a text file in the folder opens as its text', async function () {
+  const tree = { 'Home.md': page('home'), 'notes.txt': page('hello <b>'), sub: { 'a.json': page('{"k":1}') } }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#/notes.txt', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  check(bad, w.screen().includes('hello &lt;b>'), 'notes.txt screen: ' + w.screen());
+  w.go('#/sub/a.json'); await settle();
+  check(bad, w.screen().includes('{"k":1}'), 'sub/a.json screen: ' + w.screen());
+  w.go('#Home'); await settle();
+  check(bad, w.screen().includes('PAGE Home'), 'Home.md no longer renders as a page: ' + w.screen());
+  return bad;
+});
+
+t('binary files and files under dot folders are not opened as text', async function () {
+  const tree = { 'Home.md': page('home'), 'pic.bin': page(Buffer.from([0x89, 0x50, 0x00, 0x01])), 'bad.dat': page(Buffer.from([0xff, 0xfe, 0x41])), '.git': { config: page('[core]') }, '.env': page('SECRET=1') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#/pic.bin', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  check(bad, w.screen().startsWith('NOTFOUND /pic.bin'), 'pic.bin: ' + w.screen());
+  for (const p of ['bad.dat', '.git/config', '.env']) { w.go('#/' + p); await settle(); check(bad, w.screen().startsWith('NOTFOUND /' + p), p + ': ' + w.screen()); }
+  return bad;
+});
+
+t('with all text files off, text files are not opened', async function () {
+  const tree = { 'Home.md': page('home'), 'notes.txt': page('hello') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#/notes.txt' }); await w.app.start(f.root); await settle();
+  return w.screen().startsWith('NOTFOUND /notes.txt') ? [] : ['notes.txt opened with the toggle off: ' + w.screen()];
+});
+
+t('turning all text files on, then a poll, finds the text files already there and new ones', async function () {
+  const tree = { 'Home.md': page('home'), 'notes.txt': page('hello') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#/notes.txt' }); await w.app.start(f.root);
+  w.app.setShowAllText(true); await w.app.forceRefresh(); await settle();
+  const bad = [];
+  check(bad, w.screen().includes('hello'), 'after turning it on: ' + w.screen());
+  tree['new.txt'] = page('fresh'); await w.app.pollLive(); w.go('#/new.txt'); await settle();
+  check(bad, w.screen().includes('fresh'), 'a new text file was missed by the poll: ' + w.screen());
+  return bad;
+});
+
+t('a text file with no extension and a page of the same name both open', async function () {
+  const tree = { 'foo.md': page('the page'), foo: page('the text file') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#/foo', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  check(bad, w.screen().includes('the text file'), '#/foo: ' + w.screen());
+  w.go('#foo'); await settle();
+  check(bad, w.screen().includes('PAGE foo') && w.screen().includes('the page'), '#foo: ' + w.screen());
+  return bad;
+});
+
+function modelScroll(w) {
+  const c = w.env.el('content'); let top = 0; const log = [];
+  Object.defineProperty(c, 'scrollTop', {
+    get() { return top; },
+    set(v) { const tall = /<pre|^PAGE /.test(w.screen()); log.push({ asked: v, pageAtThatMoment: w.screen() }); top = tall ? v : 0; }
+  });
+  return { el: c, log: log, force(v) { top = v; } };
+}
+
+t('OPUS-1 / SONNET-1: a poll that finds a change elsewhere keeps the scroll position of the open text file', async function () {
+  const tree = { 'Home.md': page('home'), 'notes.log': page('line\n'.repeat(500)) }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#/notes.log', showAllText: true }); await w.app.start(f.root); await settle();
+  const s = modelScroll(w); s.force(500);
+  tree['Home.md'] = page('home v2'); await w.app.pollLive(); await settle();
+  const bad = [];
+  const last = s.log[s.log.length - 1];
+  check(bad, s.el.scrollTop === 500, 'scroll after the poll is ' + s.el.scrollTop + ' (was 500); the restore ran while the page held only: ' + JSON.stringify(last && last.pageAtThatMoment));
+  return bad;
+});
+
+t('control: the same poll keeps the scroll position of an open Markdown page', async function () {
+  const tree = { 'Home.md': page('home'), 'Other.md': page('o') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const s = modelScroll(w); s.force(500);
+  tree['Other.md'] = page('o v2'); await w.app.pollLive(); await settle();
+  return s.el.scrollTop === 500 ? [] : ['md page scroll is ' + s.el.scrollTop];
+});
+
+t('OPUS-2 / SONNET-5 / SOL-3: an older read of the same text file that finishes last does not replace the newer text', async function () {
+  const tree = { 'Home.md': page('home'), 'notes.txt': page('v1') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  f.ctl.hold.add('notes.txt');
+  w.go('#/notes.txt'); await settle();
+  tree['notes.txt'] = page('v2'); await w.app.pollLive(); await settle();
+  const mine = f.ctl.pending.filter(function (x) { return x.path === 'notes.txt'; });
+  f.ctl.hold.clear();
+  mine.reverse().forEach(function (x) { f.ctl.pending.splice(f.ctl.pending.indexOf(x), 1); x.res(); });
+  await settle();
+  const bad = [];
+  check(bad, mine.length >= 2, 'setup: expected the view read and the refresh read both in flight, got ' + mine.length);
+  check(bad, w.screen().includes('v2'), 'disk has v2, screen shows: ' + w.screen());
+  await w.app.pollLive(); await settle();
+  check(bad, w.screen().includes('v2'), 'and the next poll does not correct it: ' + w.screen());
+  return bad;
+});
+
+t('SOL-1: turning the toggle on lists an .svg that was already watched as an image', async function () {
+  const tree = { 'Home.md': page('home'), 'diagram.svg': page('<svg></svg>') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root); await settle();
+  w.app.setShowAllText(true); await w.app.forceRefresh(); await settle();
+  await w.app.pollLive(); await w.app.pollLive(); await settle();
+  return w.app.files.indexOf('/diagram.svg') !== -1 ? [] : ['toggle on, a refresh and two polls later the listed text files are: ' + JSON.stringify(w.app.files)];
+});
+
+t('SOL-1: turning the toggle off stops listing that .svg', async function () {
+  const tree = { 'Home.md': page('home'), 'diagram.svg': page('<svg></svg>') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  check(bad, w.app.files.indexOf('/diagram.svg') !== -1, 'setup: svg not listed with the toggle on from the start: ' + JSON.stringify(w.app.files));
+  w.app.setShowAllText(false); await w.app.forceRefresh(); await settle();
+  await w.app.pollLive(); await w.app.pollLive(); await settle();
+  check(bad, w.app.files.length === 0, 'toggle off, a refresh and two polls later still listed: ' + JSON.stringify(w.app.files));
+  return bad;
+});
+
+t('OPUS-5: a toggle flipped while another folder is loading is corrected by the next poll at the latest', async function () {
+  const treeA = { 'Home.md': page('A home') }; const a = fakeFolder('A', treeA);
+  const treeB = { 'diagram.svg': page('<svg></svg>'), 'Slow.md': page('s') }; const b = fakeFolder('B', treeB);
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(a.root); await settle();
+  const releaseSlow = holdStat(b, 'Slow.md');
+  w.env.pick = async function () { return b.root; };
+  const c = w.app.chooseFolder(); await settle();
+  w.app.setShowAllText(false); w.app.forceRefresh();
+  releaseSlow(); await c; await settle();
+  const bad = [];
+  check(bad, w.app.handle === 'B', 'setup: the switch to B should have landed, folder is ' + w.app.handle);
+  await w.app.pollLive(); await settle();
+  check(bad, w.app.files.length === 0, 'toggle off, one poll after the switch, still listed: ' + JSON.stringify(w.app.files));
+  return bad;
+});
+
+t('SOL-2: Back to bundled during a slow live refresh stays bundled', async function () {
+  const tree = { 'Home.md': page('live home'), 'Slow.md': page('s') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' }); w.env.bundled = [{ slug: 'Home', mtime: 1, src: 'bundled home' }];
+  await w.app.start(f.root); await settle();
+  tree['Home.md'] = page('live home v2');
+  const releaseSlow = holdStat(f, 'Slow.md');
+  const r = w.app.forceRefresh(); await settle();
+  w.app.leaveLive();
+  const bad = [];
+  check(bad, w.env.label === 'bundled' && w.screen().includes('bundled home'), 'setup: right after leaving: ' + w.env.label + ' / ' + w.screen());
+  releaseSlow(); await r; await settle();
+  check(bad, w.app.mode === 'bundled' && w.env.label === 'bundled' && w.screen().includes('bundled home'), 'after the refresh finished: mode ' + w.app.mode + ', badge ' + w.env.label + ', screen ' + w.screen());
+  return bad;
+});
+
+function breakFile(f, name, how) {
+  const orig = f.root.values.bind(f.root);
+  f.root.values = async function* () {
+    for await (const e of orig()) {
+      if (e.name !== name) { yield e; continue; }
+      const get = e.getFile.bind(e);
+      e.getFile = async function () {
+        if (how === 'getFile') throw new Error('NotReadableError');
+        const file = await get();
+        file.slice = function () { return { async arrayBuffer() { throw new Error('NotReadableError'); } }; };
+        file.text = async function () { throw new Error('NotReadableError'); };
+        return file;
+      };
+      yield e;
+    }
+  };
+}
+for (const how of ['read', 'getFile']) {
+  t('SOL-4: with the toggle on, one unreadable non-Markdown file (' + how + ' fails) does not stop Home.md updates', async function () {
+    const tree = { 'Home.md': page('v1'), 'locked.db': page('x') }; const f = fakeFolder('A', tree);
+    const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+    breakFile(f, 'locked.db', how);
+    tree['Home.md'] = page('their v2');
+    await w.app.pollLive(); await w.app.pollLive(); await w.app.forceRefresh(); await settle();
+    return w.screen().includes('their v2') ? [] : ['two polls and a manual refresh later the screen still shows: ' + w.screen()];
+  });
+  t('SOL-4: with the toggle on, a folder holding one unreadable non-Markdown file (' + how + ' fails) can still be opened', async function () {
+    const tree = { 'Home.md': page('B home'), 'locked.db': page('x') }; const f = fakeFolder('B', tree);
+    breakFile(f, 'locked.db', how);
+    const w = makeApp({ hash: '#Home', showAllText: true });
+    w.env.pick = async function () { return f.root; };
+    await w.app.chooseFolder(); await settle();
+    return w.env.label === 'B' ? [] : ['after choosing the folder the badge says: ' + JSON.stringify(w.env.label) + ' and the screen: ' + JSON.stringify(w.screen())];
+  });
+}
+t('control: with the toggle off, the same unreadable file is ignored', async function () {
+  const tree = { 'Home.md': page('v1'), 'locked.db': page('x') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root); await settle();
+  breakFile(f, 'locked.db', 'getFile');
+  tree['Home.md'] = page('their v2'); await w.app.pollLive(); await settle();
+  return w.screen().includes('their v2') ? [] : ['screen: ' + w.screen()];
+});
+
+t('SOL-6 / SONNET-2: an oversized file whose read was pending while the index was rebuilt does not throw', async function () {
+  const tree = { 'Home.md': page('home'), 'big.log': page('x'.repeat(1000001)), 'z.txt': page('z'), sub: { 'x.md': page('x') } }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#sub/x', showAllText: true }); await w.app.start(f.root); await settle();
+  const orig = f.root.getFileHandle.bind(f.root); let release = null;
+  f.root.getFileHandle = async function (n) { if (n === 'big.log' && !release) await new Promise(function (res) { release = res; }); return orig(n); };
+  const seen = []; const onReject = function (e) { seen.push(e); }; process.on('unhandledRejection', onReject);
+  w.go('#Home'); await settle();
+  const bad = [];
+  check(bad, typeof release === 'function', 'setup: the folder-text read of big.log should be pending');
+  w.app.setShowAllText(false); await w.app.forceRefresh(); await settle();
+  check(bad, w.app.files.length === 0, 'setup: the index should hold no text files now: ' + JSON.stringify(w.app.files));
+  if (release) release();
+  await settle(); await settle();
+  process.removeListener('unhandledRejection', onReject);
+  check(bad, seen.length === 0, 'unhandled rejection: ' + (seen[0] && seen[0].message));
+  return bad;
+});
+
+t('SONNET-3: opening a second file in the same folder does not re-read the folder or empty its search list', async function () {
+  const tree = { 'Home.md': page('home'), 'a.txt': page('needle a'), 'b.txt': page('needle b') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#/a.txt', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  check(bad, w.app.folderTexts.items.length === 2, 'setup: both files should be searchable: ' + w.app.folderTexts.items.length);
+  const orig = f.root.getFileHandle.bind(f.root); const reads = [];
+  f.root.getFileHandle = async function (n) { reads.push(n); return orig(n); };
+  w.go('#/b.txt');
+  check(bad, w.app.folderTexts.items.length === 2, 'right after the click, searchable text files in the folder: ' + w.app.folderTexts.items.length + ' (a search typed now finds none of them)');
+  await settle();
+  check(bad, reads.join() === 'b.txt', 'files read for one click in the same folder: ' + reads.join());
+  return bad;
+});
+
+t('OPUS-4 / SONNET-4: a text file over the heavy limit is not read whole into the page', async function () {
+  const tree = { 'Home.md': page('home'), 'big.log': page('x'.repeat(3000000)) }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#/big.log', showAllText: true }); await w.app.start(f.root); await settle();
+  return w.screen().length < 2000000 ? [] : ['the page now holds ' + w.screen().length + ' characters of a 3,000,000-byte file'];
+});
+
+t('navigating away while a text file is still being read leaves the new page on screen', async function () {
+  const tree = { 'Home.md': page('home'), 'notes.txt': page('slow text') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  f.ctl.hold.add('notes.txt');
+  w.go('#/notes.txt'); await settle();
+  w.go('#Home'); await settle();
+  f.releaseAll(); await settle();
+  return w.screen().startsWith('PAGE Home') ? [] : ['the late read painted over the page: ' + w.screen()];
+});
+
+t('opening a text file in a subfolder makes that folder\'s text files, and only those, searchable', async function () {
+  const tree = { 'Home.md': page('home'), 'top.txt': page('top'), sub: { 'a.txt': page('a'), 'b.json': page('{}'), deeper: { 'c.txt': page('c') } } }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#/sub/a.txt', showAllText: true }); await w.app.start(f.root); await settle();
+  const got = w.app.folderTexts.items.map(function (i) { return i.key; }).sort().join(', ');
+  return got === '/sub/a.txt, /sub/b.json' ? [] : ['searchable text files: ' + got];
+});
+
+t('switching to another folder that has a file of the same name does not show the old folder\'s text while the new one is read', async function () {
+  const a = fakeFolder('A', { 'Home.md': page('h'), 'notes.txt': page('TEXT FROM A') });
+  const b = fakeFolder('B', { 'Home.md': page('h'), 'notes.txt': page('TEXT FROM B') });
+  const w = makeApp({ hash: '#/notes.txt', showAllText: true }); await w.app.start(a.root); await settle();
+  b.ctl.hold.add('notes.txt');
+  w.env.pick = async function () { return b.root; };
+  const c = w.app.chooseFolder(); await settle();
+  const bad = [];
+  check(bad, w.env.label === 'B', 'setup: badge should say B: ' + w.env.label);
+  check(bad, w.screen().indexOf('TEXT FROM A') === -1, 'badge says ' + w.env.label + ' while the page shows: ' + w.screen());
+  b.releaseAll(); await c; await settle();
+  check(bad, w.screen().indexOf('TEXT FROM B') !== -1, 'after the read: ' + w.screen());
+  return bad;
+});
+
+t('a text file over the size limit is found in search by its name', async function () {
+  const tree = { 'Home.md': page('home'), 'server.log': page('x'.repeat(1200000)), 'small.txt': page('s') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const item = w.app.folderTexts.items.find(function (i) { return i.key === '/server.log'; });
+  return item && item.haystack.indexOf('server.log') !== -1 && item.haystack.indexOf('xxx') === -1 ? [] : ['search entry for server.log: ' + JSON.stringify(item && item.haystack.slice(0, 40))];
+});
+
+t('a multibyte character cut at the size limit does not show as a replacement character', async function () {
+  const tree = { 'Home.md': page('home'), 'big.log': page('x'.repeat(999999) + '\u20ac' + 'y'.repeat(100)) }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#/big.log', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  check(bad, w.screen().includes('only the first'), 'setup: the cut note should show: ' + w.screen().slice(0, 200));
+  check(bad, w.screen().indexOf('\ufffd') === -1, 'the shown text ends with: ' + JSON.stringify(w.screen().slice(-40)));
+  return bad;
+});
+
+t('a page and a folder named after built-in object properties open, and other such names are not found', async function () {
+  const tree = { 'constructor.md': page('ctor'), constructor: { 'notes.md': page('inside') }, 'notes.txt': page('n') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#constructor', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  check(bad, w.screen().startsWith('PAGE constructor |'), 'constructor.md: ' + w.screen());
+  w.go('#constructor%2Fnotes'); await settle();
+  check(bad, w.screen().startsWith('PAGE constructor/notes |'), 'constructor/notes.md: ' + w.screen());
+  for (const name of ['toString', 'hasOwnProperty', '__proto__', '/constructor']) { w.go('#' + encodeURIComponent(name)); await settle(); check(bad, w.screen().startsWith('NOTFOUND ' + name), name + ': ' + w.screen()); }
+  return bad;
+});
+
+function scanTree() { return { 'a.md': page('a'), 'b.md': page('b'), Sub: { 'c.md': page('c') } }; }
+t('opening a folder shows how many files it has read beside the folder of the latest file, then the folder name', async function () {
+  const f = fakeFolder('A', scanTree());
+  const w = makeApp(); w.env.pick = async function () { return f.root; };
+  const releaseC = holdStat(f, 'Sub/c.md');
+  const opening = w.app.chooseFolder(); await settle();
+  const bad = [];
+  const badge = function () { return w.env.el('mode').textContent; };
+  check(bad, badge() === 'scanning\u2026 2 files \u00b7 A', 'badge mid-scan: ' + JSON.stringify(badge()));
+  releaseC(); await opening;
+  check(bad, badge() === 'live · A', 'badge after the scan: ' + JSON.stringify(badge()));
+  return bad;
+});
+
+t('the refresh button shows the scan count while it re-reads the folder', async function () {
+  const tree = scanTree(), f = fakeFolder('A', tree);
+  const w = makeApp(); await w.app.start(f.root);
+  tree.Sub['c.md'] = page('c changed'); const releaseC = holdStat(f, 'Sub/c.md');
+  const refreshing = w.app.refreshLive(true); await settle();
+  const bad = [];
+  const badge = function () { return w.env.el('mode').textContent; };
+  check(bad, badge() === 'scanning\u2026 2 files \u00b7 A', 'badge mid-refresh: ' + JSON.stringify(badge()));
+  releaseC(); await refreshing;
+  check(bad, badge() === 'live · A', 'badge after the refresh: ' + JSON.stringify(badge()));
+  return bad;
+});
+
+t('background re-reads (the 5-second poll and the focus refresh) leave the badge alone', async function () {
+  const tree = scanTree(); const f = fakeFolder('A', tree);
+  const w = makeApp(); await w.app.start(f.root);
+  const bad = [];
+  const badge = function () { return w.env.el('mode').textContent; };
+  tree.Sub['c.md'] = page('c v2');
+  const releasePoll = holdStat(f, 'Sub/c.md');
+  const polling = w.app.pollLive(); await settle();
+  check(bad, badge() === 'live · A', 'badge during a poll: ' + JSON.stringify(badge()));
+  releasePoll(); await polling;
+  const releaseFocus = holdStat(f, 'Sub/c.md');
+  const focusing = w.app.forceRefresh(); await settle();
+  check(bad, badge() === 'live · A', 'badge during a focus refresh: ' + JSON.stringify(badge()));
+  releaseFocus(); await focusing;
+  return bad;
+});
+
+t('a scan that fails on a file puts the badge back instead of leaving it on scanning', async function () {
+  const tree = scanTree(), f = fakeFolder('A', tree);
+  const w = makeApp(); w.env.pick = async function () { return f.root; };
+  const bad = [];
+  const badge = function () { return w.env.el('mode').textContent; };
+  f.ctl.failStat.add('Sub/c.md');
+  await w.app.chooseFolder();
+  check(bad, badge() === 'bundled', 'badge after a failed open: ' + JSON.stringify(badge()));
+  f.ctl.failStat.delete('Sub/c.md');
+  await w.app.chooseFolder();
+  tree.Sub['c.md'] = page('c changed'); f.ctl.failStat.add('Sub/c.md');
+  const refreshed = await w.app.forceRefresh(true);
+  check(bad, refreshed === false, 'the refresh did not fail: ' + refreshed);
+  check(bad, badge() === 'live · A', 'badge after a failed refresh: ' + JSON.stringify(badge()));
+  return bad;
+});
+
+t('a remembered folder whose scan fails on one file leaves the badge on bundled, even when another file finishes afterwards', async function () {
+  const f = fakeFolder('A', { 'a.md': page('a'), 'b.md': page('b') });
+  let releaseB = null;
+  f.ctl.slowStat = function (p) { return p === 'a.md' ? Promise.reject(new Error('NotReadableError')) : new Promise(function (r) { releaseB = r; }); };
+  const w = makeApp(); w.env.remembered = f.root; await w.app.boot(); await settle();
+  const bad = [];
+  const badge = function () { return w.env.el('mode').textContent; };
+  check(bad, w.app.mode === 'bundled', 'mode after the failed restore: ' + w.app.mode);
+  check(bad, badge() === 'bundled', 'badge right after the failed restore: ' + JSON.stringify(badge()));
+  releaseB(); await settle();
+  check(bad, badge() === 'bundled', 'badge after the late file finished: ' + JSON.stringify(badge()));
+  return bad;
+});
+
+t('the Back to bundled entry stays hidden when a progress refresh gives way to the editor', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'b.md': page('b') });
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root); await settle();
+  const releaseB = holdStat(f, 'b.md');
+  const refreshing = w.app.forceRefresh(true); await settle();
+  await w.app.openEditor();
+  const bad = [];
+  check(bad, !!w.app.editing, 'setup: the editor did not open');
+  releaseB(); await refreshing; await settle();
+  check(bad, w.hidden('leave'), 'Back to bundled is offered again while the editor is open');
+  return bad;
+});
+
+t('a page read that lands after you moved on leaves the folder\'s text files searchable', async function () {
+  const f = fakeFolder('A', { 'A.md': page('a'), 'B.md': page('b'), 'n.txt': page('needle') });
+  const w = makeApp({ hash: '#B', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  check(bad, w.app.folderTexts.items.length === 1, 'setup: the text file should be searchable: ' + w.app.folderTexts.items.length);
+  f.ctl.hold.add('A.md');
+  const toA = w.go('#A'); await settle();
+  w.go('#B'); await settle();
+  f.releaseAll(); await toA; await settle();
+  check(bad, w.app.folderTexts.items.length === 1, 'searchable text files after the late read: ' + w.app.folderTexts.items.length);
+  return bad;
+});
+
+t('opening a page while a progress scan is walking leaves the scan count in the badge', async function () {
+  const f = fakeFolder('A', scanTree());
+  const w = makeApp({ hash: '#a' }); await w.app.start(f.root); await settle();
+  const releaseC = holdStat(f, 'Sub/c.md');
+  const refreshing = w.app.forceRefresh(true); await settle();
+  await w.go('#b'); await settle();
+  const bad = [];
+  const badge = w.env.el('mode').textContent;
+  check(bad, /^scanning/.test(badge), 'badge after opening a page mid-scan: ' + JSON.stringify(badge));
+  releaseC(); await refreshing;
+  return bad;
+});
+
+t('a remembered folder that reads cleanly opens live', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home') });
+  const w = makeApp({ hash: '#Home' }); w.env.remembered = f.root; await w.app.boot(); await settle();
+  const bad = [];
+  check(bad, w.app.mode === 'live', 'mode: ' + w.app.mode);
+  check(bad, w.env.el('mode').textContent === 'live · A', 'badge: ' + JSON.stringify(w.env.el('mode').textContent));
+  check(bad, w.screen().includes('| home'), 'screen: ' + w.screen());
+  return bad;
+});
+
+t('a text file is sampled once: rescans and polls of an unchanged folder do not sample it again', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'notes.txt': page('hello') });
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  await w.app.forceRefresh(); await w.app.pollLive(); await w.app.forceRefresh(); await settle();
+  const bad = [];
+  check(bad, f.ctl.samples['notes.txt'] === 1, 'samples of notes.txt: ' + f.ctl.samples['notes.txt']);
+  check(bad, w.app.files.indexOf('/notes.txt') !== -1, 'not listed: ' + JSON.stringify(w.app.files));
+  return bad;
+});
+
+t('a text file whose first sample failed is sampled again by the next scan and listed', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'notes.txt': page('hello') });
+  f.ctl.failSampleOnce.add('notes.txt');
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  check(bad, w.app.files.indexOf('/notes.txt') === -1, 'listed although its sample failed: ' + JSON.stringify(w.app.files));
+  await w.app.forceRefresh(); await settle();
+  check(bad, f.ctl.samples['notes.txt'] === 2, 'samples of notes.txt: ' + f.ctl.samples['notes.txt']);
+  check(bad, w.app.files.indexOf('/notes.txt') !== -1, 'still not listed after the second sample: ' + JSON.stringify(w.app.files));
+  return bad;
+});
+
+t('a text file sampled by a scan that then failed on another file is listed by the next clean scan', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'notes.txt': page('hello') });
+  f.ctl.failSampleOnce.add('notes.txt');
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  let failed = false;
+  f.ctl.slowStat = function (p) { if (p === 'Home.md' && !failed) { failed = true; return new Promise(function (res, rej) { setImmediate(function () { setImmediate(function () { rej(new Error('NotReadableError')); }); }); }); } return Promise.resolve(); };
+  const bad = [];
+  check(bad, (await w.app.forceRefresh()) === false, 'the second scan did not fail'); await settle();
+  check(bad, f.ctl.samples['notes.txt'] === 2, 'samples of notes.txt after the failed scan: ' + f.ctl.samples['notes.txt']);
+  f.ctl.slowStat = null;
+  await w.app.forceRefresh(); await settle();
+  check(bad, w.app.files.indexOf('/notes.txt') !== -1, 'not listed after a clean scan: ' + JSON.stringify(w.app.files));
+  return bad;
+});
+
+t('a file whose retried sample turns out binary costs no redraw of the open page', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'blob.bin': page(Buffer.from([0, 1, 2, 3])) });
+  f.ctl.failSampleOnce.add('blob.bin');
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const before = w.env.pageRenders;
+  await w.app.forceRefresh(); await settle();
+  const bad = [];
+  check(bad, f.ctl.samples['blob.bin'] === 2, 'the retry did not happen, so the test proves nothing: samples of blob.bin ' + f.ctl.samples['blob.bin']);
+  check(bad, w.env.pageRenders === before, 'page renders went ' + before + ' -> ' + w.env.pageRenders);
+  return bad;
+});
+
+t('a file listed late while another stops being text at the same time and count: the list follows', async function () {
+  const tree = { 'Home.md': page('home'), 'a.txt': page('late text'), 'b.txt': page('was text') }; const f = fakeFolder('A', tree);
+  f.ctl.failSampleOnce.add('a.txt');
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  check(bad, JSON.stringify(w.app.files) === '["/b.txt"]', 'setup: ' + JSON.stringify(w.app.files));
+  tree['b.txt'].bytes = Buffer.from([0, 1, 2, 3]);
+  await w.app.forceRefresh(); await settle();
+  check(bad, JSON.stringify(w.app.files) === '["/a.txt"]', 'the list did not follow: ' + JSON.stringify(w.app.files));
+  return bad;
+});
+
+t('once a late-sampled file is listed, later refreshes and polls redraw nothing', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'notes.txt': page('hello'), 'other.txt': page('there') });
+  f.ctl.failSampleOnce.add('notes.txt');
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const r0 = w.env.pageRenders;
+  await w.app.forceRefresh(); await settle();
+  const r1 = w.env.pageRenders;
+  await w.app.forceRefresh(); await w.app.pollLive(); await w.app.forceRefresh(); await settle();
+  const bad = [];
+  check(bad, w.app.files.indexOf('/notes.txt') !== -1, 'not listed: ' + JSON.stringify(w.app.files));
+  check(bad, r1 === r0 + 1, 'listing the late file should cost one redraw: ' + r0 + ' -> ' + r1);
+  check(bad, w.env.pageRenders === r1, 'the same list was redrawn: ' + r1 + ' -> ' + w.env.pageRenders);
+  return bad;
+});
+
+t('text files that answer in another order on the next scan are the same list: no redraw', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'a.txt': page('one'), 'b.txt': page('two') });
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const before = w.env.pageRenders;
+  f.ctl.slowStat = function (p) { return p === 'a.txt' ? new Promise(function (res) { setImmediate(function () { setImmediate(res); }); }) : Promise.resolve(); };
+  await w.app.forceRefresh(); await settle();
+  return w.env.pageRenders === before ? [] : ['page renders went ' + before + ' -> ' + w.env.pageRenders];
+});
+
+t('a text file rewritten as binary at another size stops being listed', async function () {
+  const tree = { 'Home.md': page('home'), 'notes.txt': page('hello') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  check(bad, w.app.files.indexOf('/notes.txt') !== -1, 'not listed at first: ' + JSON.stringify(w.app.files));
+  tree['notes.txt'] = page(Buffer.from([0, 1, 2, 3, 4, 5, 6, 7]));
+  await w.app.pollLive(); await settle();
+  check(bad, w.app.files.indexOf('/notes.txt') === -1, 'binary now, still listed: ' + JSON.stringify(w.app.files));
+  return bad;
+});
+
+t('an edit to a text file moves the poll stamp, and only with all text files on', async function () {
+  const bad = [];
+  for (const on of [true, false]) {
+    const tree = { 'Home.md': page('home'), 'notes.txt': page('hello') }; const f = fakeFolder('A', tree);
+    const w = makeApp({ hash: '#Home', showAllText: on }); await w.app.start(f.root); await settle();
+    const before = await w.app.folderStamp(f.root);
+    tree['notes.txt'] = page('hello again');
+    const moved = (await w.app.folderStamp(f.root)) !== before;
+    check(bad, moved === on, 'all text files ' + (on ? 'on' : 'off') + ': stamp moved = ' + moved);
+  }
+  return bad;
+});
+
+t('leaving live mode while a refresh is still reading stops the refresh button spinning', async function () {
+  const tree = scanTree(), f = fakeFolder('A', tree);
+  const w = makeApp(); const spinning = new Set();
+  w.env.el('refresh').classList = { add(c) { spinning.add(c); }, remove(c) { spinning.delete(c); }, toggle() {} };
+  await w.app.start(f.root);
+  tree.Sub['c.md'] = page('c changed'); const releaseC = holdStat(f, 'Sub/c.md');
+  const refreshing = w.app.forceRefresh(true); await settle();
+  const bad = [];
+  check(bad, spinning.has('scanning'), 'the button does not spin mid-refresh');
+  w.app.leaveLive();
+  releaseC(); await refreshing; await settle();
+  check(bad, w.app.mode === 'bundled', 'mode after leaving: ' + w.app.mode);
+  check(bad, !spinning.has('scanning'), 'the button still spins after leaving');
+  return bad;
+});
+
+t('picking another folder mid-scan: the first scan stops writing to the badge', async function () {
+  const a = fakeFolder('A', scanTree()); const b = fakeFolder('B', { 'Home.md': page('b') });
+  const w = makeApp();
+  const badge = function () { return w.env.el('mode').textContent; };
+  const releaseA = holdStat(a, 'a.md'), releaseC = holdStat(a, 'Sub/c.md');
+  w.env.pick = async function () { return a.root; };
+  const first = w.app.chooseFolder(); await settle();
+  w.env.pick = async function () { return b.root; };
+  await w.app.chooseFolder();
+  const bad = [];
+  check(bad, badge() === 'live · B', 'badge after B opened: ' + JSON.stringify(badge()));
+  releaseA(); await settle();
+  check(bad, badge() === 'live · B', 'badge while A is still walking: ' + JSON.stringify(badge()));
+  releaseC(); await first;
+  check(bad, badge() === 'live · B', 'badge after A gave up: ' + JSON.stringify(badge()));
+  return bad;
 });
 
 t('live mode creates empty pages and folders from the sidebar buttons: no overwrite, no path games', async function () {

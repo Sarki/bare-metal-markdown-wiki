@@ -302,8 +302,50 @@ img { max-width: 100%; border-radius: 6px; }
   padding: 3px 10px;
   border-radius: 20px;
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+button.mode { background: var(--bg); cursor: pointer; }
+button.mode::after { content: ' \25BE'; }
+button.mode:disabled { cursor: default; }
+button.mode:disabled::after { content: none; }
+button.mode:hover:not(:disabled) { background: var(--hover); }
 .mode.live { color: var(--ok); border-color: currentColor; background: var(--ok-soft); }
+button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
+.mode-wrap { position: relative; min-width: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mode-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 210px;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.14);
+}
+.sidebar .mode-menu { right: auto; left: 0; }
+.mode-item {
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.mode-item:hover, .mode-item:focus-visible { background: var(--hover); }
+.tree-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 4px 10px; font-size: 12px; color: var(--muted); }
+.tree-tools select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 2px 4px; }
+.all-text { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.text-file { white-space: pre; }
 .mode.live::before {
   content: '';
   display: inline-block;
@@ -364,7 +406,7 @@ img { max-width: 100%; border-radius: 6px; }
 
 /* mode badge + live-render buttons travel together: app.js moves this
    whole group into the drawer on narrow screens */
-.modegrp { display: flex; align-items: center; gap: 8px; justify-self: end; }
+.modegrp { display: flex; align-items: center; gap: 8px; justify-self: end; min-width: 0; max-width: 100%; }
 
 /* ── 3. Layout & sidebar ─────────────────────────────────── */
 
@@ -765,7 +807,7 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
   .search-wrap { flex: 1 1 auto; }
   .search-kbd { display: none; }
   .brand { display: none; } /* name + brand icon give way to the mode group in the drawer */
-  .sidebar .modegrp { flex-wrap: wrap; margin: 0 4px 14px; }
+  .sidebar .modegrp { flex-wrap: wrap; margin: 0 4px 14px; max-width: calc(100% - 8px); }
   /* the sidebar becomes an off-canvas drawer over the article:
      slides in when body.nav-open, dimmed backdrop behind it */
   .sidebar {

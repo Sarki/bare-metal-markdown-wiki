@@ -72,6 +72,7 @@ A small sample knowledge base in `articles/` demonstrates every feature.
    ```bash
    ./build.sh          # Linux/macOS — pure bash, offline
    build.bat           # Windows — double-click, offline
+   ./build.ps1         # PowerShell (Windows, or pwsh anywhere) — offline
    ```
 
 3. Reopen `index.html` (or just refresh — the snapshot is read at load)
@@ -84,9 +85,10 @@ no network access.
 
 Instead of rebuilding, you can point the wiki directly at a folder on disk.
 
-- Click **Live render** in the top bar (shown only in browsers with the
+- Click the source badge in the top bar (`bundled · data.js`) and choose
+  **Live render a folder…** (offered only in browsers with the
   [File System Access API](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API) —
-  Chrome/Edge — and hidden while live render is already on)
+  Chrome/Edge)
 - Pick your Markdown folder **once**; the choice is remembered (IndexedDB) and
   reused on every later open. When the picker does open it starts in the folder
   you last picked — a web page cannot preselect an arbitrary path (and the wiki
@@ -95,10 +97,11 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   is keyed by where that `index.html` sits, so two wikis on one machine never
   end up live-rendering each other's folder (under `file://` the whole
   computer shares one IndexedDB)
-- The **Bundled** button (shown in live mode) leaves live render and forgets
-  the folder — even mid-walk: a re-read in progress is abandoned and cannot
-  put live render back after you left; **Live render** picks a folder again
-  when you want it back
+- In live mode the badge shows the folder's name. Its menu offers **Open
+  another folder…** to live-render a different folder, and **Back to bundled
+  (data.js)**, which leaves live render and forgets the folder — even
+  mid-walk: a re-read in progress is abandoned and cannot put live render back
+  after you left
 - The folder is **checked for changes every 5 seconds** (on a share too slow to
   finish a check in 5 s the gap grows to fit it, up to a minute, so the wiki
   stops queueing walks back to back on a drive that is already busy) and
@@ -143,14 +146,42 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   page displays it. A folder with a thousand pictures adds nothing to the scan,
   nothing to a poll, and the wiki stops holding a copy of every one of them in
   memory. Side effect: images are not in the change-detection stamp, so a
-  purely image change never redraws the open page by itself
+  purely image change never redraws the open page by itself. All of this holds
+  with **All text files** off; see below for what changes with it on
 - A reload only redraws the page when something actually changed, and folders
   you open or close in the sidebar stay as you left them — mid-browse, the
   background reload never slams your open folders shut
 
 Browsers cannot let a `file://` page read sibling folders without a one-time
-user grant; that is the one unavoidable click. In Firefox/Safari the button
-is hidden and the bundled snapshot is used instead.
+user grant; that is the one unavoidable click. In Firefox/Safari the badge
+has no menu and the bundled snapshot is used instead.
+
+#### All text files
+
+In live mode the sidebar has an **All text files** checkbox. With it on, the
+wiki also lists every other text file in the folder (`.txt`, `.js`, `.json`,
+`.csv`, …) and opens it as highlighted source. A file counts as text when its
+first 4 KB contain no NUL byte and are valid UTF-8. To find that out, every
+scan checks every other file, images included, and reads its first 4 KB the
+first time and again whenever its time or size changes; the background poll
+only checks. A changed image then counts as a change to the folder. Files
+whose name starts with a dot (`.env`) and files inside a dot folder (`.git`)
+are left out of this, not checked and not listed, unless they are `.md` pages. Search covers these
+files only in the folder of the file on screen; a file over 1 MB matches by
+its name only, and opens showing its first 1 MB. The
+choice is remembered in this browser.
+
+#### Sidebar order
+
+The menu above the sidebar orders it **By title** (the page's title) or **By
+file name**. With **All text files** on, it also offers **By type, in
+folders** (each folder's files ordered by extension) and **Grouped by type**
+(one group per extension, each file shown with its folder). The choice is
+remembered in this browser.
+
+The sidebar's create, rename, delete and drag controls work on pages and
+folders: a text file row has none, and **Grouped by type** hides them all,
+because its groups are not folders.
 
 ### Editing (live render only)
 
@@ -229,8 +260,9 @@ Put the wiki on a shared network drive and several people can work on it with
 no server: everyone opens `index.html` from the drive in Chrome or Edge and
 picks the same folder. Each open wiki checks the folder every 5 seconds and
 shows changes made by others (it pauses while the tab is in the background).
-While you are editing, you cannot switch folders: the **Bundled** button
-disappears for as long as the editor is open — save or cancel first.
+While you are editing, you cannot switch folders: **Open another folder…**
+does nothing and **Back to bundled (data.js)** disappears from the menu for as
+long as the editor is open — save or cancel first.
 
 - While you edit, the wiki checks every 5 seconds whether someone else saved
   the same page. If they did, a banner says so and offers **Merge their changes
@@ -343,10 +375,21 @@ snippets) are not translated — your articles are already in your language.
 
 `config.js`, `user.css` and `articles/` are yours; everything else is the app.
 Drop the new version on top of the folder (index.html, style.css, app.js,
-build.sh/bat, vendor/), keep those three, then re-run the build. Style tweaks
+build.sh/bat/ps1, vendor/), keep those three, then re-run the build. Style tweaks
 go in `user.css`, which loads after `style.css` — override the `--bg`/`--accent`
 etc. variables or any selector there instead of editing `style.css` (the edit box
 is `.EasyMDEContainer .CodeMirror`, the toolbar `.editor-toolbar`).
+
+## Single-file version
+
+`index-all.html` is `index.html` with `app.js`, `style.css`, `config.js`,
+`user.css` and everything in `vendor/` (KaTeX fonts included) inlined. It needs
+only `data.js` next to it, so put it beside `articles/` and the build script,
+run the build, and open it. It carries `config.js` and `user.css` as they were
+when it was built, so edits to those two files reach it at the next rebuild.
+
+`index-all.html` is generated. CI rebuilds it on `main` after each merge and
+commits the result. Do not edit or commit it yourself.
 
 ## Markdown conventions
 
@@ -474,11 +517,15 @@ config.js         your settings — survives upgrades
 app.js            all logic: loaders, renderer, search, navigation
 data.js           generated snapshot of articles/ (rebuild, don't edit)
 build.sh          offline rebuild — bash
-build.bat         offline rebuild — Windows
+build.bat         offline rebuild — Windows (runs build.ps1)
+build.ps1         offline rebuild — PowerShell
 articles/         the knowledge base (sample pages included)
 vendor/           markdown-it, mdit-extras, highlight.js, KaTeX (+fonts), mermaid, EasyMDE
 test-render.js    smoke test: node test-render.js (run after upgrading vendor/)
 test-app.js       smoke test: node test-app.js (link/footnote source passes)
+index-all.html    generated by CI on main (don't edit): index.html with everything but data.js inlined
+bundle.js         writes index-all.html (CI runs node bundle.js)
+test-bundle.js    smoke test: node test-bundle.js (bundle.js output)
 ```
 
 ## Limitations

@@ -48,12 +48,19 @@
   // ---------- state ----------
   const WIKI = window.WIKI || {}; // settings live in config.js; every key has a built-in default
   let RAW = [];                 // [{slug, mtime, content}]
-  let BUNDLED = {};             // slug -> data.js text: what titles, tags and the search box answer with for live pages whose text has not been read yet (the lazy read fills the gap, build.sh refreshes this)
-  let PAGES = {};               // slug -> {slug,title,folder,tags,mtime,content,links}
-  let IMAGES = {};              // "folder/file.png" (KB-root-relative) -> {ms?,size?,src?}: the walks only name the images they list, and imageBytes stats/reads them at view time
-  let scanCache = {};           // path -> {ms,size,...} from the last scan plus the page text read so far: a file whose timestamp and size match keeps its entry, so a rescan touches nothing and pageText fills the text at view time
-  let STEM = {};                // lowercased filename stem -> [slugs]
+  let BUNDLED = Object.create(null);// slug -> data.js text: what titles, tags and the search box answer with for live pages whose text has not been read yet (the lazy read fills the gap, build.sh refreshes this)
+  let PAGES = Object.create(null);             // slug -> {slug,title,folder,tags,mtime,content,links}
+  let IMAGES = Object.create(null);            // "folder/file.png" (KB-root-relative) -> {ms?,size?,src?}: the walks only name the images they list, and imageBytes stats/reads them at view time
+  let scanCache = Object.create(null);         // path -> {ms,size,...} from the last scan plus the page text read so far: a file whose timestamp and size match keeps its entry, so a rescan touches nothing and pageText fills the text at view time
+  let TEXTRAW = [];
+  let FILES = Object.create(null);
+  let STEM = Object.create(null);              // lowercased filename stem -> [slugs]
   let mode = 'bundled';
+  let showAllText = false;
+  let folderTexts = { folder: null, items: [] };
+  let textRender = null;
+  const heavyTextBytes = 1000000;
+  let sidebarSort = 'title';
   let activeTag = '';
   let liveHandle = null;       // FileSystemDirectoryHandle, once connected
   let liveDirs = [];           // every folder the live scan saw, empty ones included: the sidebar seeds its folder rows from here
@@ -96,8 +103,8 @@
         modeTitle: 'Where pages come from: bundled snapshot (data.js) or a connected live folder',
         themeTitle: 'Theme: %1 (click for %2)', themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark',
         refreshTitle: 'Re-read the connected folder now (live mode)',
-        btnBundled: 'Bundled', btnBundledTitle: 'Leave live render and go back to the bundled data.js snapshot. This wiki then forgets the folder until you pick one again.',
-        btnLive: 'Live render', btnLiveTitle: 'Point the wiki at your markdown folder for live rendering (one-time, remembered).',
+        btnBundled: 'Back to bundled (data.js)', btnOpenAnother: 'Open another folder\u2026', btnBundledTitle: 'Leave live render and go back to the bundled data.js snapshot. This wiki then forgets the folder until you pick one again.',
+        btnLive: 'Live render a folder\u2026', btnLiveTitle: 'Point the wiki at your markdown folder for live rendering (one-time, remembered).',
         resizer: 'Drag to resize the sidebar',
         linkedFrom: 'Linked from', notFound: 'Not found', noPageAt: 'No page at',
         home: 'Home', recent: 'Recent', allPages: 'All pages', tagPrefix: 'Tagged: ', noPages: 'No pages yet. Add <code>.md</code> files to <code>articles/</code> and run the build, or use',
@@ -131,7 +138,7 @@
         notUtf8Error: 'someone saved this page in a format other than UTF-8 text, so saving here would damage its special characters. Your text is still in the box; convert the file to UTF-8 in a text editor, then save again.',
         preview: 'Preview', save: 'Save', cancel: 'Cancel', previewHint: 'Click outside or press Esc to close.',
         saving: 'Saving\u2026', couldNotSave: 'Could not save: ',
-        savedToast: 'Saved. Re-run the build (build.sh, or build.bat on Windows) to refresh the bundled snapshot, so wikis opened without live render see this edit.',
+        savedToast: 'Saved. Re-run the build (build.sh, or build.bat / build.ps1 on Windows) to refresh the bundled snapshot, so wikis opened without live render see this edit.',
         conflictOnSave: 'Someone else saved this page while you were editing, on the same lines as you. Nothing was saved: choose what to keep above, then Save again.',
         someoneSaved: 'Someone else saved this page while you were editing.', mergeBtn: 'Merge their changes into mine', changesBtn: 'Show what changed',
         conflictsIntro: 'Your edit and theirs changed the same lines. For each place below, choose what to keep; the text box unlocks once every one is decided.',
@@ -147,8 +154,8 @@
         modeTitle: 'D\u2019où viennent les pages : instantan\u00e9 embarqu\u00e9 (data.js) ou dossier en direct connect\u00e9',
         themeTitle: 'Th\u00e8me : %1 (cliquer pour %2)', themeSystem: 'Syst\u00e8me', themeLight: 'Clair', themeDark: 'Sombre',
         refreshTitle: 'Relire le dossier connect\u00e9 maintenant (mode en direct)',
-        btnBundled: 'Embarqu\u00e9', btnBundledTitle: 'Quitter le rendu en direct et revenir \u00e0 l\u2019instantan\u00e9 data.js. Le wiki oublie alors le dossier jusqu\u2019\u00e0 ce que vous en re-choisissiez un.',
-        btnLive: 'Rendu en direct', btnLiveTitle: 'Pointer le wiki vers votre dossier markdown pour le rendu en direct (une seule fois, m\u00e9moris\u00e9).',
+        btnBundled: 'Revenir au mode embarqu\u00e9 (data.js)', btnOpenAnother: 'Ouvrir un autre dossier\u2026', btnBundledTitle: 'Quitter le rendu en direct et revenir \u00e0 l\u2019instantan\u00e9 data.js. Le wiki oublie alors le dossier jusqu\u2019\u00e0 ce que vous en re-choisissiez un.',
+        btnLive: 'Rendu en direct d\u2019un dossier\u2026', btnLiveTitle: 'Pointer le wiki vers votre dossier markdown pour le rendu en direct (une seule fois, m\u00e9moris\u00e9).',
         resizer: 'Faire glisser pour redimensionner la barre lat\u00e9rale',
         linkedFrom: 'Li\u00e9 depuis', notFound: 'Introuvable', noPageAt: 'Aucune page \u00e0',
         home: 'Accueil', recent: 'R\u00e9cents', allPages: 'Toutes les pages', tagPrefix: 'Tag\u00e9 : ', noPages: 'Aucune page pour l\u2019instant. Ajoutez des fichiers <code>.md</code> dans <code>articles/</code> et lancez le build, ou utilisez',
@@ -182,7 +189,7 @@
         notUtf8Error: 'quelqu\u2019un a sauvegard\u00e9 cette page dans un format autre que du texte UTF-8 : la sauvegarder ici ab\u00eemerait ses caract\u00e8res sp\u00e9ciaux. Votre texte est toujours dans la zone de saisie ; convertissez le fichier en UTF-8 dans un \u00e9diteur de texte, puis enregistrez \u00e0 nouveau.',
         preview: 'Aper\u00e7u', save: 'Enregistrer', cancel: 'Annuler', previewHint: 'Cliquez hors de l\u2019aper\u00e7u ou appuyez sur \u00c9chap pour fermer.',
         saving: 'Enregistrement\u2026', couldNotSave: 'Enregistrement impossible : ',
-        savedToast: 'Enregistr\u00e9. Relancez le build (build.sh, ou build.bat sous Windows) pour rafra\u00eechir l\u2019instantan\u00e9 embarqu\u00e9, afin que les wikis ouverts sans rendu en direct voient cette modification.',
+        savedToast: 'Enregistr\u00e9. Relancez le build (build.sh, ou build.bat / build.ps1 sous Windows) pour rafra\u00eechir l\u2019instantan\u00e9 embarqu\u00e9, afin que les wikis ouverts sans rendu en direct voient cette modification.',
         conflictOnSave: 'Quelqu\u2019un d\u2019autre a sauvegard\u00e9 cette page pendant votre \u00e9dition, sur les m\u00eames lignes. Rien n\u2019a \u00e9t\u00e9 sauvegard\u00e9 : choisissez quoi garder ci-dessus, puis enregistrez \u00e0 nouveau.',
         someoneSaved: 'Quelqu\u2019un d\u2019autre a sauvegard\u00e9 cette page pendant votre \u00e9dition.', mergeBtn: 'Fusionner ses changements dans les miens', changesBtn: 'Voir ce qui a chang\u00e9',
         conflictsIntro: 'Votre \u00e9dition et la sienne ont modifi\u00e9 les m\u00eames lignes. Pour chaque endroit ci-dessous, choisissez quoi garder ; la zone de texte se d\u00e9verrouille une fois tous les choix faits.',
@@ -267,7 +274,7 @@
 
   // ---------- index ----------
   function buildIndex() {
-    PAGES = {}; STEM = {};
+    PAGES = Object.create(null); STEM = Object.create(null);
     RAW.forEach(function (p) {
       const fm = parseFrontmatter(p.src !== undefined ? p.src : (BUNDLED[p.slug] || '')); // a live page nobody opened yet is indexed from the last build, so titles, tags and the search box keep answering for the whole KB — build.sh is what makes that copy fresh
       const folder = p.slug.indexOf('/') !== -1 ? p.slug.slice(0, p.slug.lastIndexOf('/')) : '';
@@ -283,6 +290,11 @@
       (STEM[stemFile.toLowerCase()] = STEM[stemFile.toLowerCase()] || []).push(p.slug);
     });
     for (const slug in PAGES) PAGES[slug].links = outLinks(PAGES[slug]);
+    FILES = Object.create(null);
+    TEXTRAW.forEach(function (t) {
+      const cut = t.path.lastIndexOf('/'), name = t.path.slice(cut + 1), dot = name.lastIndexOf('.');
+      FILES['/' + t.path] = { key: '/' + t.path, path: t.path, folder: cut < 0 ? '' : t.path.slice(0, cut), name: name, title: name, ext: dot > 0 ? name.slice(dot + 1).toLowerCase() : '', mtime: t.mtime };
+    });
   }
   const WIKI_LINK_RE = /\[\[([^\]|\n]+?)(?:\|([^\]\n]+?))?\]\]/g;
   function outLinks(p) {
@@ -324,7 +336,7 @@
     });
   }
   function withFootnotes(src) {
-    const lines = src.split('\n'); const body = []; const defs = {}; let inFence = false;
+    const lines = src.split('\n'); const body = []; const defs = Object.create(null); let inFence = false;
     for (let i = 0; i < lines.length; i++) {
       if (/^[ \t]{0,3}(?:```|~~~)/.test(lines[i])) { inFence = !inFence; body.push(lines[i]); continue; } // fences pass through untouched
       if (inFence) { body.push(lines[i]); continue; }
@@ -337,7 +349,7 @@
         body.push('');
       } else body.push(lines[i]);
     }
-    const num = {}; const used = [];
+    const num = Object.create(null); const used = [];
     const nbody = outsideCode(body.join('\n'), function (b) { return b.replace(/\[\^([^\]]+)\]/g, function (mm, id) {
       id = id.trim();
       if (!(id in num)) { num[id] = used.length + 1; used.push(id); }
@@ -484,12 +496,10 @@
   }
 
   // ---------- page render ----------
-  function crumbHtml(slug) {
-    const parts = slug.split('/');
+  function crumbHtml(path) {
     let html = '<a href="#">articles</a>';
-    parts.forEach(function (p, i) {
-      const isLast = i === parts.length - 1;
-      html += '<span class="crumb-sep">›</span>' + escapeHtml(p + (isLast ? '.md' : ''));
+    path.split('/').forEach(function (p) {
+      html += '<span class="crumb-sep">›</span>' + escapeHtml(p);
     });
     return '<nav class="breadcrumbs">' + html + '</nav>';
   }
@@ -501,7 +511,7 @@
       return;
     }
     page.innerHTML = renderMarkdown(p.content);
-    page.insertAdjacentHTML('afterbegin', crumbHtml(slug));
+    page.insertAdjacentHTML('afterbegin', crumbHtml(slug + '.md'));
     if (mode === 'live' && editButton) { // the Edit button rides the crumb line; the notice below it is a full-width box, not breadcrumb text
       page.querySelector('.breadcrumbs').insertAdjacentHTML('beforeend', '<button class="btn edit-btn btn--blue" type="button" data-edit="open"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 13.5l.6-2.8 8-8 2.2 2.2-8 8zM10.6 3.2l2.2 2.2" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>' + tr('edit') + '</button>');
       page.querySelector('.breadcrumbs').insertAdjacentHTML('afterend', '<span id="editNote" class="edit-note" role="status" aria-live="polite"></span>');
@@ -515,6 +525,24 @@
     renderBacklinks(slug);
   }
 
+  async function renderTextFile(key, keepShownText) {
+    const page = el('page'), h = liveHandle, file = FILES[key], mine = textRender = {};
+    tocHtml = ''; el('backlinks').innerHTML = ''; placeToc();
+    if (!keepShownText) page.innerHTML = crumbHtml(file.path);
+    let f = null, text = null;
+    try {
+      f = await (await fileAt(h, file.path)).getFile();
+      text = f.size > heavyTextBytes ? new TextDecoder().decode(await f.slice(0, heavyTextBytes).arrayBuffer(), { stream: true }) : await f.text();
+    } catch (e) { text = null; }
+    if (textRender !== mine || shownPage !== key || liveHandle !== h || editing) return;
+    if (text === null) { page.innerHTML = crumbHtml(file.path) + '<p>Could not read <code>' + escapeHtml(file.path) + '</code>.</p>'; return; }
+    const lang = window.hljs && hljs.getLanguage(file.ext) ? file.ext : 'plaintext';
+    const cut = f.size > heavyTextBytes ? '<p class="meta">This file is ' + f.size.toLocaleString() + ' bytes; only the first ' + heavyTextBytes.toLocaleString() + ' are shown.</p>' : '';
+    page.innerHTML = crumbHtml(file.path) + cut + '<pre class="text-file"><code class="language-' + escapeHtml(lang) + '">' + escapeHtml(text) + '</code></pre>';
+    if (!cut) highlightCode(page);
+    addCopyButtons(page);
+  }
+
   function taggedSlugs() { return Object.keys(PAGES).filter(function (s) { return !activeTag || PAGES[s].tags.indexOf(activeTag) !== -1; }); }
 
   // ---------- home ----------
@@ -522,10 +550,10 @@
     const page = el('page'); tocHtml = ''; el('backlinks').innerHTML = ''; placeToc();
     page.classList.add('home');
     const slugs = taggedSlugs();
-    const byFolder = {};
+    const byFolder = Object.create(null);
     slugs.forEach(function (s) { const f = PAGES[s].folder || '(root)'; (byFolder[f] = byFolder[f] || []).push(s); });
     if (!Object.keys(PAGES).length) {
-      page.innerHTML = '<h1>' + tr('home') + '</h1><p class="meta">' + tr('noPages') + ' <b>' + tr('btnLive') + '</b>.</p>';
+      page.innerHTML = '<h1>' + tr('home') + '</h1><p class="meta">' + tr('noPages') + ' <b>' + tr('btnLive').replace(/\u2026$/, '') + '</b>.</p>';
       return;
     }
     const recent = slugs.map(function (s) { return PAGES[s]; }).sort(function (a, b) { return b.mtime - a.mtime; }).slice(0, 8);
@@ -545,38 +573,58 @@
   }
 
   // ---------- sidebar / tags ----------
+  function sidebarOrderSpecs() {
+    const inFolders = function (e) { return e.folder ? e.folder.split('/') : []; };
+    const name = function (e) { return e.name; };
+    const path = function (e) { return (e.folder ? e.folder + '/' : '') + e.name; };
+    const byName = function (a, b) { return a.name.localeCompare(b.name); };
+    return {
+      title: { menu: 'By title', needsTextFiles: false, label: function (e) { return e.title; }, groupOf: inFolders, groupsAreFolders: true, compare: function (a, b) { return a.title.localeCompare(b.title); } },
+      name: { menu: 'By file name', needsTextFiles: false, label: name, groupOf: inFolders, groupsAreFolders: true, compare: byName },
+      type: { menu: 'By type, in folders', needsTextFiles: true, label: name, groupOf: inFolders, groupsAreFolders: true, compare: function (a, b) { return a.ext.localeCompare(b.ext) || byName(a, b); } },
+      'type-grouped': { menu: 'Grouped by type', needsTextFiles: true, label: path, groupOf: function (e) { return ['.' + (e.ext || '?')]; }, groupsAreFolders: false, compare: function (a, b) { return path(a).localeCompare(path(b)); } }
+    };
+  }
+  function offeredOrders() {
+    const specs = sidebarOrderSpecs(), textFilesListed = mode === 'live' && showAllText;
+    return Object.keys(specs).filter(function (o) { return textFilesListed || !specs[o].needsTextFiles; });
+  }
+  function shownOrder() { return offeredOrders().indexOf(sidebarSort) !== -1 ? sidebarSort : 'title'; }
   function renderSidebar() {
     const tree = el('tree');
-    const slugs = taggedSlugs();
-    const root = { pages: [], subs: {} }; // nested tree: folder -> its pages + subfolders
-    slugs.forEach(function (s) {
-      const parts = PAGES[s].folder ? PAGES[s].folder.split('/') : [];
+    const spec = sidebarOrderSpecs()[shownOrder()], groupOf = spec.groupOf, label = spec.label;
+    const entries = taggedSlugs().map(function (s) { return { key: s, folder: PAGES[s].folder, name: s.split('/').pop() + '.md', title: PAGES[s].title, ext: 'md' }; })
+      .concat(activeTag ? [] : Object.keys(FILES).map(function (p) { return FILES[p]; }));
+    const root = { entries: [], subs: Object.create(null) }; // nested tree: folder -> its entries + subfolders
+    entries.forEach(function (e) {
       let node = root;
-      parts.forEach(function (part) { node.subs[part] = node.subs[part] || { pages: [], subs: {} }; node = node.subs[part]; });
-      node.pages.push(s);
+      groupOf(e).forEach(function (part) { node.subs[part] = node.subs[part] || { entries: [], subs: Object.create(null) }; node = node.subs[part]; });
+      node.entries.push(e);
     });
     // a folder keeps whatever the user last set by hand; else it is open when it contains the
-    // page on screen (or the landing page), otherwise per the foldersOpen setting
-    for (const p of liveDirs) { // every folder the scan saw, empty ones included — PAGES alone would hide those
+    // entry on screen (or the landing page), otherwise per the foldersOpen setting
+    if (spec.groupsAreFolders) for (const p of liveDirs) { // every folder the scan saw, empty ones included — PAGES alone would hide those
       let node = root;
-      for (const part of p.split('/')) { node.subs[part] = node.subs[part] || { pages: [], subs: {} }; node = node.subs[part]; }
+      for (const part of p.split('/')) { node.subs[part] = node.subs[part] || { entries: [], subs: Object.create(null) }; node = node.subs[part]; }
     }
     const shown = shownPage || (landingPage && PAGES[landingPage] ? landingPage : '');
-    const activeFolder = PAGES[shown] ? (PAGES[shown].folder || '') : '';
+    const shownEntry = entries.find(function (e) { return e.key === shown; });
+    const activeFolder = shownEntry ? groupOf(shownEntry).join('/') : '';
     const isOpen = function (p) {
       if (treeOpen && p in treeOpen) return treeOpen[p];
       return activeFolder ? (activeFolder === p || activeFolder.indexOf(p + '/') === 0) : foldersOpen;
     };
-    const canCreate = !!liveHandle && editButton; // live mode writes through the folder handle; editButton: false keeps the wiki read-only
+    const canCreate = !!liveHandle && editButton && spec.groupsAreFolders; // live mode writes through the folder handle; editButton: false keeps the wiki read-only; a by-type group is not a folder, so nothing can be created in or dragged onto it
     const delBtn = function (kind, p) { // trash can, same inline-SVG style as the + buttons
       return '<button class="newbtn" type="button" data-del="' + kind + '" data-path="' + escapeHtml(p) + '" title="' + escapeHtml(tr(kind === 'page' ? 'delPage' : 'delFolder')) + '" aria-label="' + escapeHtml(tr(kind === 'page' ? 'delPage' : 'delFolder')) + '"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 4.5h9M6.5 3h3M4.5 4.5l.4 8.5h6.2l.4-8.5M6.7 6.5v4.5M9.3 6.5v4.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
     };
     const renBtn = function (kind, p) { // pencil: rename in place, the same data-path plumbing as the trash
       return '<button class="newbtn" type="button" data-ren="' + kind + '" data-path="' + escapeHtml(p) + '" title="' + escapeHtml(tr(kind === 'page' ? 'renamePage' : 'renameFolder')) + '" aria-label="' + escapeHtml(tr(kind === 'page' ? 'renamePage' : 'renameFolder')) + '"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 12.5l.6-2.7 7.2-7.2 2.1 2.1-7.2 7.2zM10.2 3.2l2.1 2.1" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
     };
-    const linkHtml = function (s) {
-      const a = '<a ' + (canCreate ? 'draggable="true" data-move="page" data-path="' + escapeHtml(s) + '" ' : '') + 'href="#' + encodeURIComponent(s) + '" data-slug="' + escapeHtml(s) + '">' + escapeHtml(titleOf(s)) + '</a>';
-      return canCreate ? '<span class="trow">' + a + renBtn('page', s) + delBtn('page', s) + '</span>' : a;
+    const linkHtml = function (e) {
+      const editable = canCreate && !!PAGES[e.key]; // rename, delete and move work on pages only: a text file row stays a plain link
+      const a = '<a ' + (editable ? 'draggable="true" data-move="page" data-path="' + escapeHtml(e.key) + '" ' : '') + 'href="#' + encodeURIComponent(e.key) + '" data-slug="' + escapeHtml(e.key) + '">' + escapeHtml(label(e)) + '</a>';
+      return editable ? '<span class="trow">' + a + renBtn('page', e.key) + delBtn('page', e.key) + '</span>' : a;
     };
     const newBtns = function (p) { // inline SVG keeps the icon font out, like every other control; the words ride the title/aria-label
       const plus = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg>';
@@ -585,11 +633,14 @@
         '<button class="newbtn" type="button" data-new="folder" data-path="' + escapeHtml(p) + '" title="' + escapeHtml(tr('newFolder')) + '" aria-label="' + escapeHtml(tr('newFolder')) + '">' + fold + '</button>';
     };
     const orderedItems = function (node, path) { // [display name, html] pairs, per sidebarOrder
-      const pages = node.pages.slice().sort(function (a, b) { return titleOf(a).localeCompare(titleOf(b)); });
-      const folderItems = Object.keys(node.subs).sort().map(function (sub) { return [sub, renderNode(sub, node.subs[sub], path)]; });
-      let list = pages.map(function (s) { return [titleOf(s), linkHtml(s)]; });
+      const folderItems = Object.keys(node.subs).sort(function (a, b) { return a.localeCompare(b); }).map(function (sub) { return [sub, renderNode(sub, node.subs[sub], path)]; });
+      let list = node.entries.slice().sort(spec.compare).map(function (e) { return [label(e), linkHtml(e)]; });
       if (sidebarOrder === 'folders') list = folderItems.concat(list);
-      else if (sidebarOrder === 'alpha') { list = list.concat(folderItems); list.sort(function (a, b) { return a[0].localeCompare(b[0]); }); }
+      else if (sidebarOrder === 'alpha') {
+        const merged = []; let next = 0;
+        list.forEach(function (item) { while (next < folderItems.length && folderItems[next][0].localeCompare(item[0]) < 0) merged.push(folderItems[next++]); merged.push(item); });
+        list = merged.concat(folderItems.slice(next));
+      }
       else list = list.concat(folderItems); // 'files': files first, then folders
       return list;
     };
@@ -599,10 +650,10 @@
       h += orderedItems(node, p).map(function (i) { return i[1]; }).join('');
       return h + '</div></details>';
     };
-    // root pages are listed flat (no folder); top-level folders are <details> groups
+    // root entries are listed flat (no folder); top-level folders are <details> groups
     let html = orderedItems(root, '').map(function (i) { return i[1]; }).join('');
     if (canCreate) html = '<div class="side-new">' + newBtns('') + '</div>' + html; // even an empty live folder gets this: it's how you make the first page
-    if (!slugs.length) html = '<div class="empty">' + tr('emptyTree') + '</div>' + (canCreate ? '<div class="side-new">' + newBtns('') + '</div>' : '');
+    if (!entries.length) html = '<div class="empty">' + tr('emptyTree') + '</div>' + (canCreate ? '<div class="side-new">' + newBtns('') + '</div>' : '');
     tree.innerHTML = html;
     markActive();
   }
@@ -625,7 +676,7 @@
   }
   function renderTags() {
     const box = el('tags');
-    const tags = {};
+    const tags = Object.create(null);
     Object.keys(PAGES).forEach(function (s) { PAGES[s].tags.forEach(function (t) { (tags[t] = tags[t] || []).push(s); }); });
     const names = Object.keys(tags);
     if (!names.length) { box.innerHTML = ''; return; }
@@ -648,30 +699,56 @@
     const i = t.toLowerCase().indexOf(q);
     return i < 0 ? t.slice(0, 120) : t.slice(Math.max(0, i - 40), i + 90);
   }
+  async function loadFolderTexts(folder) {
+    if (folderTexts.folder === folder) return;
+    const h = liveHandle, mine = folderTexts = { folder: folder, items: [] };
+    const files = Object.keys(FILES).map(function (k) { return FILES[k]; }).filter(function (file) { return file.folder === folder; });
+    for (const file of files) {
+      let text = null;
+      try { const f = await (await fileAt(h, file.path)).getFile(); text = f.size > heavyTextBytes ? '' : await f.text(); }
+      catch (e) { text = null; }
+      if (folderTexts !== mine || liveHandle !== h) return;
+      if (text !== null) mine.items.push({ key: file.key, crumb: (folder ? folder + ' / ' : '') + file.name, haystack: (file.name + ' ' + text).toLowerCase(), plain: text.replace(/\s+/g, ' ') });
+    }
+  }
   function doSearch(q) {
     q = q.trim().toLowerCase(); const box = el('searchResults');
     el('clearSearch').classList.toggle('show', q.length > 0); // own ✕ button — Firefox has no native one
     if (!q) { box.classList.add('hidden'); return; }
     const max = intSetting(WIKI.maxResults, 1, Infinity, 200);
-    const all = Object.keys(PAGES).filter(function (s) { return PAGES[s].haystack.indexOf(q) !== -1; });
+    const all = Object.keys(PAGES).map(function (s) { return { key: s, crumb: (PAGES[s].folder ? PAGES[s].folder + ' / ' : '') + PAGES[s].title, haystack: PAGES[s].haystack, plain: PAGES[s].plain }; })
+      .concat(folderTexts.items)
+      .filter(function (h) { return h.haystack.indexOf(q) !== -1; });
     const hits = all.slice(0, max);
-    box.innerHTML = hits.length ? hits.map(function (s) {
-      return '<a href="#' + encodeURIComponent(s) + '"><span class="crumb">' + markHits((PAGES[s].folder ? PAGES[s].folder + ' / ' : '') + PAGES[s].title, q) + '</span>' + markHits(snippet(PAGES[s].plain, q), q) + '</a>';
+    box.innerHTML = hits.length ? hits.map(function (h) {
+      return '<a href="#' + encodeURIComponent(h.key) + '"><span class="crumb">' + markHits(h.crumb, q) + '</span>' + markHits(snippet(h.plain, q), q) + '</a>';
     }).join('') : '<a>' + tr('noResults') + '</a>';
     if (all.length > max) box.innerHTML += '<div class="search-note">' + tr('matchesNote').replace('%1', all.length).replace('%2', max) + '</div>';
     box.classList.remove('hidden');
   }
 
   // ---------- mode ----------
+  function syncLeave() { el('leave').classList.toggle('hidden', mode !== 'live' || !!editing); } // the only click this entry could take mid-edit is one leaveLive must ignore, so it waits for the editor to close
   function setMode(m) {
     const e = el('mode');
+    el('scanNote').textContent = '';
     e.textContent = m === 'live' ? ('live · ' + (liveHandle ? liveHandle.name : 'folder')) : 'bundled · data.js';
     e.className = 'mode' + (m === 'live' ? ' live' : '');
     el('refresh').classList.toggle('hidden', m !== 'live');
-    el('leave').classList.toggle('hidden', m !== 'live');
-    // "Live render" (pick a folder) only belongs to bundled mode; once live, "Bundled" is its way back out
-    el('choose').classList.toggle('hidden', m === 'live' || typeof showDirectoryPicker !== 'function');
+    syncLeave();
+    el('leave').textContent = tr('btnBundled');
+    el('choose').textContent = tr(m === 'live' ? 'btnOpenAnother' : 'btnLive');
+    el('choose').classList.toggle('hidden', typeof showDirectoryPicker !== 'function'); // the menu entry stays in live mode too: there it opens another folder
+    e.disabled = m !== 'live' && el('choose').classList.contains('hidden');
+    el('allTextLbl').classList.toggle('hidden', m !== 'live');
+    fillSortBy();
   }
+  function fillSortBy() {
+    const specs = sidebarOrderSpecs();
+    el('sortBy').innerHTML = offeredOrders().map(function (o) { return '<option value="' + o + '">' + specs[o].menu + '</option>'; }).join('');
+    el('sortBy').value = shownOrder();
+  }
+  function closeModeMenu() { if (el('modeMenu').contains(document.activeElement)) el('mode').focus(); el('modeMenu').classList.add('hidden'); el('mode').setAttribute('aria-expanded', 'false'); }
 
   // ---------- routing ----------
   function closeNav() { // narrow-screen drawer: close it (also a harmless no-op on wide screens)
@@ -691,22 +768,25 @@
     el('content').scrollTop = 0; // hash-only navigation: the browser never resets the article container, so do it here
     return p; // the lazy read's promise: startup and the tests await it, a plain click ignores it
   }
-  async function showPage(slug) {
+  async function showPage(slug, sameFolderRedraw) {
     if (editing && editing.cm) editing.cm.toTextArea();
     shownPage = slug; editing = null;
-    setMode(mode); // an editor was maybe just torn down: the Bundled button hidden with it comes back here
+    syncLeave(); // an editor was maybe just torn down: the Back to bundled entry hidden with it comes back here
     el('page').classList.remove('home');
     if (mode === 'live') { const key = slug || landingPage; const p = PAGES[key]; if (p) { await pageText(p); if (shownPage !== slug || editing || PAGES[key] !== p) return; } } // lazy md (the image pattern): the page you open is read here, the old one stays on screen while the share answers — the wait the liveWarning toast promised; if navigation, an editor or a fresh scan took over meanwhile, whoever won the race paints the screen
     if (!slug) { document.title = renderLanding() + ' — ' + wikiName; }
+    else if (FILES[slug]) { renderTextFile(slug, sameFolderRedraw); document.title = FILES[slug].name + ' — ' + wikiName; }
     else { renderPage(slug); document.title = titleOf(slug) + ' — ' + wikiName; }
+    const onScreen = slug || (landingPage && PAGES[landingPage] ? landingPage : '');
+    loadFolderTexts(PAGES[onScreen] ? PAGES[onScreen].folder : FILES[onScreen] ? FILES[onScreen].folder : '');
     renderSidebar(); // re-renders with the active page's folder chain open; ends with markActive()
   }
 
   // ---------- loaders ----------
   function loadBundled() {
     RAW = (window.PAGES_BUNDLED || []).map(function (p) { return { slug: p.slug, mtime: p.mtime, src: b64toUtf8(p.content) }; });
-    BUNDLED = {}; RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; });
-    IMAGES = {};
+    BUNDLED = Object.create(null); RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; });
+    IMAGES = Object.create(null); TEXTRAW = []; folderTexts = { folder: null, items: [] };
   }
   function shareGate(n) { // n share round-trips at a time, whichever walk asked for them: on a drive where every stat costs 15 ms the only way to speed a scan up is to have several in flight, and past ~16 an SMB share starts thrashing and it only gets slower
     let free = n; const wait = [];
@@ -723,25 +803,31 @@
     const parts = dirs.concat(Object.keys(files).map(function (p) { return p + ':' + files[p].ms; }));
     return parts.sort().join('\n') + '\n';
   }
-  async function loadLive(handle) {
-    const live = { stamp: '', raw: [], images: {}, dirs: [], cache: {}, prev: handle === liveHandle ? scanCache : {}, prevImg: handle === liveHandle ? IMAGES : {} }; // prev is the last scan's record of every md file; prevImg keeps the image entries' already-read bytes across a rescan
-    await walkDir(handle, '', live);
+  async function loadLive(handle, scan) {
+    const header = stampHeader();
+    const live = { stamp: '', raw: [], images: Object.create(null), texts: [], dirs: [], cache: Object.create(null), prev: handle === liveHandle ? scanCache : Object.create(null), prevImg: handle === liveHandle ? IMAGES : Object.create(null) }; // prev is the last scan's record of every md file; prevImg keeps the image entries' already-read bytes across a rescan
+    await walkDir(handle, '', live, scan);
     live.dirs.sort();
     live.raw.sort(function (a, b) { return a.slug < b.slug ? -1 : 1; }); // a concurrent walk finishes files in whatever order the share answers, so the index is put back in slug order: search order and ambiguous wikilinks stay the same from one scan to the next
-    live.stamp = stampOf(live.dirs, live.cache);
+    live.texts.sort(function (a, b) { return a.path < b.path ? -1 : 1; });
+    live.stamp = header + stampOf(live.dirs, live.cache);
     return live;
   }
-  function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; liveDirs = live.dirs; scanCache = live.cache; if (!liveWarned) { liveWarned = true; toast(tr('liveWarning')); } }
+  function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; TEXTRAW = live.texts; folderTexts = { folder: null, items: [] }; liveDirs = live.dirs; scanCache = live.cache; if (!liveWarned) { liveWarned = true; toast(tr('liveWarning')); } }
+  function sameTextFiles(a, b) { return a.length === b.length && a.every(function (t, i) { return t.path === b[i].path; }); }
+  function stampHeader() { return 'all text files: ' + showAllText + '\n'; }
   async function folderStamp(dir) {
-    const acc = { dirs: [], files: {} };
+    const header = stampHeader(), acc = { dirs: [], files: Object.create(null) };
     await walkStats(dir, '', acc);
-    return stampOf(acc.dirs, acc.files);
+    return header + stampOf(acc.dirs, acc.files);
   }
-  async function walkStats(dir, prefix, acc) { // the poll's cheap pass: one stat per markdown file, no contents read; images are invisible to it, so a thousand pictures add nothing to a poll cycle — imageBytes re-checks one when a page shows it
+  async function walkStats(dir, prefix, acc) { // the poll's cheap pass: one stat per indexed file, no contents read; images are invisible to it, so a thousand pictures add nothing to a poll cycle — imageBytes re-checks one when a page shows it
     await Promise.all((await entriesOf(dir)).map(async function (e) { // every entry starts at once; the gate is what keeps the share at 8 ops
       if (e.kind === 'directory') { acc.dirs.push(prefix + e.name); return walkStats(e, prefix + e.name + '/', acc); } // folder names in the stamp too: an empty folder appearing or vanishing has to count as a change
-      if (!isIndexed(e.name)) return;
-      acc.files[prefix + e.name] = { ms: (await statOf(e)).lastModified };
+      const path = prefix + e.name;
+      if (!isIndexed(path)) return;
+      const f = await watchedFile(e, path);
+      if (f) acc.files[path] = { ms: f.lastModified };
     }));
   }
   async function fileAt(root, path) {
@@ -888,20 +974,41 @@
     return new RegExp('\\.(' + (ok.length ? ok.join('|') : fallback || 'png|jpg|jpeg|gif|svg|webp') + ')$', 'i');
   }
   const imgExtRe = extRe(WIKI.imageExts); // bundled mode has no filter at all — the browser paints any format it supports
+  const chromeSaveTempFile = /\.crswap$/i;
+  function listsAsText(path) { return showAllText && !/\.md$/i.test(path) && !chromeSaveTempFile.test(path) && !/(^|\/)\./.test(path); }
+  async function watchedFile(entry, path) {
+    if (/\.md$/i.test(path)) return statOf(entry);
+    try { return await statOf(entry); } catch (e) { return null; }
+  }
+  async function looksLikeText(f) { await share.take(); try { return isTextSample(new Uint8Array(await f.slice(0, 4096).arrayBuffer())); } finally { share.give(); } }
+  function isTextSample(bytes) {
+    if (bytes.indexOf(0) !== -1) return false;
+    try { new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: true }); return true; } catch (e) { return false; }
+  }
   const fileExtRe = extRe(WIKI.fileExts, 'zip|tar|gz|tgz|bz2|xz|7z|rar|msg|eml|xls|xlsx|doc|docx|csv|pdf'); // extensions offered as attachments: bundled hrefs point straight at the articles/ files, live mode reads the bytes only when the link is clicked
   // both walks share this filter, so the stamp and the content can never disagree about what counts; images are deliberately out — see walkDir and imageBytes
-  const isIndexed = function (n) { return /\.md$/i.test(n); };
-  async function walkDir(handle, prefix, live) { // the content walk: one stat per markdown file and nothing else — md text is read at view time (pageText), images are only named here: no stat, no read, the walk never touches their bytes
+  function isIndexed(path) { return /\.md$/i.test(path) || listsAsText(path); }
+  async function walkDir(handle, prefix, live, scan) { // the content walk: one stat per indexed file and no page text — md text is read at view time (pageText), images are only named here: no stat, no read, the walk never touches their bytes
+    const folder = prefix.slice(0, -1);
+    if (scan) scan.enter(folder);
     await Promise.all((await entriesOf(handle)).map(async function (e) { // every entry starts at once; the gate keeps the share at 8 ops, so nesting folders cannot multiply the load
       const path = prefix + e.name;
-      if (e.kind === 'directory') { live.dirs.push(path); return walkDir(e, path + '/', live); } // sibling folders are walked at the same time
-      if (!isIndexed(e.name)) { if (imgExtRe.test(e.name)) live.images[path] = live.prevImg[path] || {}; return; } // the listing already gave the name, so an image costs nothing to know about: it lands in the list the editor completes from, and an entry read by a page earlier keeps its bytes across the rescan
-      const f = await statOf(e);
+      if (e.kind === 'directory') { live.dirs.push(path); return walkDir(e, path + '/', live, scan); } // sibling folders are walked at the same time
+      if (imgExtRe.test(e.name)) live.images[path] = live.prevImg[path] || {}; // the listing already gave the name, so an image costs nothing to know about: it lands in the list the editor completes from, and an entry read by a page earlier keeps its bytes across the rescan
+      if (!isIndexed(path)) return;
+      const f = await watchedFile(e, path);
+      if (!f) return;
       const hit = live.prev[path];
       const entry = hit && hit.ms === f.lastModified && hit.size === f.size ? hit : { ms: f.lastModified, size: f.size }; // size joins the timestamp: a share that rounds mtimes still busts the cache on a rewrite; a changed file also loses the src its page carried, so the next view of it re-reads from disk
       live.cache[path] = entry;
-      if (!entry.page) entry.page = { slug: path.replace(/\.md$/i, ''), path: path, mtime: Math.floor(entry.ms / 1000) }; // no src until pageText brings one: the whole-KB scan costs one stat per page, never a read
-      live.raw.push(entry.page);
+      if (/\.md$/i.test(path)) {
+        if (!entry.page) entry.page = { slug: path.replace(/\.md$/i, ''), path: path, mtime: Math.floor(entry.ms / 1000) }; // no src until pageText brings one: the whole-KB scan costs one stat per page, never a read
+        live.raw.push(entry.page);
+      } else {
+        if (entry.isText === undefined) { try { entry.isText = await looksLikeText(f); } catch (err) {} } // a sample that could not be read is asked for again at the next scan
+        if (entry.isText) live.texts.push({ path: path, mtime: Math.floor(entry.ms / 1000) });
+      }
+      if (scan) scan.count(folder);
     }));
   }
   function pageText(p) { // the lazy md load, imageBytes' pattern: the walk only statted the file, its text is fetched when a page is opened — one read per page per scan generation. A rescan that finds the file changed drops the text, so the next view reads the new one; the 5 s poll is what notices, a stat here would only duplicate it
@@ -919,6 +1026,18 @@
     entry.p = p;
     p.then(function () { delete entry.p; }, function () { delete entry.p; }); // a settled promise would freeze the freshness check, so only a call still in flight is shared
     return p;
+  }
+  function scanBadge(rootName, isCurrent) {
+    let files = 0;
+    el('scanNote').textContent = 'Scanning ' + rootName + '\u2026';
+    function show(folder) {
+      if (!isCurrent()) return;
+      el('mode').textContent = 'scanning\u2026 ' + files + (files === 1 ? ' file' : ' files') + ' \u00b7 ' + (folder || rootName);
+    }
+    return {
+      enter: show,
+      count(folder) { files++; show(folder); }
+    };
   }
   async function fileToDataURI(f, name) {
     const ext = name.split('.').pop().toLowerCase();
@@ -951,19 +1070,19 @@
     if (!n) { n = document.createElement('div'); n.id = 'loadNote'; n.setAttribute('role', 'status'); document.body.appendChild(n); }
     n.textContent = tr('loadingFolder'); n.classList.remove('hidden');
   }
-  async function showFolder(h) {
-    const mine = loading = { h: h };
+  async function showFolder(h, showProgress) {
+    const mine = loading = { h: h, showProgress: showProgress };
     el('refresh').classList.add('scanning'); // the ↻ turns and changes colour for as long as this scan owns the loading slot
     try {
       if ((await h.queryPermission({ mode: 'read' })) !== 'granted') return false;
       if (loading !== mine) return false; // the permission check can be a round-trip; if Bundled or another pick took over meanwhile, this walk must not even decorate the screen it no longer owns
       loadingNote();
-      const live = await loadLive(h);
+      const live = await loadLive(h, showProgress ? scanBadge(h.name, function () { return loading === mine; }) : null);
       if (loading !== mine || editing) return false;
-      if (h === liveHandle && live.stamp === liveStamp) return true; // nothing changed: no redraw, so a folder you are browsing survives focus refreshes and live polls
-      const scroll = h === liveHandle ? el('content').scrollTop : 0;
+      if (h === liveHandle && live.stamp === liveStamp && sameTextFiles(live.texts, TEXTRAW)) return true; // nothing changed: no redraw, so a folder you are browsing survives focus refreshes and live polls
+      const sameFolder = h === liveHandle, scroll = sameFolder ? el('content').scrollTop : 0;
       liveHandle = h; applyLive(live); mode = 'live';
-      buildIndex(); renderTags(); setMode('live'); await showPage(shownPage); // awaited so the walking note only drops once the page on screen is actually painted from disk
+      buildIndex(); renderTags(); setMode('live'); await showPage(shownPage, sameFolder); // awaited so the walking note only drops once the page on screen is actually painted from disk
       el('content').scrollTop = scroll;
       return true;
     } catch (e) { return false; } finally {
@@ -973,6 +1092,7 @@
         const n = el('loadNote'); // whoever ends the walk hides the overlay — success, permission denied or error alike
         if (n) n.classList.add('hidden');
       }
+      if (showProgress && !(loading && loading.showProgress)) setMode(mode);
     }
   }
   async function chooseFolder() {
@@ -983,7 +1103,7 @@
       // given a path directly) and stays distinct per wiki
       let hid = 7; for (const ch of dirKey) hid = (Math.imul(hid, 31) + ch.charCodeAt(0)) >>> 0;
       const h = await showDirectoryPicker({ mode: 'readwrite', id: 'w' + hid.toString(36) });
-      if (!(await showFolder(h))) return;
+      if (!(await showFolder(h, true))) return;
       closeNav();
       await IDB.set(dirKey, h);
     } catch (e) { /* cancelled or permission denied */ }
@@ -993,16 +1113,16 @@
     loading = null; // a walk in flight must forfeit its slot: both walks re-check ownership before they land, so this stops it from silently putting live back under the click. ↻ spin and note are cleared here because the dead walk's finally skips its cleanup once it is no longer the owner
     el('refresh').classList.remove('scanning');
     const n = el('loadNote'); if (n) n.classList.add('hidden');
-    liveHandle = null; liveDirs = []; liveStamp = ''; scanCache = {}; mode = 'bundled'; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
+    liveHandle = null; liveDirs = []; liveStamp = ''; scanCache = Object.create(null); mode = 'bundled'; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
     IDB.del(dirKey).catch(function () {}); // best effort: if IDB is broken, the cost is just the folder reopening next time
     loadBundled();
     buildIndex(); renderTags(); renderSidebar(); setMode('bundled');
     route(); // the live page on screen may not exist in the snapshot
   }
-  function refreshLive() {
+  function refreshLive(showProgress) {
     if (mode !== 'live' || editing || (loading && loading.h !== liveHandle)) return false;
     const now = Date.now(); if (now - lastRefresh < 1500) return false; lastRefresh = now;
-    return showFolder(liveHandle);
+    return showFolder(liveHandle, showProgress);
   }
   async function pollLive() {
     if (editing) { await checkEditedPage(); return; }
@@ -1050,6 +1170,9 @@
       const m = showModal(title, '<ul class="modal-risks">' + risks.map(function (r) { return '<li>' + r + '</li>'; }).join('') + '</ul>', okKey, 'btn--red', resolve);
       m.el.querySelector('[data-act="1"]').focus();
     });
+  }
+  function renameRisks(page, name) {
+    return page ? [tr('riskRenamePage').replace('%1', function () { return escapeHtml(name); })] : [tr('riskRenameFolder'), tr('riskTab')];
   }
   function askName(title, okKey, prefill, risks) { // the name modal: Enter accepts, cancel paths resolve null; rename pre-fills the old name and lists its risks
     return new Promise(function (resolve) {
@@ -1208,9 +1331,9 @@
         return;
       }
       editing = { root: h, slug: slug, path: p.path, version: opened.version, saving: false, incoming: null, conflict: null, cm: null };
-      el('leave').classList.add('hidden'); // the only click this button could take mid-edit is one leaveLive must ignore — so the button waits for the editor to close; showPage puts it back via setMode
+      syncLeave();
       const page = el('page');
-      page.innerHTML = crumbHtml(slug) + '<div class="editor"><div id="editAlert" class="edit-alert"></div><div id="editConflicts" class="edit-conflicts"></div>' +
+      page.innerHTML = crumbHtml(slug + '.md') + '<div class="editor"><div id="editAlert" class="edit-alert"></div><div id="editConflicts" class="edit-conflicts"></div>' +
         '<textarea id="editText" spellcheck="false"></textarea>' +
         '<div class="editor-bar"><button id="editPreview" class="btn" type="button" data-edit="preview"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" stroke="currentColor" stroke-width="1.5" fill="none"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/></svg>' + tr('preview') + '</button>' +
         '<button id="editSave" class="btn btn--green" type="button" data-edit="save"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 3h8l2.5 2.5V13H3z" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/><path d="M5.5 3v3.5h5V3M5.5 13V9.5h5V13" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/></svg>' + tr('save') + '</button>' +
@@ -1359,10 +1482,9 @@
     el('clearSearch').title = tr('clearSearch');
     el('mode').title = tr('modeTitle');
     el('refresh').title = tr('refreshTitle'); el('refresh').setAttribute('aria-label', tr('refreshTitle'));
-    el('leave').textContent = tr('btnBundled'); el('leave').title = tr('btnBundledTitle');
-    el('choose').textContent = tr('btnLive'); el('choose').title = tr('btnLiveTitle');
+    el('leave').title = tr('btnBundledTitle'); el('choose').title = tr('btnLiveTitle');
     el('resizer').title = tr('resizer');
-    el('refresh').addEventListener('click', refreshLive);
+    el('refresh').addEventListener('click', function () { refreshLive(true); });
     window.addEventListener('focus', function () { if (!loading) refreshLive(); }); // re-read live folder when the tab regains focus
     setInterval(function () { if (Date.now() >= nextPoll) pollLive().finally(function () { nextPoll = Date.now() + pollEvery; }); }, 1000); // a 1 s heartbeat, not a 1 s poll: the next walk is due when nextPoll says so, and pollLive sets pollEvery to twice what the last stamp walk took, so a slow share gets a longer gap instead of a queue of walks
     el('search').addEventListener('input', function (e) { doSearch(e.target.value); });
@@ -1452,7 +1574,7 @@
       if (m) {
         const page = m.getAttribute('data-ren') === 'page', path = m.getAttribute('data-path') || '';
         const cur = path.split('/').pop();
-        const risks = page ? [tr('riskRenamePage').replace('%1', cur)] : [tr('riskRenameFolder'), tr('riskTab')];
+        const risks = renameRisks(page, cur);
         const nn = await askName(tr(page ? 'renamePageTitle' : 'renameFolderTitle').replace('%1', escapeHtml(cur)), 'renameGo', cur, risks);
         if (!nn || nn === cur) return; // nothing asked for
         const parent = path.lastIndexOf('/') === -1 ? '' : path.slice(0, path.lastIndexOf('/'));
@@ -1531,7 +1653,7 @@
       if (!location.hash.slice(1) && !editing) route();
     });
 
-    // the "Live render" button's visibility is handled by setMode (shown in bundled mode where the File System Access API exists)
+    // the folder picker entry's visibility is handled by setMode (shown where the File System Access API exists)
 
     // resizable sidebar: drag the strip, width clamped 140–480 and remembered
     const setSidebarW = function (w) { document.documentElement.style.setProperty('--sidebar-w', w + 'px'); };
@@ -1547,12 +1669,32 @@
       window.addEventListener('pointerup', up);
     });
 
+    try { const saved = localStorage.getItem('sidebar-sort'); if (Object.keys(sidebarOrderSpecs()).indexOf(saved) !== -1) sidebarSort = saved; showAllText = localStorage.getItem('all-text') === '1'; } catch (e) {}
+    el('allText').checked = showAllText;
     loadBundled(); // the snapshot first: it is what the screen shows while a folder is being read
-    el('choose').addEventListener('click', chooseFolder);
-    el('leave').addEventListener('click', leaveLive);
+    el('mode').addEventListener('click', function () {
+      const open = el('modeMenu').classList.toggle('hidden') === false;
+      el('mode').setAttribute('aria-expanded', String(open));
+      if (open) el('modeMenu').querySelector('.mode-item:not(.hidden)').focus();
+    });
+    document.addEventListener('click', function (e) { if (!e.target.closest('.mode-wrap')) closeModeMenu(); });
+    el('modeMenu').addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); closeModeMenu(); } });
+    document.querySelector('.mode-wrap').addEventListener('focusout', function (e) { if (!e.currentTarget.contains(e.relatedTarget)) closeModeMenu(); });
+    el('choose').addEventListener('click', function () { closeModeMenu(); chooseFolder(); });
+    el('leave').addEventListener('click', function () { closeModeMenu(); leaveLive(); });
+    el('sortBy').addEventListener('change', function (e) {
+      sidebarSort = e.target.value;
+      try { localStorage.setItem('sidebar-sort', sidebarSort); } catch (err) {}
+      renderSidebar();
+    });
+    el('allText').addEventListener('change', function (e) {
+      showAllText = e.target.checked;
+      try { localStorage.setItem('all-text', showAllText ? '1' : ''); } catch (err) {}
+      fillSortBy(); renderSidebar(); lastRefresh = 0; refreshLive();
+    });
     el('tree').addEventListener('toggle', function (e) { // capture phase: the toggle event does not bubble. remembers hand-opened folders across redraws
       const p = e.target.getAttribute('data-path');
-      if (p) { treeOpen = treeOpen || {}; treeOpen[p] = e.target.open; }
+      if (p) { treeOpen = treeOpen || Object.create(null); treeOpen[p] = e.target.open; }
     }, true);
 
     buildIndex();
@@ -1574,7 +1716,7 @@
     lastRefresh = Date.now();
     try { // the auto-restore waits for the snapshot GUI to be on screen, then showFolder owns the whole walk: spin ↻ with a note, and flip the view to live once the folder has been read
       const h = await IDB.get(dirKey);
-      if (h) await showFolder(h);
+      if (h) await showFolder(h, true);
     } catch (e) {}
   }
   document.addEventListener('DOMContentLoaded', init);

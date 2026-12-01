@@ -1,0 +1,48 @@
+name: index-all.html
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Test
+        run: for t in test-app.js test-render.js test-edit.js test-live.js test-bundle.js; do node "$t"; done
+
+  rebuild:
+    if: github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: index-all-rebuild
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Rebuild index-all.html and commit it if it changed
+        run: |
+          node bundle.js
+          if [ -z "$(git status --porcelain -- index-all.html)" ]; then
+            echo "index-all.html is already current"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index-all.html
+          git commit -m "Rebuild index-all.html"
+          git push origin HEAD:main
