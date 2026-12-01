@@ -1194,12 +1194,14 @@
         layer: function (soFar) { if (firstWalk && !editing) showLayer(h, soFar); } // a rescan stays all-or-nothing: its stamp is what tells the poll nothing changed
       });
       walked = true;
-      if (loading !== mine || editing) return false;
+      if (loading !== mine || (editing && !(firstWalk && editing.root === h))) return false;
       outcome = '';
       if (h === liveHandle && live.stamp === liveStamp && sameTextFiles(live.texts, TEXTRAW)) return true; // nothing changed: no redraw, so a folder you are browsing survives focus refreshes and live polls
       const sameFolder = h === liveHandle, scroll = sameFolder ? el('content').scrollTop : 0;
       liveHandle = h; applyLive(live); mode = 'live';
-      buildIndex(); renderTags(); setMode('live'); await showPage(shownPage, sameFolder); // awaited so the walking note only drops once the page on screen is actually painted from disk
+      buildIndex(); renderTags(); setMode('live');
+      if (editing) { loadFolderTexts(folderOf(editing.slug)); renderSidebar(); return true; }
+      await showPage(shownPage, sameFolder); // awaited so the walking note only drops once the page on screen is actually painted from disk
       el('content').scrollTop = scroll;
       return true;
     } catch (e) {
@@ -1471,7 +1473,7 @@
     catch (e) { r = { error: e }; }
     if (r.ok) {
       if (loading && loading.h === ed.root && !loading.firstWalk) loading = null;
-      if (liveHandle === ed.root && PAGES[ed.slug]) { const p = PAGES[ed.slug]; delete scanCache[ed.path]; p.fullBytes = new Blob([r.version.raw]).size; if (p.fullBytes > heavyTextBytes) delete p.src; else p.src = r.version.raw; buildIndex(); if (liveStamp) liveStamp = null; } // the entry keeps the saved text as its lazy src (no re-read for the next view), but its stat pair predates our write, so the cache entry itself goes: the next scan rebuilds the file from disk, which is the only way a colleague's overlapping save is ever noticed
+      if (liveHandle === ed.root && PAGES[ed.slug]) { const p = PAGES[ed.slug]; delete scanCache[ed.path]; p.fullBytes = new Blob([r.version.raw]).size; if (p.fullBytes > heavyTextBytes) delete p.src; else p.src = r.version.raw; buildIndex(); liveStamp = null; } // the entry keeps the saved text as its lazy src (no re-read for the next view), but its stat pair predates our write, so the cache entry itself goes: the next scan rebuilds the file from disk, which is the only way a colleague's overlapping save is ever noticed
     }
     if (editing !== ed) return;
     if (!r.ok) {
@@ -1483,7 +1485,6 @@
       return;
     }
     renderTags(); showPage(shownPage);
-    if (liveStamp === '') { lastRefresh = 0; refreshLive(); }
     // the confirmation lands in a centered overlay over the re-rendered page, and always reminds
     // about the build: what Save updates is the .md file, so others only see it in the bundled
     // snapshot after build.sh/build.bat runs — everyone who saves needs to know this, not just once

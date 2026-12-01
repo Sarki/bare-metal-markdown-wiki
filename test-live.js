@@ -2757,7 +2757,7 @@ t('a first walk that ends while the Save write is still held leaves the folder w
   check(bad, /home v2/.test(w.screen()), 'screen after the poll: ' + w.screen());
   return bad;
 });
-t('a second edit opened while the re-read after Save is running, saved after that re-read ended, still leaves the folder whole without a poll', async function () {
+t('a second edit, opened and saved after a first walk ended under the first one, still leaves the folder whole without a poll', async function () {
   const tree = deepTree(), f = fakeFolder('B', tree);
   const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.go('#Home');
   let releaseC = holdStat(f, 'Sub/c.md');
@@ -2814,6 +2814,156 @@ t('a folder clicked open before the root listing arrives is listed first in the 
   const r = await focusOrder('before arrival'), bad = [];
   check(bad, r.shown === 0, 'setup: folders on screen at the click: ' + r.shown);
   check(bad, r.order[1] === 'F12', 'listing order: ' + r.order.join(' '));
+  return bad;
+});
+
+async function walkEndsUnderEditor() { // deepTree, opened on Home; Edit is clicked while the walk is on its root layer; the walk then ends with the editor still open
+  const tree = deepTree(), f = fakeFolder('B', tree);
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.go('#Home');
+  const releaseC = holdStat(f, 'Sub/c.md');
+  const opening = w.app.chooseFolder(); await settle();
+  await w.app.openEditor();
+  const opened = !!w.app.editing;
+  w.editor().value = 'my draft';
+  releaseC(); await opening; await settle();
+  return { w: w, f: f, tree: tree, opened: opened };
+}
+t('a first walk that ends under an open editor puts the whole folder behind the editor without a second read, and leaves the draft alone', async function () {
+  const s = await walkEndsUnderEditor(), w = s.w, bad = [];
+  check(bad, s.opened && !!w.app.editing, 'setup: editor opened ' + s.opened + ', still open after the walk ' + !!w.app.editing);
+  check(bad, !!w.editor() && w.editor().value === 'my draft', 'the draft after the walk: ' + (w.editor() ? JSON.stringify(w.editor().value) : 'no editor; screen ' + w.screen()));
+  check(bad, pagesOf(w) === WHOLE, 'pages behind the open editor: ' + pagesOf(w));
+  check(bad, w.app.dirs.join() === 'Sub,Sub/Deep,Sub/Deep/Deeper', 'folders behind the open editor: ' + w.app.dirs.join());
+  check(bad, !!w.app.stamp, 'stamp behind the open editor: ' + JSON.stringify(w.app.stamp));
+  check(bad, w.env.savedKey !== undefined, 'the folder was not remembered');
+  check(bad, w.noteMsg() === null && !w.env.el('refresh').classList.has('scanning'), 'walk over, yet the note or the spinning refresh is still up: note ' + JSON.stringify(w.noteMsg()));
+  w.app.showLoadLog();
+  const open = rowsOf(w, 'open folder');
+  check(bad, open.length === 1 && !/not finished|failed|abandoned/.test(open[0]), 'open folder rows: ' + JSON.stringify(open));
+  check(bad, rowsOf(w, 'reread folder').length === 0, 'the folder was read a second time: ' + JSON.stringify(rowsOf(w, 'reread folder')));
+  await w.app.saveEditor(); await settle();
+  check(bad, !w.app.editing && textOf(s.tree['Home.md']) === 'my draft' && /my draft/.test(w.screen()), 'after Save: editing ' + !!w.app.editing + ', disk ' + JSON.stringify(textOf(s.tree['Home.md'])) + ', screen ' + w.screen());
+  check(bad, pagesOf(w) === WHOLE && rowsOf(w, 'reread folder').length === 0, 'after Save, before any poll: pages ' + pagesOf(w) + ', re-reads ' + rowsOf(w, 'reread folder').length);
+  await w.app.pollLive(); await settle();
+  check(bad, pagesOf(w) === WHOLE && !!w.app.stamp && /my draft/.test(w.screen()), 'after the poll: pages ' + pagesOf(w) + ', stamp ' + !!w.app.stamp + ', screen ' + w.screen());
+  return bad;
+});
+t('after a first walk ended under the editor, search still covers the text files beside the page being edited', async function () {
+  const f = fakeFolder('B', { 'Home.md': page('home'), 'notes.txt': page('needle'), Sub: { 'c.md': page('c') } });
+  const w = makeApp({ hash: '#Home', showAllText: true }); w.env.pick = async function () { return f.root; }; w.go('#Home');
+  const releaseC = holdStat(f, 'Sub/c.md');
+  const opening = w.app.chooseFolder(); await settle();
+  await w.app.openEditor();
+  const bad = [], before = w.app.folderTexts.items.length;
+  check(bad, !!w.app.editing, 'setup: the editor did not open during the first walk');
+  releaseC(); await opening; await settle();
+  check(bad, !!w.app.editing && pagesOf(w) === 'Home,Sub/c', 'setup: editing ' + !!w.app.editing + ', pages ' + pagesOf(w));
+  check(bad, w.app.folderTexts.items.map(function (i) { return i.key; }).join() === '/notes.txt', 'searchable text files behind the editor: ' + JSON.stringify(w.app.folderTexts.items.map(function (i) { return i.key; })) + ' (' + before + ' before the walk ended)');
+  return bad;
+});
+t('Cancel after a first walk that ended under the editor shows the page from disk, with the folder whole', async function () {
+  const s = await walkEndsUnderEditor(), w = s.w, bad = [];
+  w.app.cancelEditor(); await settle();
+  check(bad, !w.app.editing && /^PAGE Home /.test(w.screen()) && /\| home$/.test(w.screen()), 'screen after Cancel: ' + w.screen());
+  check(bad, textOf(s.tree['Home.md']) === 'home', 'disk after Cancel: ' + textOf(s.tree['Home.md']));
+  check(bad, pagesOf(w) === WHOLE && !!w.app.stamp, 'pages ' + pagesOf(w) + ', stamp ' + JSON.stringify(w.app.stamp));
+  return bad;
+});
+t('a folder picked just before Edit is clicked on the old folder\'s page does not replace that folder under the editor', async function () {
+  const treeA = { 'Home.md': page('A home') }, a = fakeFolder('A', treeA);
+  const treeB = { 'Home.md': page('B home'), 'Only.md': page('only in B') }, b = fakeFolder('B', treeB);
+  const w = makeApp({ hash: '#Home' }); await w.app.start(a.root);
+  const g = holdFirstWalk(b); w.env.pick = async function () { return b.root; };
+  const opening = w.app.chooseFolder(); await settle(); // B's root listing hangs: A is still the folder on screen
+  await w.app.openEditor();
+  const bad = [];
+  check(bad, !!w.app.editing && w.app.handle === 'A', 'setup: editing ' + !!w.app.editing + ', folder ' + w.app.handle);
+  w.editor().value = 'draft for A';
+  g.release(); await opening; await settle(); // B's first walk ends under A's editor
+  check(bad, w.app.handle === 'A' && pagesOf(w) === 'Home', 'folder behind the editor: ' + w.app.handle + ', pages ' + pagesOf(w));
+  check(bad, !!w.app.editing && !!w.editor() && w.editor().value === 'draft for A', 'the draft: ' + (w.editor() ? JSON.stringify(w.editor().value) : 'no editor; screen ' + w.screen()));
+  await w.app.saveEditor(); await settle();
+  check(bad, textOf(treeA['Home.md']) === 'draft for A' && textOf(treeB['Home.md']) === 'B home', 'disk: A ' + JSON.stringify(textOf(treeA['Home.md'])) + ', B ' + JSON.stringify(textOf(treeB['Home.md'])));
+  return bad;
+});
+t('a rescan that ends under an open editor is still dropped, and the change is picked up once the editor closes', async function () {
+  const tree = { 'Home.md': page('home'), 'Slow.md': page('s') }, f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
+  tree['New.md'] = page('new');
+  const releaseSlow = holdStat(f, 'Slow.md');
+  const r = w.app.forceRefresh(); await settle(); // a rescan hangs on one stat
+  await w.app.openEditor(); w.editor().value = 'my draft';
+  const bad = [];
+  check(bad, !!w.app.editing, 'setup: the editor did not open during the rescan');
+  releaseSlow(); await r; await settle(); // the rescan ends under the editor
+  check(bad, !!w.app.editing && w.editor().value === 'my draft', 'the draft: ' + (w.editor() ? JSON.stringify(w.editor().value) : 'no editor'));
+  check(bad, pagesOf(w) === 'Home,Slow', 'pages behind the editor after the rescan: ' + pagesOf(w));
+  w.app.cancelEditor(); await settle();
+  check(bad, pagesOf(w) === 'Home,New,Slow', 'pages after Cancel: ' + pagesOf(w));
+  return bad;
+});
+t('a first walk that dies under an open editor leaves the draft alone, and the folder is whole after the next poll however the editor was left', async function () {
+  const bad = [];
+  for (const exit of ['save', 'link', 'cancel']) {
+    const tree = { 'Home.md': page('home'), 'Zed.md': page('z'), Sub: { 'c.md': page('c'), Deep: { 'd.md': page('d') } } }, f = fakeFolder('B', tree);
+    const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.go('#Home');
+    const releaseZ = holdStat(f, 'Zed.md'); f.ctl.failStat.add('Sub/c.md'); // the root layer is shown, the next layer fails
+    const opening = w.app.chooseFolder(); await settle();
+    await w.app.openEditor();
+    check(bad, !!w.app.editing, exit + ': setup: the editor did not open during the first walk');
+    if (!w.app.editing) continue;
+    w.editor().value = 'my draft';
+    releaseZ(); await opening; await settle(); // the walk dies under the editor
+    check(bad, !!w.app.editing && w.editor().value === 'my draft' && w.app.mode === 'live', exit + ': after the dead walk: editing ' + !!w.app.editing + ', mode ' + w.app.mode);
+    check(bad, w.noteMsg() === null && !w.env.el('refresh').classList.has('scanning'), exit + ': walk dead, yet the note or the spinning refresh is still up');
+    f.ctl.failStat.clear(); // the share answers again
+    if (exit === 'save') await w.app.saveEditor(); else if (exit === 'link') await w.go('#Zed'); else w.app.cancelEditor();
+    await settle();
+    check(bad, !w.app.editing, exit + ': the editor is still open');
+    await w.app.pollLive(); await settle();
+    check(bad, pagesOf(w) === 'Home,Sub/Deep/d,Sub/c,Zed' && !!w.app.stamp, exit + ': after the next poll: pages ' + pagesOf(w) + ', stamp ' + JSON.stringify(w.app.stamp));
+  }
+  return bad;
+});
+t('a first walk that ended under an open editor leaves the folder whole when the editor is left by a link, without waiting for a poll', async function () {
+  const s = await walkEndsUnderEditor(), w = s.w, bad = [];
+  check(bad, s.opened && !!w.app.editing, 'setup: editor opened ' + s.opened + ', still open after the walk ' + !!w.app.editing);
+  await w.go('#Sub/c'); await settle(); // a sidebar link or Back: hashchange -> route
+  check(bad, !w.app.editing, 'setup: the link did not close the editor');
+  check(bad, pagesOf(w) === WHOLE, 'pages after leaving by a link, before any poll: ' + pagesOf(w) + '; stamp ' + JSON.stringify(w.app.stamp));
+  await w.go('#Sub/Deep/Deeper/e'); await settle();
+  check(bad, /^PAGE Sub\/Deep\/Deeper\/e /.test(w.screen()), 'a page of the deepest layer, before any poll: ' + w.screen());
+  return bad;
+});
+t('a first walk that ended under an open editor leaves the folder whole when a link is followed while the Save write is held, without waiting for a poll', async function () {
+  const s = await walkEndsUnderEditor(), w = s.w, f = s.f, bad = [];
+  check(bad, s.opened && !!w.app.editing, 'setup: editor opened ' + s.opened + ', still open after the walk ' + !!w.app.editing);
+  f.ctl.holdWrite.add('Home.md');
+  w.editor().value = 'home v2'; const saving = w.app.saveEditor(); await settle();
+  check(bad, f.ctl.pendingWrites.length === 1, 'setup: the write is not held: ' + f.ctl.pendingWrites.length);
+  await w.go('#Sub/c'); await settle(); // navigation while the write is pending
+  check(bad, !w.app.editing, 'setup: the link did not close the editor');
+  f.ctl.holdWrite.clear(); f.ctl.pendingWrites.splice(0).forEach(function (r) { r(); }); await saving; await settle();
+  check(bad, textOf(s.tree['Home.md']) === 'home v2', 'setup: the save did not land');
+  check(bad, pagesOf(w) === WHOLE, 'pages after the write landed, before any poll: ' + pagesOf(w) + '; stamp ' + JSON.stringify(w.app.stamp));
+  await w.app.pollLive(); await settle();
+  await w.go('#Home'); await settle();
+  check(bad, pagesOf(w) === WHOLE && /home v2/.test(w.screen()), 'after the next poll: pages ' + pagesOf(w) + ', Home on screen: ' + w.screen());
+  return bad;
+});
+t('a first walk that ended under an open editor leaves the folder whole when a link is followed while the Save write is held on a share that answers slowly, without waiting for a poll', async function () {
+  const s = await walkEndsUnderEditor(), w = s.w, f = s.f, bad = [];
+  const releaseC = holdStat(f, 'Sub/c.md'); // whatever reads the folder next hangs on this stat
+  f.ctl.holdWrite.add('Home.md');
+  w.editor().value = 'home v2'; const saving = w.app.saveEditor(); await settle();
+  check(bad, f.ctl.pendingWrites.length === 1, 'setup: the write is not held: ' + f.ctl.pendingWrites.length);
+  w.go('#Sub/c'); await settle(); // navigation while the write is pending
+  check(bad, !w.app.editing, 'setup: the link did not close the editor');
+  f.ctl.holdWrite.clear(); f.ctl.pendingWrites.splice(0).forEach(function (r) { r(); }); await saving; await settle();
+  check(bad, textOf(s.tree['Home.md']) === 'home v2', 'setup: the save did not land');
+  releaseC(); await settle();
+  check(bad, pagesOf(w) === WHOLE, 'pages after the write landed, before any poll: ' + pagesOf(w) + '; stamp ' + JSON.stringify(w.app.stamp));
+  check(bad, w.noteMsg() === null && !w.env.el('refresh').classList.has('scanning'), 'nothing is reading, yet the note or the spinning refresh is up: note ' + JSON.stringify(w.noteMsg()));
   return bad;
 });
 
