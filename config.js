@@ -14,9 +14,13 @@
    foldersOpen   : start with the sidebar folders expanded (false = all collapsed)
    editButton  : show the Edit button in live-render mode (false = read-only wiki)
    imageExts   : extensions read as images in live-render mode (bundled mode needs no list, the browser paints any format)
+   fileExts    : extensions treated as 📎 attachments when linked from a page — opened natively if the browser speaks them, downloaded otherwise
    brandIcon   : icon before the wiki name in the topbar — left out = built-in logo; any emoji/character replaces it; '' hides it
    favicon     : tab icon — image file next to index.html, URL, or data: URI; '' = the built-in logo
    expandOnPrint : open every ::: fold section when printing (false keeps them closed)
+   language    : interface language — 'en' or 'fr' are built in; '' = your browser's language if a pack exists, else 'en'
+   languages   : your own interface pack — add a whole new language here without touching app.js
+   ui          : replace individual interface strings (any language, even one with no pack); wins over language
    badgeColors : which first-words color inline @{ badges }
    landingPage : page opened on load (slug like 'Guides/Basics'); '' = generated home
    sidebarOrder: how the sidebar lists pages vs folders — 'files' | 'folders' | 'alpha' */
@@ -33,10 +37,16 @@ window.WIKI = {
   landingPage: 'Home', // page opened on load; '' shows the generated home (recent + folders)
   sidebarOrder: 'files', // 'files' (pages then folders) | 'folders' (folders then pages) | 'alpha' (mixed alphabetical)
   imageExts: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp'], // live-render mode only; add e.g. 'bmp' or 'avif' if your browser supports it
+  fileExts: ['zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'msg', 'eml', 'xls', 'xlsx', 'doc', 'docx', 'csv', 'pdf'], // 📎 attachments linked from pages; add e.g. 'exe' or 'iso' if you need them
   // brandIcon: '📚', // left out = the built-in logo; any emoji/character replaces it; '' hides it; for an image, go to user.css
   favicon: '', // browser tab icon: image file next to index.html (keep it — it's yours, like this file), any URL, or a data: URI; '' = the built-in logo
   expandOnPrint: true, // printing opens every fold section so nothing is hidden on paper; false keeps folds as you left them
-  // first word of a badge → its color, matched case-insensitively; unknown words stay the gray pill
+  language: '', // 'en' or 'fr' built in; '' = your browser's language if a pack exists, else 'en'
+  // languages: { de: { save: 'Speichern', preview: 'Vorschau', cancel: 'Abbrechen' } }, // your whole pack here: copy the key list from app.js uiDict(), any subset works — missing keys fall back to English. Then: language: 'de'
+  // ui: { save: 'Stocker', preview: 'Aperçu' }, // replace single strings (uncomment, any key); wins over language. en/fr built-in keys are listed in app.js uiDict()
+  // first word of a badge → its color, matched case-insensitively; unknown words stay the gray pill.
+  // your own color: give the words plus a color, and the pill CSS is made for you (rendered badges and the editor menu):
+  // badgeColors: { ...above..., mauve: { words: ['plum', 'lilac'], color: '#a371f7' } }
   badgeColors: {
     green:  ['stable', 'ok', 'done', 'active', 'success', 'passed', 'shipped', 'final'],
     yellow: ['draft', 'wip', 'todo', 'pending', 'review', 'progress', 'untested'],

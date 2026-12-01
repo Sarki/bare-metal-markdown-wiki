@@ -71,6 +71,10 @@ const cases = [
   ['badge color green',     '@{stable}',                  '<span class="badge badge--green">stable</span>'],
   ['badge color red',       '@{deprecated}',              'badge--red'],
   ['badge color multiword', '@{draft review}',            'badge--yellow'],
+  ['badge colour-name modifier', '@{red my text}',        '<span class="badge badge--red">my text</span>'], // a colour name + space is a modifier: eaten
+  ['badge synonym not eaten','@{draft review}',           'badge--yellow">draft review'], // word entries keep showing
+  ['badge colour word alone','@{red}',                    '<span class="badge badge--red">red</span>'],
+  ['badge colour hyphen kept','@{red-ish}',               '<span class="badge badge--red">red-ish</span>'], // no space after → part of the word, not a modifier
   ['badge gray fallback',   '@{v1.0}',                    '<span class="badge">v1.0</span>'],
   ['button basic',          'go @[start](a/Basics.md)',   '<a href="a/Basics.md" class="btn">start</a>'],
   ['button label markdown', '@[**go** now](u)',           '<a href="u" class="btn"><strong>go</strong> now</a>'],
@@ -109,5 +113,26 @@ md3.use(MditExtras.badges);
 const o3 = md3.render('@{wip} @{WIP} @{Wip thing}');
 if ((o3.match(/badge--yellow/g) || []).length === 3) pass++;
 else { fail++; console.error('FAIL: badgeColors case-insensitive\n  out:  ' + o3); }
-console.log('test-render: ' + pass + '/' + (cases.length + 2) + ' passed');
+// user-defined colour: { words, color } entries get a colour too, and the colour is exported for app.js to inject as pill CSS
+global.WIKI = { badgeColors: { mauve: { words: ['plum', 'lilac'], color: '#a371f7' } } };
+const md4 = new MarkdownIt({ html: true });
+md4.use(MditExtras.badges);
+const o4 = md4.render('@{plum} @{lilac} @{green} @{mauve tag}');
+const ccols = MditExtras.badgeCustomColors();
+if (o4.includes('badge--mauve">plum') && o4.includes('badge--mauve">lilac') && !o4.includes('badge--mauve">green') && o4.includes('badge--mauve">tag') && ccols.mauve === '#a371f7' && Object.keys(ccols).length === 1) pass++;
+else { fail++; console.error('FAIL: user-defined badge colour ({ words, color })\n  out:  ' + o4 + '\n  colours: ' + JSON.stringify(ccols)); }
+// editor guard: every snippet the WYSIWYG toolbar inserts must actually render as its feature —
+// keeps app.js wikiSnippets() in sync with this renderer's syntax
+global.WIKI = undefined; // build the menu from the default colours, not the setting tests above
+const snippetGroups = (0, eval)('(function () { ' + require('./test-grab.js')('wikiSnippets') + '; return { wikiSnippets: wikiSnippets }; })()').wikiSnippets();
+let snipN = 0;
+for (const g of snippetGroups) for (const it of g.items) {
+  snipN++;
+  const input = it.b + ' more' + it.a; // ' more' = whatever the author types at the caret (a colour word must stay the FIRST word of a badge)
+  let out;
+  try { out = md.render(input); } catch (e) { out = 'RENDER THREW: ' + e.message; }
+  if (out.includes(it.then)) pass++;
+  else { fail++; console.error('FAIL: editor snippet ' + it.name + '\n  in:   ' + JSON.stringify(input) + '\n  out:  ' + out + '\n  want: ' + it.then); }
+}
+console.log('test-render: ' + pass + '/' + (cases.length + 3 + snipN) + ' passed');
 process.exit(fail ? 1 : 0);

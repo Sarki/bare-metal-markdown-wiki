@@ -213,6 +213,7 @@
      between @{ and } becomes a <span class="badge">, escaped.
      A lone @ (like an e-mail) is left alone — the { is required.
      Known status words get a color; the badgeColors setting in config.js — this file only keeps the defaults for when the setting is missing. */
+  var BUTTON_COLORS = ['green', 'yellow', 'red', 'blue', 'purple']; // fixed set: btn--<name> classes exist in style.css
   var DEFAULT_BADGE_COLORS = {
     green:  ['stable', 'ok', 'done', 'active', 'success', 'passed', 'shipped', 'final'],
     yellow: ['draft', 'wip', 'todo', 'pending', 'review', 'progress', 'untested'],
@@ -221,10 +222,22 @@
     purple: ['alpha', 'experimental', 'planned', 'idea']
   };
 
+  function effectiveBadgeColors() { // entries are a word list or { words, color }; consumers always see plain word lists, the colour rides along via badgeCustomColors
+    var C = (global.WIKI && global.WIKI.badgeColors) || DEFAULT_BADGE_COLORS, out = {};
+    for (var k in C) { var v = C[k]; out[k] = Array.isArray(v) ? v : (v && v.words) || []; }
+    return out;
+  }
+  function badgeCustomColors() { // user colours only: the built-in ones live in style.css; app.js turns these into .badge--<name> pill CSS
+    var C = (global.WIKI && global.WIKI.badgeColors) || {}, out = {};
+    for (var k in C) { var v = C[k]; if (v && !Array.isArray(v) && v.color) out[k] = v.color; }
+    return out;
+  }
+
   function badges(md) {
-    var COLORS = (global.WIKI && global.WIKI.badgeColors) || DEFAULT_BADGE_COLORS;
+    var COLORS = effectiveBadgeColors();
     var LOOKUP = {}; // word → color, lowercased once: config entries match case-insensitively
-    for (var c in COLORS) (COLORS[c] || []).forEach(function (w) { LOOKUP[String(w).toLowerCase()] = c; });
+    var KEYS = {};   // the colour names themselves act as modifiers: @{red my text} → red "my text" (the word is eaten only when followed by a space; synonym words like draft keep showing)
+    for (var c in COLORS) { (COLORS[c] || []).forEach(function (w) { LOOKUP[String(w).toLowerCase()] = c; }); KEYS[c.toLowerCase()] = c; }
     var RE = /^@\{([^{}]+)\}/; // anchored: markdown-it calls inline rules at any stop-char, so an unanchored match would swallow the text before @{
     md.inline.ruler.push('mdit_badge', function (state, silent) {
       var m = RE.exec(state.src.slice(state.pos));
@@ -237,11 +250,14 @@
       return true;
     });
     md.renderer.rules.mdit_badge = function (tokens, idx) {
-      var cls = 'badge';
-      // the first word decides the color: @{draft review} → yellow
-      var k = LOOKUP[tokens[idx].content.toLowerCase().split(/[\s\-/]+/)[0]];
+      var cls = 'badge', text = tokens[idx].content;
+      // the first word decides the color: @{draft review} → yellow; a colour NAME followed by a space is a modifier and gets eaten: @{red my text} → red "my text"
+      var first = text.toLowerCase().split(/[\s\-/]+/)[0];
+      var key = KEYS[first];
+      if (key && /^\s/.test(text.slice(first.length))) text = text.slice(first.length).trim();
+      var k = key || LOOKUP[first];
       if (k) cls += ' badge--' + k;
-      return '<span class="' + cls + '">' + md.utils.escapeHtml(tokens[idx].content) + '</span>';
+      return '<span class="' + cls + '">' + md.utils.escapeHtml(text) + '</span>';
     };
   }
 
@@ -255,6 +271,7 @@
      {color} suffix (green/yellow/red/blue/purple) fills the button. */
   function buttons(md) {
     // after 'inline': link tokens and their labels exist by now
+    var COLOR_RE = new RegExp('^\\{(' + BUTTON_COLORS.join('|') + ')\\}');
     md.core.ruler.after('inline', 'mdit_button', function (state) {
       state.tokens.forEach(function (t) {
         if (t.type !== 'inline' || !t.children) return;
@@ -270,7 +287,7 @@
             while (k < ch.length && ch[k].type !== 'link_close') k++;
             var nx = ch[k + 1]; // a link label cannot contain another link: first close wins
             if (nx && nx.type === 'text') {
-              var m = /^\{(green|yellow|red|blue|purple)\}/.exec(nx.content);
+              var m = COLOR_RE.exec(nx.content);
               if (m) { nx.content = nx.content.slice(m[0].length); ch[i].attrJoin('class', 'btn--' + m[1]); }
             }
           }
@@ -279,5 +296,6 @@
     });
   }
 
-  global.MditExtras = { container: container, alerts: alerts, tabs: tabs, badges: badges, buttons: buttons };
+  global.MditExtras = { container: container, alerts: alerts, tabs: tabs, badges: badges, buttons: buttons,
+    badgeColors: effectiveBadgeColors, badgeCustomColors: badgeCustomColors, buttonColors: BUTTON_COLORS }; // app.js builds the editor's colour menus from these, so user config shows up there too
 })(window);

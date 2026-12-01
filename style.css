@@ -88,6 +88,7 @@ a:hover { color: var(--accent-hover); }
 }
 a.ext-link::after { content: ' ↗'; font-size: 0.8em; } /* marks links that open in a new tab */
 a.html-file::after { content: ' \1F4C4'; font-size: 0.8em; } /* marks links to local .html files inside articles/ */
+a.file-link::after { content: ' \1F4CE'; font-size: 0.8em; } /* marks attachment links inside articles/ (zip, pdf, office…): the browser opens or saves it */
 
 h1, h2, h3, h4 {
   line-height: 1.25;
@@ -384,19 +385,20 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
 
 /* button links inside articles — the @[label](target) markdown syntax:
    same skin as the topbar .btn, filled with the accent so CTAs stand out */
-#page a.btn { background: var(--accent); border-color: var(--accent); color: var(--on-accent); text-decoration: none; }
-#page a.btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+#page a.btn { text-decoration: none; }
+#page a.btn:not([class*="btn--"]) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); } /* accent blue only for uncolored buttons: :not keeps this rule from out-ranking every #page .btn--<color> below it, which the plain selector did — id+type+class beats id+class */
+#page a.btn:not([class*="btn--"]):hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 /* @[x](u){color} — text stays white, so the fills are the badge colors darkened where needed */
-#page a.btn--green  { background: #1a7f37; border-color: #1a7f37; color: #fff; }
-#page a.btn--green:hover { background: #136729; border-color: #136729; }
-#page a.btn--yellow { background: #9a6700; border-color: #9a6700; color: #fff; }
-#page a.btn--yellow:hover { background: #7c5300; border-color: #7c5300; }
-#page a.btn--red    { background: #cf222e; border-color: #cf222e; color: #fff; }
-#page a.btn--red:hover { background: #a0111d; border-color: #a0111d; }
-#page a.btn--blue   { background: #1a4be0; border-color: #1a4be0; color: #fff; }
-#page a.btn--blue:hover { background: #1239b0; border-color: #1239b0; }
-#page a.btn--purple { background: #8250df; border-color: #8250df; color: #fff; }
-#page a.btn--purple:hover { background: #6639ba; border-color: #6639ba; }
+#page .btn--green, .modal-card .btn--green  { background: #1a7f37; border-color: #1a7f37; color: #fff; }
+#page .btn--green:hover, .modal-card .btn--green:hover { background: #136729; border-color: #136729; }
+#page .btn--yellow { background: #9a6700; border-color: #9a6700; color: #fff; }
+#page .btn--yellow:hover { background: #7c5300; border-color: #7c5300; }
+#page .btn--red, .modal-card .btn--red    { background: #cf222e; border-color: #cf222e; color: #fff; }
+#page .btn--red:hover, .modal-card .btn--red:hover { background: #a0111d; border-color: #a0111d; }
+#page .btn--blue   { background: #1a4be0; border-color: #1a4be0; color: #fff; }
+#page .btn--blue:hover { background: #1239b0; border-color: #1239b0; }
+#page .btn--purple { background: #8250df; border-color: #8250df; color: #fff; }
+#page .btn--purple:hover { background: #6639ba; border-color: #6639ba; }
 
 /* hamburger: hidden everywhere except the narrow-screen block, where the
    sidebar turns into an overlay drawer it toggles */
@@ -461,7 +463,7 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
   transition: transform 0.15s var(--ease);
 }
 .tree details[open] > summary::before { transform: rotate(90deg); }
-.tree > a, .tree .grp-body > a {
+.tree a {
   display: block;
   padding: 7px 12px;
   border-radius: 8px;
@@ -469,13 +471,36 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
   font-size: 14px;
   line-height: 1.45;
 }
-.tree > a:hover, .tree .grp-body > a:hover { background: var(--hover); color: var(--text); }
-.tree > a.active, .tree .grp-body > a.active {
+.tree a:hover { background: var(--hover); color: var(--text); }
+.tree a.active {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
 }
+/* live mode: page link + its trash button share one row */
+#refresh.scanning { color: #1a7f37; animation: refreshspin 1.1s linear infinite; } /* a rescan is running: the ↻ turns green and turns with it */
+@keyframes refreshspin { to { transform: rotate(360deg); } }
+.tree .trow { display: flex; align-items: center; gap: 2px; }
+.tree .trow > a { flex: 1 1 auto; min-width: 0; }
 .tree .empty { color: var(--muted); font-size: 13px; padding: 4px 6px; }
+/* live-mode create buttons in the sidebar (renderSidebar's newBtns) */
+.tree .grp-new { float: right; display: inline-flex; gap: 2px; }
+.tree .side-new { display: flex; gap: 4px; padding: 4px 0 2px; }
+.newbtn { background: none; border: 0; padding: 3px; border-radius: 5px; color: var(--muted); cursor: pointer; line-height: 0; }
+.newbtn:hover { background: var(--hover); color: var(--text); }
+.newbtn[data-del] { color: var(--danger); } /* trash is red like every other destructive control here */
+.newbtn[data-del]:hover { background: var(--danger-soft); color: var(--danger); }
+/* live drag-n-drop: the folder the dragged row would land in gets a dashed outline; the empty tree area means the top level */
+.tree details.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: 8px; }
+.tree.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; }
+/* delete/move confirm modal: the risks are a readable list, which window.confirm never is */
+.modal-mask { position: fixed; inset: 0; z-index: 45; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal-card { background: var(--panel); border: 1px solid var(--border-strong); border-radius: 14px; padding: 18px 20px; max-width: 430px; box-shadow: var(--shadow); }
+.modal-card h2 { margin: 0 0 12px; font-size: 17px; }
+.modal-risks { margin: 0 0 16px; padding-left: 20px; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.modal-risks li { margin: 5px 0; }
+.modal-input { display: block; width: 100%; height: 36px; margin: 0 0 16px; padding: 0 12px; font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--border-strong); border-radius: 9px; }
+.modal-btns { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* tag filter pills */
 .tags { margin-top: 24px; padding: 18px 6px 0; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 6px; }
@@ -495,12 +520,12 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
 
 /* ── 4. Article content ──────────────────────────────────── */
 
-.content { --padb: 80px; padding: 28px 32px var(--padb); overflow: auto; }
+.content { --padt: 28px; --padb: 80px; padding: var(--padt) 32px var(--padb); overflow: auto; }
 .main-col { min-width: 0; }
 .page { max-width: var(--page-w, 860px); margin: 0 auto; } /* width set from the pageWidth setting */
 
 /* file path above the rendered page, e.g. articles › Guides › Basics.md */
-.breadcrumbs { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0 0 14px; min-height: 28px; line-height: 28px; }
+.breadcrumbs { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0 0 14px; min-height: 28px; line-height: 28px; padding-top: 8px; position: sticky; top: calc(0px - var(--padt, 0px)); z-index: 1; background: var(--bg); } /* sticky: the breadcrumb line, carrying the Edit button, stays at the window top while scrolling a long article; --padt added back, see .editor-bar. The padding-top hangs the line a bit further from the topbar without letting text show in the gap */
 .breadcrumbs a { color: var(--muted); }
 .breadcrumbs a:hover { color: var(--accent); }
 .crumb-sep { margin: 0 8px; opacity: 0.5; }
@@ -769,7 +794,7 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
 .hidden { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important; }
+  *, *::before, *::after { transition: none !important; animation: none !important; } /* the ↻ spin is feedback, not information: the colour alone says a rescan runs */
 }
 
 /* ── 8. Small screens ────────────────────────────────────── */
@@ -802,7 +827,7 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
     z-index: 25;
     background: rgba(0, 0, 0, 0.35);
   }
-  .content { --padb: 48px; padding: 20px 16px var(--padb); }
+  .content { --padt: 20px; --padb: 48px; padding: var(--padt) 16px var(--padb); }
   .page { max-width: none; }
   .content.toc-right { grid-template-columns: 1fr; }
   .toc-rail { display: none; }
@@ -845,11 +870,35 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
 /* sticky: while editing a long file the Save/Cancel row follows you down the .content scroller,
    then settles at the editor's end; the background keeps text from sliding under the buttons.
    Chrome insets a sticky bottom by the scroller's padding-bottom, so --padb is added back */
+.cm-hint { position: absolute; z-index: 30; min-width: 170px; max-height: 240px; overflow: auto; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 9px; padding: 4px; font-size: 13px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); } /* link autocomplete list: lives inside the CodeMirror wrapper so the editor's own scroll carries it */
+.cm-hint div { padding: 3px 9px; border-radius: 6px; cursor: pointer; }
+.cm-hint div:hover, .cm-hint .cm-hint-sel { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .editor-bar { display: flex; gap: 8px; align-items: center; margin-top: 12px; padding: 6px 0; position: sticky; bottom: calc(0px - var(--padb, 0px)); z-index: 2; background: var(--bg); }
+#editSave { margin-left: auto; } /* pushes Save and Cancel to the right end, away from the Preview button — they used to sit adjacent and misclicks were real */
 .edit-msg { font-size: 13px; color: var(--muted); }
+.edit-preview {
+  position: fixed; /* modal over everything: covers the topbar, the draft floats where the page was */
+  inset: 8vh 5vw;
+  z-index: 35; /* above the topbar (20) and the search panel (30), below the save toast (40) */
+  overflow: auto;
+  padding: 6px 22px 26px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  /* the dim: a box-shadow spread past the viewport, which paints behind the box's own background — a z-1 ::before would lie on top of it and gray the modal out in the day theme; the ::before stays as the close-on-click hit area */
+  box-shadow: var(--shadow), 0 0 0 100vmax rgba(0, 0, 0, 0.35);
+}
+.edit-preview::before { /* transparent hit area for the backdrop, kept at z-1 so it sits below the box's background and content: the click lands on the box itself and the page's click handler closes the preview (same close-on-backdrop idiom as the drawer) */
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+}
+.edit-preview-hint { margin: 6px 0 14px; font-size: 12px; color: var(--muted); }
 .edit-alert, .edit-conflicts { margin-bottom: 12px; padding: 12px 14px; font-size: 13px; border: 1px solid var(--warn); border-radius: var(--radius); }
 .edit-alert:empty, .edit-conflicts:empty { display: none; }
-.edit-alert { position: sticky; top: 0; z-index: 10; background: var(--bg); box-shadow: var(--shadow); }
+.loading-note { color: var(--muted); font-size: 14px; }
+.edit-alert { position: sticky; top: calc(0px - var(--padt, 0px)); z-index: 10; background: var(--bg); box-shadow: var(--shadow); }
 .edit-alert .btn, .conflict-bar .btn { height: 28px; padding: 0 12px; font-size: 12.5px; text-transform: none; letter-spacing: normal; }
 .edit-alert pre, .conflict pre { margin: 8px 0 0; padding: 8px 10px; max-height: 40vh; overflow: auto; font: 12.5px/1.5 var(--mono); background: var(--code-bg); border-radius: 6px; white-space: pre-wrap; }
 .edit-conflicts > p { margin: 0 0 8px; }
@@ -876,7 +925,31 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
 .edit-note:empty { display: none; }
 .edit-note:not(:empty):not(.edit-note--info)::before { content: "\26a0 "; }
 /* the post-save build reminder is information, not a warning: accent colour, no triangle */
-.edit-note--info { color: var(--accent); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+
+
+/* centered overlay for a successful save; it floats over the page and fades by itself */
+#toast {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -45%) scale(0.97);
+  max-width: min(480px, calc(100vw - 48px));
+  padding: 13px 20px;
+  background: var(--field);
+  border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ok);
+  text-align: center;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s;
+  z-index: 40;
+}
+#toast.toast--on { opacity: 1; visibility: visible; transform: translate(-50%, -50%) scale(1); }
+@media print { #toast { display: none; } }
 
 /* ── the EasyMDE edit box (vendor/easymde.min.css + .js) ───────────────────
    EasyMDE replaces the textarea above with CodeMirror. "> textarea" in the rule
@@ -900,13 +973,20 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
   border-color: var(--border-strong);
   border-bottom: none;
   border-radius: var(--radius) var(--radius) 0 0;
+  position: sticky; /* editing a long file: the formatting bar stays under the topbar instead of scrolling away, same --padt trick as .editor-bar; released when the editor ends */
+  top: calc(0px - var(--padt, 0px));
+  z-index: 1;
 }
-.editor-toolbar button { color: var(--text); }
+.breadcrumbs:has(+ .editor) { position: static; } /* while editing, the toolbar takes the pinned top spot; the path line scrolls away instead of stacking */
+.editor-toolbar button { vertical-align: top; padding: 0 7px; min-width: 30px; } /* top, not baseline: the SVG-labelled button's taller content box would otherwise nudge it off the row. Word labels need air, unlike the icon fonts other wikis ship */
+:where(.editor-toolbar) button { color: var(--text); } /* :where keeps this at zero specificity so the badge- and btn- classes the colour menus carry (app.js) can paint their own entries */
 .editor-toolbar button:hover { background: var(--hover); border-color: var(--border-strong); }
+.editor-toolbar button.active { background: var(--field); border-color: var(--border-strong); } /* EasyMDE lights up toggled buttons; vendor hardcodes a glaring #bebebe */
 .editor-toolbar button::before { font: 600 12px/1 system-ui, sans-serif; }
 .editor-toolbar button.bold::before { content: "B"; }
 .editor-toolbar button.italic::before { content: "I"; font-style: italic; }
 .editor-toolbar button.heading::before { content: "H"; }
+.editor-toolbar button.strikethrough::before { content: ""; display: inline-block; vertical-align: -5px; width: 15px; height: 15px; background: currentColor; /* -5px: the glyph's own baseline sits 5px above the 15px mask box, so this puts it on the other labels' baseline */ -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext x='2.6' y='12' font-family='system-ui,sans-serif' font-size='13' font-weight='700' fill='%23fff'%3ES%3C/text%3E%3Crect x='1' y='6.9' width='14' height='1.6' fill='%23fff'/%3E%3C/svg%3E") center / 15px 15px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext x='2.6' y='12' font-family='system-ui,sans-serif' font-size='13' font-weight='700' fill='%23fff'%3ES%3C/text%3E%3Crect x='1' y='6.9' width='14' height='1.6' fill='%23fff'/%3E%3C/svg%3E") center / 15px 15px no-repeat; } /* SVG "S with a rule" as a mask so it paints itself in the theme colour; a data-URI image would hardcode one */
 .editor-toolbar button.link::before { content: "link"; }
 .editor-toolbar button.quote::before { content: "quote"; }
 .editor-toolbar button.code::before { content: "code"; }
@@ -915,6 +995,23 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
 .editor-toolbar button.table::before { content: "table"; }
 .editor-toolbar button.undo::before { content: "\21b6"; }
 .editor-toolbar button.redo::before { content: "\21b7"; }
+.editor-toolbar button.alert::before { content: "alert \25be"; }
+.editor-toolbar button.fold::before { content: "fold \25be"; }
+.editor-toolbar button.block::before { content: "block"; }
+.editor-toolbar button.tabs::before { content: "tabs"; }
+.editor-toolbar button.badges::before { content: "badge \25be"; }
+.editor-toolbar button.button::before { content: "button \25be"; }
+.editor-toolbar .easymde-dropdown-content button::before { content: attr(title); } /* dropdown items label themselves: title is already the word */
+.editor-toolbar button.wiki-break { display: block; height: 0; min-width: 0; padding: 0; border: 0; pointer-events: none; } /* invisible line break (the toolbar is inline flow, so a block child starts a new line): the wiki buttons below it always form one tidy row instead of being split by the wrap */
+.editor-toolbar .easymde-dropdown { background: var(--panel); border: 1px solid transparent; border-radius: 3px; padding: 0 7px; } /* vendor dropdown styling hardcodes white (border + corner-triangle gradient), squares the corners and pads nothing */
+.editor-toolbar .easymde-dropdown:hover { background: var(--hover); }
+.easymde-dropdown-content { background: var(--panel); border: 1px solid var(--border-strong); border-radius: 6px; box-shadow: var(--shadow); padding: 5px; }
+.editor-toolbar .easymde-dropdown-content button { height: auto; border-radius: 4px; padding: 4px 10px; }
+.editor-toolbar .easymde-dropdown-content button.note { color: #2f81f7; } /* alert menu: each entry in its alert's colour; the hexes mirror the .markdown-alert rules (they're GitHub constants, same in both themes) */
+.editor-toolbar .easymde-dropdown-content button.tip { color: #3fb950; }
+.editor-toolbar .easymde-dropdown-content button.important { color: #a371f7; }
+.editor-toolbar .easymde-dropdown-content button.warning { color: #d29922; }
+.editor-toolbar .easymde-dropdown-content button.caution { color: #f85149; }
 /* markdown colours, reusing the code-block palette above so both modes match */
 .cm-s-easymde .cm-formatting { color: var(--muted); }
 .cm-s-easymde .cm-header { color: var(--hl-title); }

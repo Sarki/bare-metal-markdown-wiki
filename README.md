@@ -41,10 +41,16 @@ works from a plain `file://` double-click.
 - Mermaid diagrams — `` ```mermaid `` fenced blocks
 - Local images — `![alt](pic.png)` resolves against the page's folder and loads
   lazily from the `articles/` files (`data.js` stays text-only); in live-render
-  mode they are read from the picked folder; `http(s)` sources load normally;
+  mode a picture is fetched from the picked folder only when a page shows it,
+  never during the scan; `http(s)` sources load normally;
   `png` `jpg` `gif` `svg` `webp`
 - Local HTML files — `[report](report.html)` resolves the same way but opens in
   a new tab (marked 📄): plain standalone files, not indexed (no sidebar/search/backlinks)
+- Attachments — `[archive](files/data.zip)` links any file inside `articles/`
+  whose extension is in the settings list (marked 📎): the browser opens what it
+  natively speaks (`pdf`, `csv`…) in a new tab and saves the rest; in live-render
+  mode the file is read from the folder only when the link is clicked, so big
+  archives never weigh on the scan
 - Footnotes — `[^1]: …` at the bottom of the file
 
 ## Quick start
@@ -83,16 +89,56 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   [File System Access API](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API) —
   Chrome/Edge)
 - Pick your Markdown folder **once**; the choice is remembered (IndexedDB) and
-  reused on every later open. It is remembered **per wiki copy** — the memory
+  reused on every later open. When the picker does open it starts in the folder
+  you last picked — a web page cannot preselect an arbitrary path (and the wiki
+  itself can't hand the dialog its own folder), this is the closest it gets.
+  It is remembered **per wiki copy** — the memory
   is keyed by where that `index.html` sits, so two wikis on one machine never
   end up live-rendering each other's folder (under `file://` the whole
   computer shares one IndexedDB)
 - In live mode the badge shows the folder's name. Its menu offers **Open
   another folder…** to live-render a different folder, and **Back to bundled
   (data.js)**, which leaves live render and forgets the folder
-- The folder is **checked for changes every 5 seconds** and re-read when the
-  tab regains focus, plus a **↻** button for manual refresh — a serverless
-  `file://` page has no real file watcher
+- The folder is **checked for changes every 5 seconds** (on a share too slow to
+  finish a check in 5 s the gap grows to fit it, up to a minute, so the wiki
+  stops queueing walks back to back on a drive that is already busy) and
+  re-read when the tab regains focus, plus a **↻** button for manual refresh —
+  a serverless `file://` page has no real file watcher
+- While the folder is being walked (startup, or right after picking it) the
+  page shows a *Reading your folder…* note instead of sitting blank — on a
+  shared network drive the first walk can take a while. Whenever a rescan
+  is running, the **↻** button turns green and spins until the folder has
+  been read again
+- The walk reads **up to 8 files at a time**, in folders too: on a share where
+  every "does this file exist / when did it change" is a round-trip, that is
+  the difference between minutes and seconds. The cap is deliberately modest —
+  past a dozen or so operations one SMB share starts thrashing and it only
+  gets slower
+- A rescan **only re-reads the files that changed**: a file whose timestamp and
+  size match what the last scan saw is not touched again. A tool that rewrites
+  a file keeping exactly the same size *and* timestamp would look untouched
+  (compared to the whole second for files known only from the build snapshot,
+  since `data.js` stores seconds); saving from the wiki always busts it, so
+  your own edit is never read back stale. Editing a page still checks the file
+  on disk from scratch every time, so "someone else saved this page" never
+  depends on the cache
+- **Opening a remembered folder starts from the last build**: `data.js` already
+  holds every page's text and timestamp, so that is on screen at once and the
+  first folder walk re-reads only files changed since the build — on a slow
+  share, the difference between walking the whole KB and walking nothing new.
+  A snapshot more than a week old is announced in a pop-up while the folder is
+  re-checked. Picking a folder by hand skips this head start: the picked folder
+  may not be the one `data.js` was built from
+- **Images are never touched by a scan or a poll** — not even their metadata.
+  The walks only *name* the image files the folder listing gives them (that is
+  what the editor's image completion lists). A page showing a picture costs one
+  cheap check of that file, and its bytes are read only the first time or when
+  it changed since — a picture replaced on the share shows up the next time a
+  page displays it. A folder with a thousand pictures adds nothing to the scan,
+  nothing to a poll, and the wiki stops holding a copy of every one of them in
+  memory. Side effect: images are not in the change-detection stamp, so a
+  purely image change never redraws the open page by itself. All of this holds
+  with **All text files** off; see below for what changes with it on
 - A reload only redraws the page when something actually changed, and folders
   you open or close in the sidebar stay as you left them — mid-browse, the
   background reload never slams your open folders shut
@@ -106,8 +152,12 @@ has no menu and the bundled snapshot is used instead.
 In live mode the sidebar has an **All text files** checkbox. With it on, the
 wiki also lists every other text file in the folder (`.txt`, `.js`, `.json`,
 `.csv`, …) and opens it as highlighted source. A file counts as text when its
-first 4 KB contain no NUL byte and are valid UTF-8. Files and folders whose
-name starts with a dot (`.git`, `.env`) are never listed. Search covers these
+first 4 KB contain no NUL byte and are valid UTF-8. To find that out, every
+scan checks every other file, images included, and reads its first 4 KB the
+first time and again whenever its time or size changes; the background poll
+only checks. A changed image then counts as a change to the folder. Files
+whose name starts with a dot (`.env`) and files inside a dot folder (`.git`)
+are left out of this, not checked and not listed, unless they are `.md` pages. Search covers these
 files only in the folder of the file on screen; a file over 1 MB matches by
 its name only, and opens showing its first 1 MB. The
 choice is remembered in this browser.
@@ -120,6 +170,10 @@ folders** (each folder's files ordered by extension) and **Grouped by type**
 (one group per extension, each file shown with its folder). The choice is
 remembered in this browser.
 
+The sidebar's create, rename, delete and drag controls work on pages and
+folders: a text file row has none, and **Grouped by type** hides them all,
+because its groups are not folders.
+
 ### Editing (live render only)
 
 In live render mode every page has an **Edit** button. It opens the page's
@@ -129,14 +183,64 @@ permission to write to the folder. Set `editButton: false` in `config.js` to
 hide the button: the wiki still reads the live folder, it just cannot be
 edited from this copy.
 
+Beside the page list, live mode shows two small **+** buttons — one above the
+tree and one on each folder: they create an empty page or a new folder, each
+asked in a modal input for the name (the page's `.md` is added for you, and
+the new page opens once created). Names with `:` `/` `\` `*` `?`
+`"` `<` `>` `|`, a leading dot or a trailing dot are refused, as is any name
+already taken. Next to every page and folder sit a small pencil and a
+trash button: the pencil renames it in place — the old name is pre-filled
+and you confirm by Enter — and the trash deletes that file, or the whole
+folder and everything inside it. Both first show a modal spelling out what
+is at stake: renames and moves do **not** rewrite the wiki links and
+relative links that point at the renamed path, and nothing deleted can be
+undone. Folders the scan finds — empty ones included — show in the tree
+even before they hold any page. Pages and folders are also draggable: drop
+one on a folder (or on the empty sidebar area for the top level) and a
+confirm modal names the exact move and lists the risks — relative links and
+image paths inside the moved pages are **not** rewritten and may break;
+the move is copy-then-delete, so closing the tab mid-move of a big folder
+can leave it half-moved. Only the explicit Move button acts; Esc, backdrop
+clicks and Cancel all back out. A folder can never be moved into itself,
+and a move never overwrites an existing name.
+`editButton: false` hides all of this: no create, delete or drag.
+
 That box is a real Markdown editor (vendored EasyMDE, CodeMirror 5 inside):
 headings, emphasis, lists, links and `[[wiki links]]` are coloured as you type,
-and a small toolbar covers bold, italic, heading, link, quote, code, lists,
-table and undo/redo. Its buttons show words instead of icons because the wiki
-ships no icon font, and there is no preview button — EasyMDE's own preview uses
-a different Markdown engine, so `[[links]]` and `:::` boxes would come out
-wrong there. Nothing is fetched from the internet. The **Save** and **Cancel**
-buttons stay pinned to the bottom of the window while you scroll a long file.
+and a small toolbar covers bold, italic, strikethrough, heading, link, quote,
+code, lists,
+table and undo/redo. On a row of its own below them, dropdowns for this wiki's
+own formats: **alert** (`> [!NOTE]` and friends, each entry in its alert's
+colour), **fold** (foldable `::: fold` sections), **block** (named `::: blocks`)
+and **tabs** (a two-panel `::: tabs` scaffold), plus **badge** and
+**button** — the last two also list the colours, each entry shown in the colour
+it produces: a badge entry inserts the colour's own name — `@{green ` with the
+caret inside — so whatever you type next becomes green pill text (custom
+`badgeColors` names from `config.js` work the same way), a button entry adds
+the `{color}` suffix.
+Each inserts the snippet at the
+caret, wrapping whatever text you had selected. Its buttons show words instead
+of icons because the wiki
+ships no icon font, and EasyMDE's own preview button is left off — its preview
+uses a different Markdown engine, so `[[links]]` and `:::` boxes would come out
+wrong there. Instead the bottom bar has a **Preview** button (left of Save):
+it renders your draft with the wiki's very own engine as a modal over the
+whole window, so the preview is exactly what saving would produce, `[[links]]`,
+badges and `:::` boxes included; close it by clicking outside it, pressing Esc
+or clicking Preview again. Nothing is fetched from the internet. The **Save** and **Cancel**
+buttons stay pinned to the bottom of the window while you scroll a long file,
+and so does the formatting toolbar, right under the top bar.
+
+While you type a link, the editor offers **autocomplete** for file names (names
+with spaces included): after `[[` it lists the pages whose name contains what you
+typed (completing to the bare slug), after `![alt](` it lists the **images** it
+found in the folder, and after `[text](` it lists both (completing to the path,
+plus `.md` for a page — an image already carries its extension — and the closing
+`)`). Click an entry, or use ↑ ↓ and Enter/Tab; Esc closes
+the list. The list is the wiki's own index, so it follows renames and new
+files with no setup, and it works on huge folders because only the matches are
+shown. The offline snapshot lists pages only: `data.js` carries the `.md` files,
+never the images.
 
 Put the wiki on a shared network drive and several people can work on it with
 no server: everyone opens `index.html` from the drive in Chrome or Edge and
@@ -178,10 +282,11 @@ first to switch folders.
   saved over here either.
 - A file with Windows line endings keeps them when saved.
 - Leaving the page while editing discards unsaved changes.
-- After a save, a note reminds you to re-run the build: what **Save** updates
-  is the `.md` file, and wikis opened without live render read the bundled
-  `data.js` snapshot, which only changes when the build script runs. It shows
-  once per folder per tab — one build covers every save.
+- After every save, a message pops up in the middle of the screen confirming it
+  and reminding you to re-run the build: what **Save** updates is the `.md`
+  file, and wikis opened without live render read the bundled `data.js`
+  snapshot, which only changes when the build script runs — so whoever saves
+  needs to know it, every time.
 - Firefox and Safari cannot write to a folder, so they get no Edit button and
   only see the bundled `data.js` snapshot, which does not include edits until
   someone re-runs the build.
@@ -207,21 +312,49 @@ window.WIKI = {
   landingPage: 'Home', // page opened on load (a slug like 'Guides/Basics'); '' = generated home
   sidebarOrder: 'files', // 'files' (pages then folders) | 'folders' | 'alpha' (mixed alphabetical)
   imageExts: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp'], // images read in live-render mode; bundled mode needs no list — the browser paints any format
+  fileExts: ['zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'msg', 'eml', 'xls', 'xlsx', 'doc', 'docx', 'csv', 'pdf'], // 📎 attachments linked from pages: opened natively or downloaded; live mode reads them on click
   // brandIcon: '📚',     // left out = built-in logo; any emoji/character replaces it; '' hides it
   favicon: '',            // tab icon: image file next to index.html, URL, or data: URI; '' = built-in logo
   expandOnPrint: true,    // open every fold section when printing; false keeps folds as you left them
+  language: '',           // interface language: 'en' or 'fr' built in; '' = your browser's language if a pack exists, else 'en'
+  // languages: { de: { save: 'Speichern', preview: 'Vorschau' } }, // your own pack: key list in app.js uiDict(); missing keys fall back to English
+  // ui: { save: 'Stocker', preview: 'Aperçu' }, // replace single interface strings, any language; wins over language
   badgeColors: {     // first words of @{ badges } that get a color
     green: ['stable', 'ok', 'done', 'active', 'success', 'passed', 'shipped', 'final'],
     yellow: ['draft', 'wip', 'todo', 'pending', 'review', 'progress', 'untested'],
     red: ['error', 'failed', 'fails', 'failing', 'broken', 'danger', 'urgent', 'deprecated'],
     blue: ['info', 'new', 'beta', 'note', 'preview'],
     purple: ['alpha', 'experimental', 'planned', 'idea']
+    // your own color: words + a color, pill CSS generated for you:
+    // mauve: { words: ['plum', 'lilac'], color: '#a371f7' }
   }
 };
 ```
 
 Every key has a built-in default, so an older `config.js` keeps working when a new
 version adds settings.
+
+**Interface language.** `language: 'fr'` (or `'en'`) labels every word the app shows —
+search, topbar, theme button, the editor and its conflict-resolution UI, toasts. Left at
+`''`, the browser's own language decides when a pack exists for it. Two English packs
+ship inside `app.js` (`uiDict()`); add your own language there — in `config.js`, which
+is yours and survives wiki upgrades:
+
+```js
+language: 'de',
+languages: { de: { save: 'Speichern', preview: 'Vorschau', edit: 'Bearbeiten', /* … */ } },
+```
+
+Copy the key list from `app.js` `uiDict()`; a half-filled pack is fine, missing keys
+fall back to English. For one-off wording changes in any language there is also `ui`:
+
+```js
+ui: { save: 'Stocker' }, // wins over everything
+```
+
+Article text
+and the markdown-syntax tooltips in the editor toolbar (the `> [!NOTE]` and `::: fold`
+snippets) are not translated — your articles are already in your language.
 
 ## Upgrading the wiki code
 
@@ -323,7 +456,7 @@ Any Markdown inside, click the title to open or close.
 :::
 ```
 
-Inline badges (small pill, anything between `@{` and `}`; known statuses like `draft` or `stable` get a color — word list in the settings block):
+Inline badges (small pill, anything between `@{` and `}`; known statuses like `draft` or `stable` get a color — word list in the settings block). A colour name followed by a space is a modifier and is left out of the displayed text: `@{red deploy failed}` is a red pill showing “deploy failed”; word entries like `draft` keep showing. Add your own colors in the settings block: `mauve: { words: ['plum', 'lilac'], color: '#a371f7' }` styles the pill (tinted background and border like the built-ins), shows up in the editor's **badge** menu, and colours the menu entry too; a name-only word list stays the gray pill unless you style `.badge--name` in `user.css`):
 
 ```markdown
 This page is @{draft} and the plugin is @{v1.0} stable.
@@ -345,6 +478,10 @@ Link resolution:
   no `..`, case-sensitive.
 - Plain `.md` links are relative to the current page's folder
   (`./` and `../` work; a leading `/` is root-absolute), case-sensitive.
+- Spaces in a file or folder name work in every link form — `[[My Page]]`,
+  `[x](My File.md)`, `![pic](Some Dir/My Pic.png)`, attachments included. Plain
+  Markdown normally needs `<My File.md>` or `%20` there; the wiki encodes them
+  for you, and both spellings keep working.
 
 ## How it works
 
