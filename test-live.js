@@ -3,9 +3,9 @@
 
 const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
-  'applyLive', 'sameTextFiles', 'syncLeave', 'folderOf', 'showPage', 'walkDir', 'dirsAtOnce', 'wholeWalk', 'nearFocus', 'walkLayers', 'showLayer', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
+  'applyLive', 'sameTextFiles', 'syncLeave', 'folderOf', 'showPage', 'listDir', 'pageNamed', 'readBeforeItChanged', 'statFile', 'dirsAtOnce', 'wholeWalk', 'nearFocus', 'inTurn', 'walkLayers', 'showLayer', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText',
-  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'isTextSample', 'chromeSaveTempFile', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
+  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'loadLogMax', 'logStep', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
   const el = env.el, location = env.location, document = env.document, window = env.window || {};
@@ -16,6 +16,7 @@ const factory = (0, eval)(`(function (env) {
   let RAW = [], BUNDLED = Object.create(null), PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], lastRefresh = 0, pollEvery = 5000, scanCache = {}, liveStamp = '', editing = null, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null;
   const setTimeout = function () { return 0; }, clearTimeout = function () {}; // the toast's 2.5s auto-hide must not keep the test process awake
   let landingPage = env.landingPage || '';
+  let loadLog = [], loadLogOpen = false;
   let folderFocus = '', FILES = {}, TEXTRAW = [], showAllText = !!env.showAllText, folderTexts = { folder: null, items: [] }, textRender = null;
   function highlightCode() {} function addCopyButtons() {}
   function closeNav() {} function renderSidebar() {} function renderTags() {} function placeToc() {} function markActive() {}
@@ -38,7 +39,7 @@ const factory = (0, eval)(`(function (env) {
     mergeIncoming: mergeIncoming, showChanges: showChanges, pickConflict: pickConflict, previewEditor: previewEditor, createEntry: createEntry, deleteEntry: deleteEntry, folderStamp: folderStamp, moveEntry: moveEntry, hintTrigger: hintTrigger, imageBytes: imageBytes, pageText: pageText,
     async start(h) { loadBundled(); applyLive(await loadLive(h)); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); return route(); }, // loadBundled first, like boot: the data.js text is what indexes live pages nobody has opened yet; route's promise resolves once the lazy read of the page on screen has landed
     async restore(h) { loadBundled(); buildIndex(); setMode('bundled'); route(); await showFolder(h); }, // the startup auto-restore path, mirror of app.js start(): snapshot GUI first, folder walk second
-    loadBundled: loadBundled,
+    loadBundled: loadBundled, showLoadLog: showLoadLog, hideLoadLog: hideLoadLog,
     async boot() { loadBundled(); buildIndex(); setMode(mode); route(); const h = await IDB.get(dirKey); if (h) await showFolder(h, true); },
     forceRefresh(showProgress) { lastRefresh = 0; return refreshLive(showProgress); },
     setShowAllText(on) { showAllText = on; },
@@ -113,7 +114,7 @@ function makeApp(opts) {
   opts = opts || {};
   const els = {}; let html = ''; let editorEls = null;
   function mk() {
-    return { innerHTML: '', value: '', textContent: '', scrollTop: 0, readOnly: false, disabled: false, selectionStart: 0, selectionEnd: 0, scrolledTo: false,
+    return { innerHTML: '', value: '', textContent: '', scrollTop: 0, children: [], appendChild(child) { this.children.push(child); }, readOnly: false, disabled: false, selectionStart: 0, selectionEnd: 0, scrolledTo: false,
       classList: (function () { const s = new Set(); return { add(c) { s.add(c); }, remove(c) { s.delete(c); }, toggle(c, on) { if (on === undefined) { if (s.has(c)) s.delete(c); else s.add(c); } else if (on) s.add(c); else s.delete(c); }, has(c) { return s.has(c); } }; })(), // real enough that the loading-note overlay's hidden state can be asserted
       focus() {}, scrollIntoView() { this.scrolledTo = true; }, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; } };
   }
@@ -123,7 +124,7 @@ function makeApp(opts) {
     set(v) { html = v; editorEls = {}; ['editText', 'editMsg', 'editSave', 'editCancel', 'editAlert', 'editConflicts', 'editPreview', 'editPreviewBox'].forEach(function (id) { if (v.indexOf('id="' + id + '"') !== -1) editorEls[id] = mk(); }); }
   });
   const env = {
-    showAllText: opts.showAllText, location: { hash: opts.hash || '' }, document: { hidden: false, title: '' }, landingPage: opts.landingPage || '', label: '', pick: null, window: opts.window || {},
+    showAllText: opts.showAllText, location: { hash: opts.hash || '' }, document: { hidden: false, title: '', createElement: mk }, landingPage: opts.landingPage || '', label: '', pick: null, window: opts.window || {},
     el(id) { if (id === 'page') return pageEl; if (/^edit(Text|Msg|Save|Cancel|Alert|Conflicts|Preview|PreviewBox)$/.test(id)) return (editorEls && editorEls[id]) || null; return els[id] || (els[id] = mk()); }
   };
   const app = factory(env);
@@ -137,6 +138,7 @@ function makeApp(opts) {
     noteMsg() { const n = els.loadNote; return n && n.textContent && !n.classList.has('hidden') ? n.textContent : null; },
     alert() { const a = env.el('editAlert'); return a ? a.innerHTML : null; },
     conflicts() { const c = env.el('editConflicts'); return c ? c.innerHTML : null; },
+    logLines() { return env.el('loadLog').children.map(function (row) { return row.textContent; }); },
     go(hash) { env.location.hash = hash; return app.route(); } // route's promise: it resolves once the lazy read of the new page has landed
   };
 }
@@ -669,7 +671,7 @@ test('a folder switch that fails to load does not redirect saves to the new fold
   const bad = [];
   const id = (w.env.pickOpts || {}).id || '';
   check(bad, /^w[0-9a-z]{1,31}$/.test(id), 'picker id must be a short token (Chrome caps ids at 32 chars): ' + JSON.stringify(id));
-  check(bad, w.env.label === w.app.handle, 'topbar says folder ' + w.env.label + ' and shows ' + JSON.stringify(w.screen()) + ', but edits go to folder ' + w.app.handle);
+  check(bad, (w.env.label === 'bundled' ? null : w.env.label) === w.app.handle, 'topbar says folder ' + w.env.label + ' and shows ' + JSON.stringify(w.screen()) + ', but edits go to folder ' + w.app.handle);
   await w.app.openEditor();
   if (w.editor()) { w.editor().value = 'edited'; await w.app.saveEditor(); }
   check(bad, textOf(treeB['Home.md']) === 'B home', 'B/Home.md on disk is now ' + JSON.stringify(textOf(treeB['Home.md'])));
@@ -1050,13 +1052,12 @@ t('with no editor open, the newer pick still wins', async function () {
 t('a slow folder pick that lands after the user started a draft does not close the draft', async function () {
   const treeA = { 'Home.md': page('A home') }; const a = fakeFolder('A', treeA);
   const b = fakeFolder('B', { 'Home.md': page('B home') });
-  let stall; const stalled = new Promise(function (r) { stall = r; });
-  b.ctl.slowStat = async function (p) { if (p === 'Home.md') await stalled; }; // a pick is only slow when the walk hangs, and the walk is all stats now
+  const listing = holdFirstWalk(b);
   const w = makeApp({ hash: '#Home' }); await w.app.start(a.root);
   w.env.pick = async function () { return b.root; };
   const slow = w.app.chooseFolder(); await settle();
   await w.app.openEditor(); w.editor().value = 'draft A';
-  stall(); await slow; await settle();
+  listing.release(); await slow; await settle();
   const bad = [];
   check(bad, w.editor() && w.editor().value === 'draft A', 'draft: ' + (w.editor() ? w.editor().value : 'gone; screen ' + w.screen()));
   if (w.editor()) await w.app.saveEditor();
@@ -1746,28 +1747,28 @@ t('opening a page while a progress scan is walking leaves the scan count in the 
   return bad;
 });
 
-t('a freshly picked folder shows its top layer while deeper folders are still being read', async function () {
+t('a freshly picked folder shows the layers it has listed while their files are still being statted', async function () {
   const f = fakeFolder('A', { 'Home.md': page('home'), Sub: { 'c.md': page('c'), Deep: { 'd.md': page('d') } } });
   const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.go('#Home');
   const releaseC = holdStat(f, 'Sub/c.md');
   const opening = w.app.chooseFolder(); await settle();
   const bad = [];
   check(bad, w.app.mode === 'live' && /home/.test(w.screen()), 'mid-walk: mode ' + w.app.mode + ', screen ' + w.screen());
-  check(bad, Object.keys(w.app.pages).join() === 'Home', 'pages listed mid-walk: ' + Object.keys(w.app.pages).join());
-  check(bad, w.app.dirs.join() === 'Sub', 'folders listed mid-walk: ' + w.app.dirs.join());
+  check(bad, Object.keys(w.app.pages).sort().join() === 'Home,Sub/c', 'pages listed mid-walk: ' + Object.keys(w.app.pages).sort().join());
+  check(bad, w.app.dirs.join() === 'Sub,Sub/Deep', 'folders listed mid-walk: ' + w.app.dirs.join());
   releaseC(); await opening; await settle();
   check(bad, Object.keys(w.app.pages).sort().join() === 'Home,Sub/Deep/d,Sub/c', 'pages after the walk: ' + Object.keys(w.app.pages).sort().join());
   check(bad, !!w.app.stamp, 'the finished walk left no stamp for the poll to compare');
   return bad;
 });
 
-t('a deep-linked page shows as soon as its own folder is read, while a sibling folder is still being read', async function () {
-  const f = fakeFolder('A', { 'Home.md': page('home'), Other: { 'o.md': page('o') }, Sub: { Deep: { 'd.md': page('deep text') } } });
+t('a deep-linked page shows as soon as its layer is listed, while a file next to it is still being statted', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), Other: { 'o.md': page('o') }, Sub: { Deep: { 'd.md': page('deep text'), 'e.md': page('e') } } });
   const w = makeApp({ hash: '#Sub/Deep/d' }); w.env.pick = async function () { return f.root; }; w.go('#Sub/Deep/d');
-  const releaseO = holdStat(f, 'Other/o.md');
+  const releaseO = holdStat(f, 'Sub/Deep/e.md');
   const opening = w.app.chooseFolder(); await settle();
   const bad = [];
-  check(bad, /deep text/.test(w.screen()), 'screen while Other is still being read: ' + w.screen());
+  check(bad, /deep text/.test(w.screen()), 'screen while Sub/Deep/e.md is still being statted: ' + w.screen());
   releaseO(); await opening;
   return bad;
 });
@@ -2157,7 +2158,7 @@ t('a live page asks the folder for an image only as it shows it, blank while wai
   const f = fakeFolder('KB', tree);
   const IMAGES = { 'Guides/pic.png': {}, 'Guides/deep space.png': {} }; // what the scan leaves behind now: the name, nothing else
   let reads = 0;
-  const api = (0, eval)('(function (IMAGES, mode, liveHandle, fileToDataURI) {' + ['fixMdLinks', 'absPath', 'normalizeParts', 'decodeLinkRef', 'imageBytes', 'fileAt'].map(grab).join('\n') + '; return { fixMdLinks: fixMdLinks }; })')(
+  const api = (0, eval)('(function (IMAGES, mode, liveHandle, fileToDataURI) { let loadLog = [], loadLogOpen = false;' + ['fixMdLinks', 'absPath', 'normalizeParts', 'decodeLinkRef', 'imageBytes', 'fileAt', 'loadLogMax', 'logStep', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '; return { fixMdLinks: fixMdLinks }; })')(
     IMAGES, 'live', f.root, async function (file, name) { reads++; return 'data:' + file.bytes.toString('utf8'); }); // the real fileToDataURI needs a FileReader; the stub stands in with the same signature
   const mk = function (s) { const im = { src: s, getAttribute: function (k) { return k === 'src' ? im.src : null; }, removeAttribute: function (k) { if (k === 'src') im.src = ''; } }; return im; };
   const a = mk('pic.png'), b = mk('deep%20space.png'), gone = mk('elsewhere.png'); // a page in Guides/ showing a plain name, a spaced name, and an image the folder does not even have
@@ -2296,6 +2297,122 @@ t('a user badge colour from config.js gets pill CSS injected so it really shows'
   (0, eval)('(function (window, document) { ' + grab('injectBadgeColors') + '; injectBadgeColors(); })')({ MditExtras: { badgeCustomColors: function () { return {}; } } }, qdoc);
   (0, eval)('(function (window, document) { ' + grab('injectBadgeColors') + '; injectBadgeColors(); })')({}, qdoc);
   check(bad, quiet.length === 0, 'a style tag was injected even though there are no user colours (or no MditExtras at all)');
+  return bad;
+});
+
+function logged(line) { const m = /^(.+?)  (.+?)  (\d+ ms|not finished)(?:  (.+))?$/.exec(line); return m ? { step: m[1] + ' ' + m[2], time: m[3], note: m[4] || '' } : { step: 'UNPARSED ' + line }; }
+function ioSteps(w) { return w.logLines().map(logged).filter(function (l) { return /^(list|stat|read|UNPARSED)/.test(l.step); }); }
+t('load log: opening a folder lists each folder listing, file stat and page read in the order they ran', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('v1'), notes: { 'a.md': page('four') } });
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
+  const bad = [];
+  check(bad, w.hidden('loadLogBox'), 'the log panel is open before anyone asked for it');
+  w.app.showLoadLog();
+  check(bad, !w.hidden('loadLogBox'), 'the log panel did not open');
+  const io = ioSteps(w), steps = io.map(function (l) { return l.step; });
+  const want = ['list folder /', 'stat file Home.md', 'list folder notes', 'stat file notes/a.md', 'read page Home.md'];
+  check(bad, JSON.stringify(steps) === JSON.stringify(want), 'logged steps: ' + JSON.stringify(steps));
+  check(bad, io.every(function (l) { return / ms$/.test(l.time); }), 'a finished step shows no duration: ' + JSON.stringify(io));
+  check(bad, io.length === 5 && io[3].note === '4 bytes' && io[4].note === '2 bytes', 'sizes: ' + JSON.stringify(io));
+  w.app.hideLoadLog();
+  check(bad, w.hidden('loadLogBox'), 'the log panel did not close');
+  return bad;
+});
+
+t('load log: a read that has not come back shows as not finished, and gets its duration once it lands', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('v1') }); f.ctl.hold.add('Home.md');
+  const w = makeApp({ hash: '#Home' }); const started = w.app.start(f.root); await settle();
+  const bad = [];
+  w.app.showLoadLog();
+  const stuck = ioSteps(w).pop();
+  check(bad, stuck.step === 'read page Home.md' && stuck.time === 'not finished', 'while the read hangs: ' + JSON.stringify(stuck));
+  f.releaseAll(); await started;
+  const landed = ioSteps(w).pop();
+  check(bad, landed.step === 'read page Home.md' && / ms$/.test(landed.time), 'after the read landed, with the panel left open: ' + JSON.stringify(landed));
+  return bad;
+});
+
+t('load log: with All text files on, the scan logs the 4 KB sample it takes of each other file, and the full read when one is opened', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('v1'), 'notes.txt': page('hello'), 'blob.dat': page(Buffer.from([0, 1, 2])) });
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  w.app.showLoadLog();
+  const lines = w.logLines();
+  check(bad, lines.some(function (l) { return /^read first 4 KB  notes\.txt  \d+ ms  text$/.test(l); }), 'no sample line for notes.txt: ' + JSON.stringify(lines));
+  check(bad, lines.some(function (l) { return /^read first 4 KB  blob\.dat  \d+ ms  not text$/.test(l); }), 'no sample line for blob.dat: ' + JSON.stringify(lines));
+  check(bad, lines.some(function (l) { return /^read text for search  notes\.txt  \d+ ms  5 bytes$/.test(l); }), 'the search read of the folder on screen is not logged: ' + JSON.stringify(lines));
+  await w.go('#/notes.txt'); await settle();
+  check(bad, w.logLines().some(function (l) { return /^read text file  notes\.txt  \d+ ms  5 bytes$/.test(l); }), 'opening the text file logged no read: ' + JSON.stringify(w.logLines()));
+  return bad;
+});
+
+t('load log: opening a folder from the picker logs the whole walk, the index build and the page render, and the 5 s poll adds nothing', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('v1') });
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; };
+  w.app.loadBundled(); await w.go('#Home'); await w.app.chooseFolder(); await settle();
+  const bad = [];
+  w.app.showLoadLog();
+  const steps = w.logLines().map(logged).map(function (l) { return l.step; });
+  check(bad, steps.indexOf('open folder A') === steps.indexOf('list folder /') - 1, 'the walk is not announced before its first listing: ' + JSON.stringify(steps));
+  check(bad, steps.lastIndexOf('index pages 1 page') > steps.indexOf('stat file Home.md'), 'no index step after the stat: ' + JSON.stringify(steps));
+  check(bad, steps.lastIndexOf('render page Home') > steps.indexOf('read page Home.md') && steps.indexOf('read page Home.md') > 0, 'no render step after the page read: ' + JSON.stringify(steps));
+  check(bad, w.logLines().every(function (l) { return / ms(  |$)/.test(l); }), 'a step is still open after the load: ' + JSON.stringify(w.logLines()));
+  const before = w.logLines().length;
+  await w.app.pollLive(); await settle();
+  check(bad, w.logLines().length === before, 'a poll that found nothing changed wrote ' + (w.logLines().length - before) + ' log lines');
+  return bad;
+});
+
+t('a page over 1 MB is read and shown only up to the first 1 MB, and cannot be opened in the editor', async function () {
+  const big = Buffer.concat([Buffer.from('# Big\n\n'), Buffer.alloc(1500000, 'a'), Buffer.from('THE END')]);
+  const f = fakeFolder('A', { 'Big.md': page(big), 'Small.md': page('small') });
+  const w = makeApp({ hash: '#Big' }); await w.app.start(f.root);
+  const bad = [];
+  check(bad, w.screen().length > 900000 && w.screen().length < 1001000, 'characters on screen: ' + w.screen().length);
+  check(bad, !/THE END/.test(w.screen()), 'the end of the file, past the first 1 MB, is on screen');
+  check(bad, !f.ctl.reads['Big.md'], 'the whole file was read ' + f.ctl.reads['Big.md'] + ' time(s)');
+  w.app.showLoadLog();
+  check(bad, w.logLines().some(function (l) { return /^read page  Big\.md  \d+ ms  first 1,000,000 of 1,500,014 bytes$/.test(l); }), 'log: ' + JSON.stringify(w.logLines()));
+  await w.app.openEditor();
+  check(bad, !w.app.editing, 'the editor opened on a page that is only partly loaded');
+  await w.go('#Small'); await w.app.openEditor();
+  check(bad, !!w.app.editing, 'a small page next to it can no longer be edited');
+  return bad;
+});
+
+t('a freshly picked folder is walked one layer at a time: each layer is listed and on screen before its files are statted, and those land before the next layer is listed', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), Sub: { 'c.md': page('c'), Deep: { 'd.md': page('d') } }, Other: { 'o.md': page('o') } });
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.go('#Home');
+  const releaseHome = holdStat(f, 'Home.md');
+  const opening = w.app.chooseFolder(); await settle();
+  const bad = [];
+  w.app.showLoadLog();
+  check(bad, Object.keys(w.app.pages).join() === 'Home' && w.app.dirs.slice().sort().join() === 'Other,Sub', 'on screen from the listing alone, while the first stat hangs: pages ' + Object.keys(w.app.pages).join() + ', folders ' + w.app.dirs.join());
+  check(bad, !ioSteps(w).some(function (l) { return /^list folder (Sub|Other)/.test(l.step); }), 'the next layer was listed before this layer\'s files were statted: ' + JSON.stringify(ioSteps(w)));
+  const releaseC = holdStat(f, 'Sub/c.md');
+  releaseHome(); await settle();
+  check(bad, Object.keys(w.app.pages).sort().join() === 'Home,Other/o,Sub/c', 'second layer on screen from its listing: ' + Object.keys(w.app.pages).sort().join());
+  check(bad, !ioSteps(w).some(function (l) { return l.step === 'list folder Sub/Deep'; }), 'the third layer was listed while a stat of the second still hangs');
+  releaseC(); await opening; await settle();
+  const walk = ioSteps(w).map(function (l) { return l.step; }).filter(function (s) { return /^(list|stat)/.test(s); });
+  const phases = walk.map(function (s) { const path = s.replace(/^\S+ \S+ /, ''); return s.slice(0, 4) + ' layer ' + (path === '/' ? 0 : path.split('/').length - (s.slice(0, 4) === 'stat' ? 1 : 0)); });
+  const want = ['list layer 0', 'stat layer 0', 'list layer 1', 'list layer 1', 'stat layer 1', 'stat layer 1', 'list layer 2', 'stat layer 2'];
+  check(bad, JSON.stringify(phases) === JSON.stringify(want), 'walk order: ' + JSON.stringify(walk));
+  check(bad, Object.keys(w.app.pages).sort().join() === 'Home,Other/o,Sub/Deep/d,Sub/c' && !!w.app.stamp, 'after the walk: ' + Object.keys(w.app.pages).sort().join() + ', stamp ' + JSON.stringify(w.app.stamp));
+  return bad;
+});
+
+t('a page read from the listing, then rewritten on the share before its stat lands, is shown with the new text once the walk ends', async function () {
+  const tree = { 'Home.md': page('old text') }; const f = fakeFolder('A', tree);
+  let calls = 0, releaseStat;
+  f.ctl.slowStat = function (p) { calls++; return calls === 1 ? new Promise(function (r) { releaseStat = r; }) : null; };
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.go('#Home');
+  const opening = w.app.chooseFolder(); await settle();
+  const bad = [];
+  check(bad, /old text/.test(w.screen()), 'setup: the page should be on screen from the listing while its stat hangs: ' + w.screen());
+  tree['Home.md'].bytes = Buffer.from('new text'); tree['Home.md'].modified = ++clock;
+  releaseStat(); await opening; await settle();
+  check(bad, /new text/.test(w.screen()), 'the old text stayed as the page\'s text under the new file\'s date: ' + w.screen());
   return bad;
 });
 
