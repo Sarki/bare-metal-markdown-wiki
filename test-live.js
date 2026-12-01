@@ -5,7 +5,7 @@ const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
   'applyLive', 'sameTextFiles', 'syncLeave', 'folderOf', 'showPage', 'listDir', 'pageNamed', 'readBeforeItChanged', 'statFile', 'dirsAtOnce', 'wholeWalk', 'nearFocus', 'inTurn', 'walkLayers', 'showLayer', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText',
-  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'loadLogMax', 'logStep', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
+  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'loadLogMax', 'logStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
   const el = env.el, location = env.location, document = env.document, window = env.window || {};
@@ -16,7 +16,7 @@ const factory = (0, eval)(`(function (env) {
   let RAW = [], BUNDLED = Object.create(null), PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], lastRefresh = 0, pollEvery = 5000, scanCache = {}, liveStamp = '', editing = null, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null;
   const setTimeout = function () { return 0; }, clearTimeout = function () {}; // the toast's 2.5s auto-hide must not keep the test process awake
   let landingPage = env.landingPage || '';
-  let loadLog = [], loadLogOpen = false;
+  let loadLog = [], loadLogOpen = false, rereadSteps = null;
   let folderFocus = '', FILES = {}, TEXTRAW = [], showAllText = !!env.showAllText, folderTexts = { folder: null, items: [] }, textRender = null;
   function highlightCode() {} function addCopyButtons() {}
   function closeNav() {} function renderSidebar() {} function renderTags() {} function placeToc() {} function markActive() {}
@@ -114,7 +114,7 @@ function makeApp(opts) {
   opts = opts || {};
   const els = {}; let html = ''; let editorEls = null;
   function mk() {
-    return { innerHTML: '', value: '', textContent: '', scrollTop: 0, children: [], appendChild(child) { this.children.push(child); }, readOnly: false, disabled: false, selectionStart: 0, selectionEnd: 0, scrolledTo: false,
+    return { innerHTML: '', value: '', textContent: '', scrollTop: 0, children: [], appendChild(child) { child.parent = this; this.children.push(child); }, remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }, readOnly: false, disabled: false, selectionStart: 0, selectionEnd: 0, scrolledTo: false,
       classList: (function () { const s = new Set(); return { add(c) { s.add(c); }, remove(c) { s.delete(c); }, toggle(c, on) { if (on === undefined) { if (s.has(c)) s.delete(c); else s.add(c); } else if (on) s.add(c); else s.delete(c); }, has(c) { return s.has(c); } }; })(), // real enough that the loading-note overlay's hidden state can be asserted
       focus() {}, scrollIntoView() { this.scrolledTo = true; }, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; } };
   }
@@ -2158,7 +2158,7 @@ t('a live page asks the folder for an image only as it shows it, blank while wai
   const f = fakeFolder('KB', tree);
   const IMAGES = { 'Guides/pic.png': {}, 'Guides/deep space.png': {} }; // what the scan leaves behind now: the name, nothing else
   let reads = 0;
-  const api = (0, eval)('(function (IMAGES, mode, liveHandle, fileToDataURI) { let loadLog = [], loadLogOpen = false;' + ['fixMdLinks', 'absPath', 'normalizeParts', 'decodeLinkRef', 'imageBytes', 'fileAt', 'loadLogMax', 'logStep', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '; return { fixMdLinks: fixMdLinks }; })')(
+  const api = (0, eval)('(function (IMAGES, mode, liveHandle, fileToDataURI) { let loadLog = [], loadLogOpen = false, rereadSteps = null;' + ['fixMdLinks', 'absPath', 'normalizeParts', 'decodeLinkRef', 'imageBytes', 'fileAt', 'loadLogMax', 'logStep', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '; return { fixMdLinks: fixMdLinks }; })')(
     IMAGES, 'live', f.root, async function (file, name) { reads++; return 'data:' + file.bytes.toString('utf8'); }); // the real fileToDataURI needs a FileReader; the stub stands in with the same signature
   const mk = function (s) { const im = { src: s, getAttribute: function (k) { return k === 'src' ? im.src : null; }, removeAttribute: function (k) { if (k === 'src') im.src = ''; } }; return im; };
   const a = mk('pic.png'), b = mk('deep%20space.png'), gone = mk('elsewhere.png'); // a page in Guides/ showing a plain name, a spaced name, and an image the folder does not even have
@@ -2413,6 +2413,50 @@ t('a page read from the listing, then rewritten on the share before its stat lan
   tree['Home.md'].bytes = Buffer.from('new text'); tree['Home.md'].modified = ++clock;
   releaseStat(); await opening; await settle();
   check(bad, /new text/.test(w.screen()), 'the old text stayed as the page\'s text under the new file\'s date: ' + w.screen());
+  return bad;
+});
+
+function rowsOf(w, step) { return w.logLines().filter(function (l) { return l.indexOf(step + '  ') === 0; }); }
+t('load log: the load that opened the folder stays in the log however often the folder is re-read, and only the latest re-read is kept beside it', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('v1') });
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; };
+  w.app.loadBundled(); await w.go('#Home'); await w.app.chooseFolder(); await settle();
+  w.app.showLoadLog();
+  await w.app.forceRefresh(); await w.app.forceRefresh(); await w.app.forceRefresh(); await settle();
+  const bad = [];
+  check(bad, rowsOf(w, 'open folder').length === 1 && rowsOf(w, 'reread folder').length === 1, 'whole-load rows after three re-reads: ' + JSON.stringify(rowsOf(w, 'open folder').concat(rowsOf(w, 'reread folder'))));
+  check(bad, rowsOf(w, 'list folder').length === 2, 'root listings kept, one for the opening load and one for the latest re-read: ' + rowsOf(w, 'list folder').length);
+  check(bad, w.logLines().indexOf(rowsOf(w, 'open folder')[0]) < w.logLines().indexOf(rowsOf(w, 'reread folder')[0]), 'the opening load is no longer first: ' + JSON.stringify(w.logLines()));
+  const g = fakeFolder('B', { 'Other.md': page('o') }); w.env.pick = async function () { return g.root; };
+  await w.app.chooseFolder(); await settle();
+  check(bad, rowsOf(w, 'open folder').length === 1 && / B /.test(rowsOf(w, 'open folder')[0]) && !rowsOf(w, 'reread folder').length && !w.logLines().some(function (l) { return /Home\.md/.test(l); }), 'after opening another folder the log still holds the old one: ' + JSON.stringify(w.logLines()));
+  return bad;
+});
+
+t('load log: a load that dies and a render that throws are both marked failed, not left unfinished', async function () {
+  const f = fakeFolder('B', { 'Home.md': page('h'), 'Bad.md': page('x') }); f.ctl.failStat.add('Bad.md');
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; };
+  w.app.loadBundled(); await w.go('#Home'); await w.app.chooseFolder(); await settle();
+  w.app.showLoadLog();
+  const bad = [];
+  check(bad, /^open folder  B  \d+ ms  failed$/.test(rowsOf(w, 'open folder')[0] || ''), 'the dead load: ' + JSON.stringify(rowsOf(w, 'open folder')));
+  Object.defineProperty(w.env, 'pageRenders', { get() { return 0; }, set() { throw new Error('render broke'); } });
+  let thrown = false; try { await w.go('#Elsewhere'); } catch (e) { thrown = true; }
+  const last = rowsOf(w, 'render page').pop() || '';
+  check(bad, thrown && /^render page  Elsewhere  \d+ ms  failed$/.test(last), 'the render that threw (thrown: ' + thrown + '): ' + JSON.stringify(last));
+  return bad;
+});
+
+t('a page that grew past 1 MB on the share since it was shown does not open in the editor, and is not read whole to find out', async function () {
+  const tree = { 'Home.md': page('small') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
+  tree['Home.md'].bytes = Buffer.alloc(1200000, 'a'); tree['Home.md'].modified = ++clock;
+  const readsBefore = f.ctl.reads['Home.md'];
+  await w.app.openEditor();
+  const bad = [];
+  check(bad, !w.app.editing, 'the editor opened on a file of 1,200,000 bytes');
+  check(bad, f.ctl.reads['Home.md'] === readsBefore, 'whole-file reads to find that out: ' + (f.ctl.reads['Home.md'] - readsBefore));
+  check(bad, /1,000,000/.test(w.env.el('editNote').textContent), 'no note telling why Edit did nothing: ' + JSON.stringify(w.env.el('editNote').textContent));
   return bad;
 });
 
