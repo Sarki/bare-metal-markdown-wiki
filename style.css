@@ -437,6 +437,10 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
 .tree .grp-body { margin-left: 12px; padding-left: 4px; border-left: 1px solid var(--border); }
 .tree .grp-body > details { margin: 2px 0; }
 .tree details > summary {
+  display: flex;
+  align-items: flex-start;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
   cursor: pointer;
   list-style: none;
   user-select: none;
@@ -454,10 +458,10 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
 .tree details > summary::-webkit-details-marker { display: none; }
 .tree details > summary::before {
   content: '';
-  display: inline-block;
+  flex: none;
   width: 0;
   height: 0;
-  margin: 0 8px 1px 1px;
+  margin: calc(0.8em - 4px) 8px 0 1px;
   border-left: 4px solid currentColor;
   border-top: 3.5px solid transparent;
   border-bottom: 3.5px solid transparent;
@@ -486,7 +490,7 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
 .tree .trow > a { flex: 1 1 auto; min-width: 0; }
 .tree .empty { color: var(--muted); font-size: 13px; padding: 4px 6px; }
 /* live-mode create buttons in the sidebar (renderSidebar's newBtns) */
-.tree .grp-new { float: right; display: inline-flex; gap: 2px; }
+.tree .grp-new { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 1.6em; margin-left: auto; }
 .tree .side-new { display: flex; gap: 4px; padding: 4px 0 2px; }
 .newbtn { background: none; border: 0; padding: 3px; border-radius: 5px; color: var(--muted); cursor: pointer; line-height: 0; }
 .newbtn:hover { background: var(--hover); color: var(--text); }
