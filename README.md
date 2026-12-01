@@ -95,7 +95,9 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   end up live-rendering each other's folder (under `file://` the whole
   computer shares one IndexedDB)
 - The **Bundled** button (shown in live mode) leaves live render and forgets
-  the folder; **Live render** picks one again when you want it back
+  the folder — even mid-walk: a re-read in progress is abandoned and cannot
+  put live render back after you left; **Live render** picks a folder again
+  when you want it back
 - The folder is **checked for changes every 5 seconds** (on a share too slow to
   finish a check in 5 s the gap grows to fit it, up to a minute, so the wiki
   stops queueing walks back to back on a drive that is already busy) and
@@ -116,19 +118,10 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   gets slower
 - A rescan **only re-reads the files that changed**: a file whose timestamp and
   size match what the last scan saw is not touched again. A tool that rewrites
-  a file keeping exactly the same size *and* timestamp would look untouched
-  (compared to the whole second for files known only from the build snapshot,
-  since `data.js` stores seconds); saving from the wiki always busts it, so
-  your own edit is never read back stale. Editing a page still checks the file
-  on disk from scratch every time, so "someone else saved this page" never
-  depends on the cache
-- **Opening a remembered folder starts from the last build**: `data.js` already
-  holds every page's text and timestamp, so that is on screen at once and the
-  first folder walk re-reads only files changed since the build — on a slow
-  share, the difference between walking the whole KB and walking nothing new.
-  A snapshot more than a week old is announced in a pop-up while the folder is
-  re-checked. Picking a folder by hand skips this head start: the picked folder
-  may not be the one `data.js` was built from
+  a file keeping exactly the same size *and* timestamp would look untouched;
+  saving from the wiki always busts it, so your own edit is never read back
+  stale. Editing a page still checks the file on disk from scratch every time,
+  so "someone else saved this page" never depends on the cache
 - **Images are never touched by a scan or a poll** — not even their metadata.
   The walks only *name* the image files the folder listing gives them (that is
   what the editor's image completion lists). A page showing a picture costs one
@@ -218,8 +211,8 @@ Put the wiki on a shared network drive and several people can work on it with
 no server: everyone opens `index.html` from the drive in Chrome or Edge and
 picks the same folder. Each open wiki checks the folder every 5 seconds and
 shows changes made by others (it pauses while the tab is in the background).
-While you are editing, you cannot switch folders (the **Live render** /
-**Bundled** switch is disabled); save or cancel first.
+While you are editing, you cannot switch folders: the **Bundled** button
+disappears for as long as the editor is open — save or cancel first.
 
 - While you edit, the wiki checks every 5 seconds whether someone else saved
   the same page. If they did, a banner says so and offers **Merge their changes
