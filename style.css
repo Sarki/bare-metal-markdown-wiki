@@ -858,9 +858,9 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
 /* overlay while a folder is being walked, riding ON the topbar itself: it floats over whatever is on screen (blank or snapshot) and lives as long as the walk */
 #loadNote {
   position: fixed;
-  top: calc((var(--topbar-h) - 1.4em) / 2); /* centered on the topbar's height for the one text line the note is */
+  top: calc((var(--topbar-h) - 45px) / 2); /* the one-line card (22.4px line + 20px padding + 2px border) centered inside the topbar, overlapping nothing else */
   left: 18px;
-  max-width: min(380px, calc(100vw - 36px));
+  max-width: min(500px, calc(100vw - 36px)); /* the longest note line, English or French, fits on one line (482px); narrow windows still wrap */
   padding: 10px 16px;
   background: var(--field);
   border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
