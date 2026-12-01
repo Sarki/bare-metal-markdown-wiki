@@ -249,8 +249,8 @@ const i18nCases = [ // the interface dictionary: language choice, fallbacks, con
   ['the badge menu entries follow the interface language, like their tooltips', function () {
     const els = {}; const el = function (id) { return els[id] || (els[id] = { textContent: '', innerHTML: '', classList: { toggle: function () {}, contains: function () { return false; } } }); };
     const make = (0, eval)('(function (window, el, showDirectoryPicker) { let liveHandle = null, mode = "bundled", showAllText = false, sidebarSort = "title";\n' + [grab('uiDict'), grab('tr'), grab('sidebarOrderSpecs'), grab('offeredOrders'), grab('shownOrder'), grab('fillSortBy'), grab('setMode')].join('\n') + '\nreturn function (m) { liveHandle = m === "live" ? { name: "A" } : null; mode = m; setMode(m); }; })');
-    const shown = function (language, m) { make({ WIKI: { language: language } }, el, function () {})(m); return els.choose.textContent; };
-    return shown('fr', 'bundled') === 'Rendu en direct d’un dossier…' && shown('fr', 'live') === 'Ouvrir un autre dossier…' && shown('en', 'bundled') === 'Live render a folder…' && shown('en', 'live') === 'Open another folder…';
+    const shown = function (language, m) { make({ WIKI: { language: language } }, el, function () {})(m); return els.choose.textContent + ' | ' + els.leave.textContent; };
+    return shown('fr', 'bundled') === 'Rendu en direct d’un dossier… | Revenir au mode embarqué (data.js)' && shown('fr', 'live') === 'Ouvrir un autre dossier… | Revenir au mode embarqué (data.js)' && shown('en', 'bundled') === 'Live render a folder… | Back to bundled (data.js)' && shown('en', 'live') === 'Open another folder… | Back to bundled (data.js)';
   }],
   ['the fr pack covers every en key', function () { const d = uiDict(); return Object.keys(d.en).every(function (k) { return k in d.fr; }); }],
 ];

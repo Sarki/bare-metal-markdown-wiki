@@ -1676,6 +1676,30 @@ t('a text file whose first sample failed is sampled again by the next scan and l
   return bad;
 });
 
+t('a text file sampled by a scan that then failed on another file is listed by the next clean scan', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'notes.txt': page('hello') });
+  f.ctl.failSampleOnce.add('notes.txt');
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  let failed = false;
+  f.ctl.slowStat = function (p) { if (p === 'Home.md' && !failed) { failed = true; return new Promise(function (res, rej) { setImmediate(function () { setImmediate(function () { rej(new Error('NotReadableError')); }); }); }); } return Promise.resolve(); };
+  const bad = [];
+  check(bad, (await w.app.forceRefresh()) === false, 'the second scan did not fail'); await settle();
+  check(bad, f.ctl.samples['notes.txt'] === 2, 'samples of notes.txt after the failed scan: ' + f.ctl.samples['notes.txt']);
+  f.ctl.slowStat = null;
+  await w.app.forceRefresh(); await settle();
+  check(bad, w.app.files.indexOf('/notes.txt') !== -1, 'not listed after a clean scan: ' + JSON.stringify(w.app.files));
+  return bad;
+});
+
+t('a file whose retried sample turns out binary costs no redraw of the open page', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'blob.bin': page(Buffer.from([0, 1, 2, 3])) });
+  f.ctl.failSampleOnce.add('blob.bin');
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const before = w.env.pageRenders;
+  await w.app.forceRefresh(); await settle();
+  return w.env.pageRenders === before ? [] : ['page renders went ' + before + ' -> ' + w.env.pageRenders];
+});
+
 t('a text file rewritten as binary at another size stops being listed', async function () {
   const tree = { 'Home.md': page('home'), 'notes.txt': page('hello') }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();

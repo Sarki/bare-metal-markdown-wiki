@@ -5628,6 +5628,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     e.className = 'mode' + (m === 'live' ? ' live' : '');
     el('refresh').classList.toggle('hidden', m !== 'live');
     el('leave').classList.toggle('hidden', m !== 'live');
+    el('leave').textContent = tr('btnBundled');
     el('choose').textContent = tr(m === 'live' ? 'btnOpenAnother' : 'btnLive');
     el('choose').classList.toggle('hidden', typeof showDirectoryPicker !== 'function'); // the menu entry stays in live mode too: there it opens another folder
     e.disabled = m !== 'live' && el('choose').classList.contains('hidden');
@@ -5906,7 +5907,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
         if (!entry.page) entry.page = { slug: path.replace(/\.md$/i, ''), path: path, mtime: Math.floor(entry.ms / 1000), src: entry.src };
         live.raw.push(entry.page);
       } else {
-        if (entry.isText === undefined) { try { entry.isText = await looksLikeText(f); live.sampledLate = live.sampledLate || entry === live.prev[path]; } catch (err) {} } // a sample that could not be read is asked for again at the next scan
+        if (entry.isText === undefined) { try { entry.isText = await looksLikeText(f); } catch (err) {} } // a sample that could not be read is asked for again at the next scan
         if (entry.isText) live.texts.push({ path: path, mtime: Math.floor(entry.ms / 1000) });
       }
       if (scan) scan.read(folder);
@@ -5972,7 +5973,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       loadingNote();
       const live = await loadLive(h, null, showProgress ? scanBadge(h.name, function () { return loading === mine; }) : null);
       if (loading !== mine || editing) return false;
-      if (h === liveHandle && live.stamp === liveStamp && !live.sampledLate) return true; // nothing changed: no redraw, so a folder you are browsing survives focus refreshes and live polls
+      if (h === liveHandle && live.stamp === liveStamp && live.texts.length === TEXTRAW.length) return true; // nothing changed: no redraw, so a folder you are browsing survives focus refreshes and live polls
       const sameFolder = h === liveHandle, scroll = sameFolder ? el('content').scrollTop : 0;
       liveHandle = h; applyLive(live); mode = 'live';
       buildIndex(); renderTags(); setMode('live'); showPage(shownPage, sameFolder);
@@ -6362,7 +6363,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     el('clearSearch').title = tr('clearSearch');
     el('mode').title = tr('modeTitle');
     el('refresh').title = tr('refreshTitle'); el('refresh').setAttribute('aria-label', tr('refreshTitle'));
-    el('leave').textContent = tr('btnBundled'); el('leave').title = tr('btnBundledTitle'); el('choose').title = tr('btnLiveTitle');
+    el('leave').title = tr('btnBundledTitle'); el('choose').title = tr('btnLiveTitle');
     el('resizer').title = tr('resizer');
     el('refresh').addEventListener('click', function () { refreshLive(true); });
     window.addEventListener('focus', function () { if (!loading) refreshLive(); }); // re-read live folder when the tab regains focus
