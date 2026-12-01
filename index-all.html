@@ -1109,6 +1109,25 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
   z-index: 25; /* over the topbar (20) and content, under the search panel (30) and toasts (40) */
 }
 @media print { #loadNote { display: none; } }
+.load-log {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  width: min(760px, calc(100vw - 36px));
+  height: min(420px, calc(100vh - var(--topbar-h) - 36px));
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.load-log.hidden { display: none; }
+.load-log-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--border); }
+.load-log-head h2 { margin: 0; font-size: 14px; }
+.load-log pre { flex: 1; margin: 0; padding: 10px 14px; overflow: auto; font: 12px/1.5 var(--mono); color: var(--text); background: none; border: 0; border-radius: 0; }
+@media print { .load-log { display: none; } }
 .edit-alert { position: sticky; top: calc(0px - var(--padt, 0px)); z-index: 10; background: var(--bg); box-shadow: var(--shadow); }
 .edit-alert .btn, .conflict-bar .btn { height: 28px; padding: 0 12px; font-size: 12.5px; text-transform: none; letter-spacing: normal; }
 .edit-alert pre, .conflict pre { margin: 8px 0 0; padding: 8px 10px; max-height: 40vh; overflow: auto; font: 12.5px/1.5 var(--mono); background: var(--code-bg); border-radius: 6px; white-space: pre-wrap; }
@@ -1324,6 +1343,7 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
         <div id="modeMenu" class="mode-menu hidden">
           <button id="choose" class="mode-item hidden" type="button" title="Point the wiki at a folder for live rendering (remembered).">Live render a folder…</button>
           <button id="leave" class="mode-item hidden" type="button" title="Go back to the bundled data.js snapshot. This wiki then forgets the folder until you pick one again.">Back to bundled (data.js)</button>
+          <button id="showLoadLog" class="mode-item" type="button">Load log</button>
         </div>
         <span id="scanNote" class="sr-only" role="status"></span>
       </div>
@@ -1351,6 +1371,13 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
     </main>
   </div>
   <div id="searchResults" class="search-results hidden"></div>
+  <section id="loadLogBox" class="load-log hidden" aria-labelledby="loadLogTitle">
+    <header class="load-log-head">
+      <h2 id="loadLogTitle">Load log</h2>
+      <button id="loadLogClose" class="btn icon-btn" type="button" aria-label="Close">&times;</button>
+    </header>
+    <pre id="loadLog" tabindex="0"></pre>
+  </section>
 
   <!-- vendor (all local; downloaded once, never at runtime) -->
   <script>/*! markdown-it 14.3.3 https://github.com/markdown-it/markdown-it @license MIT */
@@ -4972,6 +4999,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
   let activeTag = '';
   let liveHandle = null;       // FileSystemDirectoryHandle, once connected
   let folderFocus = '';        // the folder of the page or sidebar row last opened: a first walk still in flight reads it, and the path down to it, before the folders waiting their turn
+  let loadLog = [], loadLogOpen = false;
   let liveDirs = [];           // every folder the live scan saw, empty ones included: the sidebar seeds its folder rows from here
   let lastRefresh = 0;         // debounce for focus auto-refresh
   let pollEvery = 5000;        // wait before the next live poll, in ms — pollLive grows it when a stamp walk cannot finish in 5 s
@@ -5012,7 +5040,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
         modeTitle: 'Where pages come from: bundled snapshot (data.js) or a connected live folder',
         themeTitle: 'Theme: %1 (click for %2)', themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark',
         refreshTitle: 'Re-read the connected folder now (live mode)',
-        btnBundled: 'Back to bundled (data.js)', btnOpenAnother: 'Open another folder\u2026', btnBundledTitle: 'Leave live render and go back to the bundled data.js snapshot. This wiki then forgets the folder until you pick one again.',
+        btnBundled: 'Back to bundled (data.js)', btnLoadLog: 'Load log', btnOpenAnother: 'Open another folder\u2026', btnBundledTitle: 'Leave live render and go back to the bundled data.js snapshot. This wiki then forgets the folder until you pick one again.',
         btnLive: 'Live render a folder\u2026', btnLiveTitle: 'Point the wiki at your markdown folder for live rendering (one-time, remembered).',
         resizer: 'Drag to resize the sidebar',
         linkedFrom: 'Linked from', notFound: 'Not found', noPageAt: 'No page at',
@@ -5063,7 +5091,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
         modeTitle: 'D\u2019où viennent les pages : instantan\u00e9 embarqu\u00e9 (data.js) ou dossier en direct connect\u00e9',
         themeTitle: 'Th\u00e8me : %1 (cliquer pour %2)', themeSystem: 'Syst\u00e8me', themeLight: 'Clair', themeDark: 'Sombre',
         refreshTitle: 'Relire le dossier connect\u00e9 maintenant (mode en direct)',
-        btnBundled: 'Revenir au mode embarqu\u00e9 (data.js)', btnOpenAnother: 'Ouvrir un autre dossier\u2026', btnBundledTitle: 'Quitter le rendu en direct et revenir \u00e0 l\u2019instantan\u00e9 data.js. Le wiki oublie alors le dossier jusqu\u2019\u00e0 ce que vous en re-choisissiez un.',
+        btnBundled: 'Revenir au mode embarqu\u00e9 (data.js)', btnLoadLog: 'Journal de chargement', btnOpenAnother: 'Ouvrir un autre dossier\u2026', btnBundledTitle: 'Quitter le rendu en direct et revenir \u00e0 l\u2019instantan\u00e9 data.js. Le wiki oublie alors le dossier jusqu\u2019\u00e0 ce que vous en re-choisissiez un.',
         btnLive: 'Rendu en direct d\u2019un dossier\u2026', btnLiveTitle: 'Pointer le wiki vers votre dossier markdown pour le rendu en direct (une seule fois, m\u00e9moris\u00e9).',
         resizer: 'Faire glisser pour redimensionner la barre lat\u00e9rale',
         linkedFrom: 'Li\u00e9 depuis', notFound: 'Introuvable', noPageAt: 'Aucune page \u00e0',
@@ -5183,6 +5211,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
 
   // ---------- index ----------
   function buildIndex() {
+    const indexing = logStep('index pages', RAW.length + (RAW.length === 1 ? ' page' : ' pages'));
     PAGES = Object.create(null); STEM = Object.create(null);
     RAW.forEach(function (p) {
       const fm = parseFrontmatter(p.src !== undefined ? p.src : (BUNDLED[p.slug] || '')); // a live page nobody opened yet is indexed from the last build, so titles, tags and the search box keep answering for the whole KB — build.sh is what makes that copy fresh
@@ -5204,6 +5233,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       const cut = t.path.lastIndexOf('/'), name = t.path.slice(cut + 1), dot = name.lastIndexOf('.');
       FILES['/' + t.path] = { key: '/' + t.path, path: t.path, folder: cut < 0 ? '' : t.path.slice(0, cut), name: name, title: name, ext: dot > 0 ? name.slice(dot + 1).toLowerCase() : '', mtime: t.mtime };
     });
+    endStep(indexing);
   }
   const WIKI_LINK_RE = /\[\[([^\]|\n]+?)(?:\|([^\]\n]+?))?\]\]/g;
   function outLinks(p) {
@@ -5419,9 +5449,10 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       tocHtml = ''; el('backlinks').innerHTML = ''; placeToc();
       return;
     }
-    page.innerHTML = renderMarkdown(p.content);
+    const cut = p.fullBytes > heavyTextBytes;
+    page.innerHTML = (cut ? '<p class="meta">This page is ' + p.fullBytes.toLocaleString() + ' bytes; only the first ' + heavyTextBytes.toLocaleString() + ' are shown, and it cannot be edited here.</p>' : '') + renderMarkdown(p.content);
     page.insertAdjacentHTML('afterbegin', crumbHtml(slug + '.md'));
-    if (mode === 'live' && editButton) { // the Edit button rides the crumb line; the notice below it is a full-width box, not breadcrumb text
+    if (mode === 'live' && editButton && !cut) { // the Edit button rides the crumb line; the notice below it is a full-width box, not breadcrumb text
       page.querySelector('.breadcrumbs').insertAdjacentHTML('beforeend', '<button class="btn edit-btn btn--blue" type="button" data-edit="open"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 13.5l.6-2.8 8-8 2.2 2.2-8 8zM10.6 3.2l2.2 2.2" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>' + tr('edit') + '</button>');
       page.querySelector('.breadcrumbs').insertAdjacentHTML('afterend', '<span id="editNote" class="edit-note" role="status" aria-live="polite"></span>');
     }
@@ -5441,7 +5472,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     let f = null, text = null;
     try {
       f = await (await fileAt(h, file.path)).getFile();
-      text = f.size > heavyTextBytes ? new TextDecoder().decode(await f.slice(0, heavyTextBytes).arrayBuffer(), { stream: true }) : await f.text();
+      text = await logged('read text file', file.path, function () { return cappedText(f); }, function () { return readNote(f); });
     } catch (e) { text = null; }
     if (textRender !== mine || shownPage !== key || liveHandle !== h || editing) return;
     if (text === null) { page.innerHTML = crumbHtml(file.path) + '<p>Could not read <code>' + escapeHtml(file.path) + '</code>.</p>'; return; }
@@ -5468,7 +5499,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     const recent = slugs.map(function (s) { return PAGES[s]; }).sort(function (a, b) { return b.mtime - a.mtime; }).slice(0, 8);
     let html = '<h1>' + (activeTag ? tr('tagPrefix') + escapeHtml(activeTag) : tr('home')) + '</h1>';
     html += '<h2>' + tr('recent') + '</h2><ul class="recent">' + recent.map(function (p) {
-      return '<li><a href="#' + encodeURIComponent(p.slug) + '">' + escapeHtml(p.title) + '</a> <span class="meta">' + new Date(p.mtime * 1000).toLocaleDateString() + '</span></li>';
+      return '<li><a href="#' + encodeURIComponent(p.slug) + '">' + escapeHtml(p.title) + '</a> <span class="meta">' + (p.mtime ? new Date(p.mtime * 1000).toLocaleDateString() : '') + '</span></li>';
     }).join('') + '</ul>';
     html += '<h2>' + tr('allPages') + '</h2>';
     Object.keys(byFolder).sort().forEach(function (f) {
@@ -5614,7 +5645,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     const files = Object.keys(FILES).map(function (k) { return FILES[k]; }).filter(function (file) { return file.folder === folder; });
     for (const file of files) {
       let text = null;
-      try { const f = await (await fileAt(h, file.path)).getFile(); text = f.size > heavyTextBytes ? '' : await f.text(); }
+      try { const f = await (await fileAt(h, file.path)).getFile(); text = f.size > heavyTextBytes ? '' : await logged('read text for search', file.path, function () { return f.text(); }, function () { return bytesNote(f); }); }
       catch (e) { text = null; }
       if (folderTexts !== mine || liveHandle !== h) return;
       if (text !== null) mine.items.push({ key: file.key, crumb: (folder ? folder + ' / ' : '') + file.name, haystack: (file.name + ' ' + text).toLowerCase(), plain: text.replace(/\s+/g, ' ') });
@@ -5646,6 +5677,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     el('refresh').classList.toggle('hidden', m !== 'live');
     syncLeave();
     el('leave').textContent = tr('btnBundled');
+    el('showLoadLog').textContent = el('loadLogTitle').textContent = tr('btnLoadLog');
     el('choose').textContent = tr(m === 'live' ? 'btnOpenAnother' : 'btnLive');
     el('choose').classList.toggle('hidden', typeof showDirectoryPicker !== 'function'); // the menu entry stays in live mode too: there it opens another folder
     e.disabled = m !== 'live' && el('choose').classList.contains('hidden');
@@ -5685,9 +5717,11 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     syncLeave(); // an editor was maybe just torn down: the Back to bundled entry hidden with it comes back here
     el('page').classList.remove('home');
     if (mode === 'live') { const key = slug || landingPage; const p = PAGES[key]; if (p) { await pageText(p); if (shownPage !== slug || editing || PAGES[key] !== p) return; } } // lazy md (the image pattern): the page you open is read here, the old one stays on screen while the share answers — the wait the liveWarning toast promised; if navigation, an editor or a fresh scan took over meanwhile, whoever won the race paints the screen
+    const rendering = FILES[slug] ? null : logStep('render page', slug || landingPage || 'home');
     if (!slug) { document.title = renderLanding() + ' — ' + wikiName; }
     else if (FILES[slug]) { renderTextFile(slug, sameFolderRedraw); document.title = FILES[slug].name + ' — ' + wikiName; }
     else { renderPage(slug); document.title = titleOf(slug) + ' — ' + wikiName; }
+    endStep(rendering);
     const onScreen = slug || (landingPage && PAGES[landingPage] ? landingPage : '');
     loadFolderTexts(PAGES[onScreen] ? PAGES[onScreen].folder : FILES[onScreen] ? FILES[onScreen].folder : '');
     renderSidebar(); // re-renders with the active page's folder chain open; ends with markActive()
@@ -5707,16 +5741,43 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     };
   }
   const share = shareGate(8);
-  async function statOf(e) { await share.take(); try { return await e.getFile(); } finally { share.give(); } }
-  async function readOf(f) { await share.take(); try { return await f.text(); } finally { share.give(); } }
-  async function entriesOf(dir) { await share.take(); try { const a = []; for await (const e of dir.values()) a.push(e); return a; } finally { share.give(); } } // the whole listing first, so the per-file calls after it can all be in flight
+  const loadLogMax = 20000;
+  function logStep(what, path) {
+    if (path === undefined) return null;
+    const step = { what: what, path: path || '/', at: Date.now() };
+    loadLog.push(step);
+    if (loadLog.length > loadLogMax) {
+      const oldestFinished = loadLog.findIndex(function (s) { return s.ms !== undefined; });
+      const dropped = loadLog.splice(Math.max(oldestFinished, 0), 1)[0];
+      if (dropped.row) dropped.row.remove();
+    }
+    if (loadLogOpen) addLogRow(step);
+    return step;
+  }
+  function endStep(step, note) { if (!step) return; step.ms = Date.now() - step.at; step.note = note; if (step.row) step.row.textContent = stepText(step); }
+  function stepText(s) { return s.what + '  ' + s.path + '  ' + (s.ms === undefined ? 'not finished' : s.ms + ' ms') + (s.note ? '  ' + s.note : ''); }
+  function addLogRow(step) { step.row = document.createElement('div'); step.row.textContent = stepText(step); el('loadLog').appendChild(step.row); }
+  async function logged(what, path, work, noteOf) {
+    const step = logStep(what, path);
+    try { const result = await work(); endStep(step, step && noteOf ? noteOf(result) : ''); return result; }
+    catch (e) { endStep(step, 'failed'); throw e; }
+  }
+  function showLoadLog() { loadLogOpen = true; el('loadLogBox').classList.remove('hidden'); loadLog.forEach(function (s) { if (!s.row) addLogRow(s); }); }
+  function hideLoadLog() { loadLogOpen = false; el('loadLogBox').classList.add('hidden'); }
+  function bytesNote(f) { return f.size.toLocaleString('en-US') + ' bytes'; }
+  async function cappedText(f) { return f.size > heavyTextBytes ? new TextDecoder().decode(await f.slice(0, heavyTextBytes).arrayBuffer(), { stream: true }) : f.text(); }
+  function readNote(f) { return f.size > heavyTextBytes ? 'first ' + heavyTextBytes.toLocaleString('en-US') + ' of ' + bytesNote(f) : bytesNote(f); }
+  async function onShare(what, logPath, work, noteOf) { await share.take(); try { return await logged(what, logPath, work, noteOf); } finally { share.give(); } }
+  async function statOf(e, logPath) { return onShare('stat file', logPath, function () { return e.getFile(); }, bytesNote); }
+  async function readOf(f, logPath) { return onShare('read page', logPath, function () { return cappedText(f); }, function () { return readNote(f); }); }
+  async function entriesOf(dir, logPath) { return onShare('list folder', logPath, async function () { const a = []; for await (const e of dir.values()) a.push(e); return a; }, function (a) { return a.length + (a.length === 1 ? ' entry' : ' entries'); }); } // the whole listing first, so the per-file calls after it can all be in flight
   function stampOf(dirs, files) { // sorted, so two walks — or one folder listing that comes back in another order — can never look like a change; the stat walk and the content walk share this, so their stamps cannot drift apart
     const parts = dirs.concat(Object.keys(files).map(function (p) { return p + ':' + files[p].ms; }));
     return parts.sort().join('\n') + '\n';
   }
   async function loadLive(handle, scan, walk) {
     const header = stampHeader();
-    const live = { stamp: '', raw: [], images: Object.create(null), texts: [], dirs: [], cache: Object.create(null), prev: handle === liveHandle ? scanCache : Object.create(null), prevImg: handle === liveHandle ? IMAGES : Object.create(null) }; // prev is the last scan's record of every md file; prevImg keeps the image entries' already-read bytes across a rescan
+    const live = { stamp: '', raw: [], images: Object.create(null), texts: [], dirs: [], cache: Object.create(null), pageAt: Object.create(null), prev: handle === liveHandle ? scanCache : Object.create(null), prevImg: handle === liveHandle ? IMAGES : Object.create(null) }; // prev is the last scan's record of every md file; prevImg keeps the image entries' already-read bytes across a rescan
     await walkLayers(handle, live, scan, walk || wholeWalk);
     live.dirs.sort();
     live.raw.sort(function (a, b) { return a.slug < b.slug ? -1 : 1; }); // a concurrent walk finishes files in whatever order the share answers, so the index is put back in slug order: search order and ambiguous wikilinks stay the same from one scan to the next
@@ -5887,90 +5948,90 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
   const imgExtRe = extRe(WIKI.imageExts); // bundled mode has no filter at all — the browser paints any format it supports
   const chromeSaveTempFile = /\.crswap$/i;
   function listsAsText(path) { return showAllText && !/\.md$/i.test(path) && !chromeSaveTempFile.test(path) && !/(^|\/)\./.test(path); }
-  async function watchedFile(entry, path) {
-    if (/\.md$/i.test(path)) return statOf(entry);
-    try { return await statOf(entry); } catch (e) { return null; }
+  async function watchedFile(entry, path, logPath) {
+    if (/\.md$/i.test(path)) return statOf(entry, logPath);
+    try { return await statOf(entry, logPath); } catch (e) { return null; }
   }
-  async function looksLikeText(f) { await share.take(); try { return isTextSample(new Uint8Array(await f.slice(0, 4096).arrayBuffer())); } finally { share.give(); } }
+  async function looksLikeText(f, logPath) { return onShare('read first 4 KB', logPath, async function () { return isTextSample(new Uint8Array(await f.slice(0, 4096).arrayBuffer())); }, function (isText) { return isText ? 'text' : 'not text'; }); }
   function isTextSample(bytes) {
     if (bytes.indexOf(0) !== -1) return false;
     try { new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: true }); return true; } catch (e) { return false; }
   }
   const fileExtRe = extRe(WIKI.fileExts, 'zip|tar|gz|tgz|bz2|xz|7z|rar|msg|eml|xls|xlsx|doc|docx|csv|pdf'); // extensions offered as attachments: bundled hrefs point straight at the articles/ files, live mode reads the bytes only when the link is clicked
-  // both walks share this filter, so the stamp and the content can never disagree about what counts; images are deliberately out — see walkDir and imageBytes
+  // both walks share this filter, so the stamp and the content can never disagree about what counts; images are deliberately out — see listDir and imageBytes
   function isIndexed(path) { return /\.md$/i.test(path) || listsAsText(path); }
-  async function walkDir(handle, prefix, live, scan) { // the content walk: one stat per indexed file and no page text — md text is read at view time (pageText), images are only named here: no stat, no read, the walk never touches their bytes
-    const folder = prefix.slice(0, -1), subs = [];
+  async function listDir(dir, live, scan) {
+    const folder = dir.prefix.slice(0, -1), listed = { prefix: dir.prefix, folder: folder, subs: [], files: [] };
     if (scan) scan.enter(folder);
-    await Promise.all((await entriesOf(handle)).map(async function (e) { // every entry starts at once; the gate keeps the share at 8 ops, so nesting folders cannot multiply the load
-      const path = prefix + e.name;
-      if (e.kind === 'directory') { live.dirs.push(path); subs.push({ handle: e, prefix: path + '/' }); return; } // walkLayers decides when each one is read
+    (await entriesOf(dir.handle, folder)).forEach(function (e) {
+      const path = dir.prefix + e.name;
+      if (e.kind === 'directory') { live.dirs.push(path); listed.subs.push({ handle: e, prefix: path + '/' }); return; }
       if (imgExtRe.test(e.name)) live.images[path] = live.prevImg[path] || {}; // the listing already gave the name, so an image costs nothing to know about: it lands in the list the editor completes from, and an entry read by a page earlier keeps its bytes across the rescan
       if (!isIndexed(path)) return;
-      const f = await watchedFile(e, path);
-      if (!f) return;
-      const hit = live.prev[path];
-      const entry = hit && hit.ms === f.lastModified && hit.size === f.size ? hit : { ms: f.lastModified, size: f.size }; // size joins the timestamp: a share that rounds mtimes still busts the cache on a rewrite; a changed file also loses the src its page carried, so the next view of it re-reads from disk
-      live.cache[path] = entry;
-      if (/\.md$/i.test(path)) {
-        if (!entry.page) entry.page = { slug: path.replace(/\.md$/i, ''), path: path, mtime: Math.floor(entry.ms / 1000) }; // no src until pageText brings one: the whole-KB scan costs one stat per page, never a read
-        live.raw.push(entry.page);
-      } else {
-        if (entry.isText === undefined) { try { entry.isText = await looksLikeText(f); } catch (err) {} } // a sample that could not be read is asked for again at the next scan
-        if (entry.isText) live.texts.push({ path: path, mtime: Math.floor(entry.ms / 1000) });
-      }
-      if (scan) scan.count(folder);
-    }));
-    return subs;
+      listed.files.push({ handle: e, path: path });
+      if (/\.md$/i.test(path)) live.pageAt[path] = live.raw.push(live.prev[path] ? live.prev[path].page : pageNamed(path, 0)) - 1;
+    });
+    return listed;
+  }
+  function pageNamed(path, ms) { return { slug: path.replace(/\.md$/i, ''), path: path, mtime: Math.floor(ms / 1000) }; } // no src until pageText brings one: the whole-KB scan costs one stat per page, never a read
+  function readBeforeItChanged(page, f) { return page.readMs !== undefined && (page.readMs !== f.lastModified || page.fullBytes !== f.size); }
+  async function statFile(file, folder, live, scan) { // one stat per indexed file and no page text — md text is read at view time (pageText); images are never statted here
+    const path = file.path, f = await watchedFile(file.handle, path, path);
+    if (!f) return;
+    const hit = live.prev[path];
+    const entry = hit && hit.ms === f.lastModified && hit.size === f.size ? hit : { ms: f.lastModified, size: f.size }; // size joins the timestamp: a share that rounds mtimes still busts the cache on a rewrite; a changed file also loses the src its page carried, so the next view of it re-reads from disk
+    live.cache[path] = entry;
+    if (/\.md$/i.test(path)) {
+      const named = live.raw[live.pageAt[path]];
+      if (!entry.page) { entry.page = hit || readBeforeItChanged(named, f) ? pageNamed(path, entry.ms) : named; entry.page.mtime = Math.floor(entry.ms / 1000); }
+      live.raw[live.pageAt[path]] = entry.page;
+    } else {
+      if (entry.isText === undefined) { try { entry.isText = await looksLikeText(f, path); } catch (err) {} } // a sample that could not be read is asked for again at the next scan
+      if (entry.isText) live.texts.push({ path: path, mtime: Math.floor(entry.ms / 1000) });
+    }
+    if (scan) scan.count(folder);
   }
   const dirsAtOnce = 8;
   const wholeWalk = { alive: function () { return true; }, focus: function () { return ''; }, layer: function () {} };
   function nearFocus(prefix, focus) { return !!focus && ((focus + '/').indexOf(prefix) === 0 || prefix.indexOf(focus + '/') === 0); } // on the way down to the focused folder, or inside it
-  function walkLayers(root, live, scan, walk) { // the walk goes down one layer of folders at a time, so the top of the tree is known after a handful of round-trips; walk.layer fires each time a whole layer, or the focused folder, has been read
-    return new Promise(function (done, fail) {
-      const pending = [{ handle: root, prefix: '', depth: 0 }], unread = [1];
-      let busy = 0, shownDepth = -1, stopped = false;
-      function before(a, b, focus) {
-        const na = nearFocus(a.prefix, focus), nb = nearFocus(b.prefix, focus);
-        return na !== nb ? na : a.depth < b.depth;
+  async function inTurn(folders, walk, work) {
+    const waiting = folders.slice(), results = []; let failed = false;
+    async function worker() {
+      while (waiting.length && !failed && walk.alive()) {
+        const focus = walk.focus(); let best = 0;
+        for (let i = 1; i < waiting.length; i++) if (nearFocus(waiting[i].prefix, focus) && !nearFocus(waiting[best].prefix, focus)) best = i;
+        try { results.push(await work(waiting.splice(best, 1)[0])); } catch (e) { failed = true; throw e; }
       }
-      function next() {
-        if (stopped) return;
-        if (!walk.alive()) { stopped = true; done(); return; }
-        while (busy < dirsAtOnce && pending.length) {
-          const focus = walk.focus(); let best = 0;
-          for (let i = 1; i < pending.length; i++) if (before(pending[i], pending[best], focus)) best = i;
-          read(pending.splice(best, 1)[0]);
-        }
-        if (!busy && !pending.length) { stopped = true; done(); }
-      }
-      function read(dir) {
-        busy++;
-        walkDir(dir.handle, dir.prefix, live, scan).then(function (subs) {
-          busy--; unread[dir.depth]--;
-          subs.forEach(function (sub) { pending.push({ handle: sub.handle, prefix: sub.prefix, depth: dir.depth + 1 }); unread[dir.depth + 1] = (unread[dir.depth + 1] || 0) + 1; });
-          let depth = shownDepth;
-          while (unread[depth + 1] === 0) depth++;
-          const more = busy || pending.length;
-          if (more && !stopped && walk.alive() && (depth > shownDepth || dir.prefix === walk.focus() + '/')) walk.layer(live);
-          shownDepth = depth;
-          next();
-        }, function (e) { stopped = true; fail(e); });
-      }
-      next();
-    });
+    }
+    await Promise.all(Array.from({ length: dirsAtOnce }, worker));
+    return results;
+  }
+  async function walkLayers(root, live, scan, walk) { // one layer of folders at a time: its listings, then walk.layer so the names go on screen, then the stats of its files, and only then the next layer down
+    let layer = [{ handle: root, prefix: '' }];
+    while (layer.length && walk.alive()) {
+      const listed = await inTurn(layer, walk, function (dir) { return listDir(dir, live, scan); });
+      if (!walk.alive()) return;
+      walk.layer(live);
+      await inTurn(listed, walk, async function (folder) {
+        await Promise.all(folder.files.map(function (file) { return statFile(file, folder.folder, live, scan); })); // every file of the folder starts at once; the gate keeps the share at 8 ops
+        if (folder.prefix === walk.focus() + '/' && walk.alive()) walk.layer(live);
+      });
+      if (!walk.alive()) return;
+      layer = [].concat.apply([], listed.map(function (folder) { return folder.subs; }));
+      if (layer.length) walk.layer(live);
+    }
   }
   function pageText(p) { // the lazy md load, imageBytes' pattern: the walk only statted the file, its text is fetched when a page is opened — one read per page per scan generation. A rescan that finds the file changed drops the text, so the next view reads the new one; the 5 s poll is what notices, a stat here would only duplicate it
     if (p.src !== undefined) return Promise.resolve();
     if (p.read) return p.read; // a second view while a read is in flight joins that read instead of hammering the share
-    return p.read = fileAt(liveHandle, p.path).then(function (h) { return h.getFile(); }).then(function (f) { return readOf(f); }).then(function (t) { p.src = t; delete p.read; if (PAGES[p.slug] === p) buildIndex(); }, function () { delete p.read; }); // a newer scan already owns the index, its own view re-reads; gone between the walk and the view: the last-build copy stays on screen and the next poll redraws it away
+    return p.read = fileAt(liveHandle, p.path).then(function (h) { return h.getFile(); }).then(function (f) { p.fullBytes = f.size; p.readMs = f.lastModified; return readOf(f, p.path); }).then(function (t) { p.src = t; delete p.read; if (PAGES[p.slug] === p) buildIndex(); }, function () { delete p.read; }); // a newer scan already owns the index, its own view re-reads; gone between the walk and the view: the last-build copy stays on screen and the next poll redraws it away
   }
   function imageBytes(abs, entry) { // the walk never touches an image, so this is where one shows up: every view of it costs one stat, and the bytes are re-read only when that stat differs from the last view's — a picture someone replaced on the share appears the next time a page shows it, and an unchanged one costs nothing beside the stat; live mode has no articles/ URL to point at
     if (entry.p) return entry.p; // while a call for this image is in flight, the other <img> asking for it joins that one instead of starting another
     const p = fileAt(liveHandle, abs).then(function (h) { return h.getFile(); }).then(function (f) {
       if (entry.src && entry.ms === f.lastModified && entry.size === f.size) return entry.src; // same stat as the last view: what we hold are still its bytes, skip the read
       entry.ms = f.lastModified; entry.size = f.size;
-      return fileToDataURI(f, abs).then(function (uri) { entry.src = uri; return uri; });
+      return logged('read image', abs, function () { return fileToDataURI(f, abs); }, function () { return bytesNote(f); }).then(function (uri) { entry.src = uri; return uri; });
     });
     entry.p = p;
     p.then(function () { delete entry.p; }, function () { delete entry.p; }); // a settled promise would freeze the freshness check, so only a call still in flight is shared
@@ -6022,15 +6083,18 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
   function showLayer(h, soFar) { // what a first walk has read so far goes on screen; the stamp stays empty until the walk is whole, so nothing mistakes this for a finished scan
     const arriving = liveHandle !== h, key = shownPage || landingPage, had = !arriving && !!(PAGES[key] || FILES[key]);
     liveHandle = h; mode = 'live';
+    const showing = logStep('show folder list', soFar.raw.length + ' pages, ' + soFar.dirs.length + ' folders');
     applyLive({ stamp: '', raw: soFar.raw.slice().sort(function (a, b) { return a.slug < b.slug ? -1 : 1; }), images: soFar.images, texts: soFar.texts.slice().sort(function (a, b) { return a.path < b.path ? -1 : 1; }), dirs: soFar.dirs.slice().sort(), cache: soFar.cache });
     buildIndex(); renderTags(); renderSidebar();
     if (arriving) setMode('live');
-    if (!had && (PAGES[key] || FILES[key] || !key)) showPage(shownPage, true);
+    if (arriving || (!had && (PAGES[key] || FILES[key] || !key))) showPage(shownPage, !arriving);
+    endStep(showing);
   }
   async function showFolder(h, showProgress) {
     const firstWalk = h !== liveHandle;
     const mine = loading = { h: h, showProgress: showProgress, firstWalk: firstWalk };
     el('refresh').classList.add('scanning'); // the ↻ turns and changes colour for as long as this scan owns the loading slot
+    const wholeLoad = logStep(firstWalk ? 'open folder' : 'reread folder', h.name);
     try {
       if ((await h.queryPermission({ mode: 'read' })) !== 'granted') return false;
       if (loading !== mine) return false; // the permission check can be a round-trip; if Bundled or another pick took over meanwhile, this walk must not even decorate the screen it no longer owns
@@ -6058,6 +6122,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
         if (n) n.classList.add('hidden');
       }
       if (showProgress && !(loading && loading.showProgress)) setMode(mode);
+      endStep(wholeLoad);
     }
   }
   async function chooseFolder() {
@@ -6278,7 +6343,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
   }
   async function openEditor() {
     const slug = shownPage || landingPage; const p = PAGES[slug]; const h = liveHandle;
-    if (!p || !h || editing) return;
+    if (!p || !h || editing || p.fullBytes > heavyTextBytes) return;
     try {
       if ((await h.requestPermission({ mode: 'readwrite' })) !== 'granted') return;
       const opened = await readForEdit(h, p.path);
@@ -6639,6 +6704,8 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     document.querySelector('.mode-wrap').addEventListener('focusout', function (e) { if (!e.currentTarget.contains(e.relatedTarget)) closeModeMenu(); });
     el('choose').addEventListener('click', function () { closeModeMenu(); chooseFolder(); });
     el('leave').addEventListener('click', function () { closeModeMenu(); leaveLive(); });
+    el('showLoadLog').addEventListener('click', function () { closeModeMenu(); showLoadLog(); });
+    el('loadLogClose').addEventListener('click', hideLoadLog);
     el('sortBy').addEventListener('change', function (e) {
       sidebarSort = e.target.value;
       try { localStorage.setItem('sidebar-sort', sidebarSort); } catch (err) {}
