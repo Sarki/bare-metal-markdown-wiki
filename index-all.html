@@ -6056,6 +6056,9 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       m.el.querySelector('[data-act="1"]').focus();
     });
   }
+  function renameRisks(page, name) {
+    return page ? [tr('riskRenamePage').replace('%1', escapeHtml(name))] : [tr('riskRenameFolder'), tr('riskTab')];
+  }
   function askName(title, okKey, prefill, risks) { // the name modal: Enter accepts, cancel paths resolve null; rename pre-fills the old name and lists its risks
     return new Promise(function (resolve) {
       const body = '<input class="modal-input" type="text" spellcheck="false" aria-label="' + title + '">' + (risks ? '<ul class="modal-risks">' + risks.map(function (r) { return '<li>' + r + '</li>'; }).join('') + '</ul>' : '');
@@ -6444,7 +6447,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       if (m) {
         const page = m.getAttribute('data-ren') === 'page', path = m.getAttribute('data-path') || '';
         const cur = path.split('/').pop();
-        const risks = page ? [tr('riskRenamePage').replace('%1', cur)] : [tr('riskRenameFolder'), tr('riskTab')];
+        const risks = renameRisks(page, cur);
         const nn = await askName(tr(page ? 'renamePageTitle' : 'renameFolderTitle').replace('%1', escapeHtml(cur)), 'renameGo', cur, risks);
         if (!nn || nn === cur) return; // nothing asked for
         const parent = path.lastIndexOf('/') === -1 ? '' : path.slice(0, path.lastIndexOf('/'));
