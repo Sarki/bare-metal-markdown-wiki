@@ -687,6 +687,12 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
 .newbtn:hover { background: var(--hover); color: var(--text); }
 .newbtn[data-del] { color: var(--danger); } /* trash is red like every other destructive control here */
 .newbtn[data-del]:hover { background: var(--danger-soft); color: var(--danger); }
+@media (any-hover: hover) and (any-pointer: fine) {
+  .tree .newbtn svg { width: 16px; height: 16px; }
+  .tree .trow .newbtn, .tree .grp-new .newbtn { opacity: 0; }
+  .tree .trow:hover .newbtn, .tree .trow:focus-within .newbtn,
+  .tree summary:hover .newbtn, .tree summary:focus-within .newbtn { opacity: 1; }
+}
 /* live drag-n-drop: the folder the dragged row would land in gets a dashed outline; the empty tree area means the top level */
 .tree details.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: 8px; }
 .tree.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; }
@@ -5563,8 +5569,8 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     const delBtn = function (kind, p) { // trash can, same inline-SVG style as the + buttons
       return '<button class="newbtn" type="button" data-del="' + kind + '" data-path="' + escapeHtml(p) + '" title="' + escapeHtml(tr(kind === 'page' ? 'delPage' : 'delFolder')) + '" aria-label="' + escapeHtml(tr(kind === 'page' ? 'delPage' : 'delFolder')) + '"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 4.5h9M6.5 3h3M4.5 4.5l.4 8.5h6.2l.4-8.5M6.7 6.5v4.5M9.3 6.5v4.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
     };
-    const renBtn = function (kind, p) { // pencil: rename in place, the same data-path plumbing as the trash
-      return '<button class="newbtn" type="button" data-ren="' + kind + '" data-path="' + escapeHtml(p) + '" title="' + escapeHtml(tr(kind === 'page' ? 'renamePage' : 'renameFolder')) + '" aria-label="' + escapeHtml(tr(kind === 'page' ? 'renamePage' : 'renameFolder')) + '"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 12.5l.6-2.7 7.2-7.2 2.1 2.1-7.2 7.2zM10.2 3.2l2.1 2.1" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+    const renBtn = function (kind, p) { // text cursor in a field: rename in place, the same data-path plumbing as the trash
+      return '<button class="newbtn" type="button" data-ren="' + kind + '" data-path="' + escapeHtml(p) + '" title="' + escapeHtml(tr(kind === 'page' ? 'renamePage' : 'renameFolder')) + '" aria-label="' + escapeHtml(tr(kind === 'page' ? 'renamePage' : 'renameFolder')) + '"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M6 4H3.5a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2H6M10 4h2.5a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H10M8 2.5v11M6.5 2.5h3M6.5 13.5h3" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
     };
     const linkHtml = function (e) {
       const editable = canCreate && !!PAGES[e.key]; // rename, delete and move work on pages only: a text file row stays a plain link
@@ -6640,7 +6646,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       const a = e.target.closest('a[data-slug]');
       if (a && a.dataset.slug === shownPage) { e.preventDefault(); closeNav(); el('content').scrollTo({ top: 0, behavior: 'smooth' }); }
     });
-    el('tree').addEventListener('click', async function (e) { // live-mode sidebar buttons: + creates an empty page (then opens it) or a folder under the button's data-path, the pencil renames one in place, the trash removes one
+    el('tree').addEventListener('click', async function (e) { // live-mode sidebar buttons: + creates an empty page (then opens it) or a folder under the button's data-path, the rename button renames one in place, the trash removes one
       const n = e.target.closest('[data-new]'), d = e.target.closest('[data-del]'), m = e.target.closest('[data-ren]');
       if (!n && !d && !m) return;
       e.preventDefault(); // the folder-row buttons sit inside <summary>: the click must not toggle the folder open/closed
