@@ -3,7 +3,7 @@
 
 const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
-  'applyLive', 'sameTextFiles', 'showPage', 'walkDir', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'isIndexed',
+  'applyLive', 'sameTextFiles', 'syncLeave', 'showPage', 'walkDir', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'isIndexed',
   'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText',
   'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'isTextSample', 'chromeSaveTempFile', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
@@ -12,14 +12,14 @@ const factory = (0, eval)(`(function (env) {
   const showDirectoryPicker = function (o) { env.pickOpts = o; return env.pick(); };
   const imgExtRe = /\\.(png|svg)$/i, wikiName = 'W', dirKey = 'dir /w/';
   const IDB = { get: async function () { return env.remembered; }, set: async function (k) { env.savedKey = k; }, del: async function () { env.forgot = true; } };
-  function loadBundled() { RAW = env.bundled || []; BUNDLED = Object.create(null); RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; }); IMAGES = {}; TEXTRAW = []; } // env.bundled is the stand-in for data.js's PAGES_BUNDLED
+  function loadBundled() { RAW = env.bundled || []; BUNDLED = Object.create(null); RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; }); IMAGES = {}; TEXTRAW = []; folderTexts = { folder: null, items: [] }; } // env.bundled is the stand-in for data.js's PAGES_BUNDLED
   let RAW = [], BUNDLED = Object.create(null), PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], lastRefresh = 0, pollEvery = 5000, scanCache = {}, liveStamp = '', editing = null, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null;
   const setTimeout = function () { return 0; }, clearTimeout = function () {}; // the toast's 2.5s auto-hide must not keep the test process awake
   let landingPage = env.landingPage || '';
   let FILES = {}, TEXTRAW = [], showAllText = !!env.showAllText, folderTexts = { folder: null, items: [] }, textRender = null;
   function highlightCode() {} function addCopyButtons() {}
   function closeNav() {} function renderSidebar() {} function renderTags() {} function placeToc() {} function markActive() {}
-  function setMode(m) { env.label = m === 'live' ? liveHandle.name : 'bundled'; el('mode').textContent = m === 'live' ? 'live · ' + liveHandle.name : 'bundled'; ['refresh', 'leave'].forEach(function (id) { el(id).classList.toggle('hidden', m !== 'live'); }); } // mirrors the real setMode's button states
+  function setMode(m) { env.label = m === 'live' ? liveHandle.name : 'bundled'; el('mode').textContent = m === 'live' ? 'live · ' + liveHandle.name : 'bundled'; el('refresh').classList.toggle('hidden', m !== 'live'); syncLeave(); } // mirrors the real setMode's button states
   function crumbHtml(slug) { return '<nav>' + slug + '</nav>'; }
   function escapeHtml(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
   function outLinks() { return new Set(); }
@@ -953,9 +953,9 @@ t('a save of A that is refused after the user left does not throw and says nothi
 
 function pause(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
 function holdStat(f, path) {
-  let release = null;
-  f.ctl.slowStat = function (p) { return p === path ? new Promise(function (r) { release = r; }) : null; };
-  return function () { f.ctl.slowStat = null; release(); };
+  const waiting = [], others = f.ctl.slowStat; let held = true;
+  f.ctl.slowStat = function (p) { return p === path && held ? new Promise(function (r) { waiting.push(r); }) : others && others(p); };
+  return function () { held = false; waiting.splice(0).forEach(function (r) { r(); }); };
 }
 function holdFirstWalk(f) {
   const orig = f.root.values.bind(f.root); const g = { armed: true, waiters: [], walks: 0 };
@@ -1465,11 +1465,11 @@ t('OPUS-5: a toggle flipped while another folder is loading is corrected by the 
   const treeA = { 'Home.md': page('A home') }; const a = fakeFolder('A', treeA);
   const treeB = { 'diagram.svg': page('<svg></svg>'), 'Slow.md': page('s') }; const b = fakeFolder('B', treeB);
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(a.root); await settle();
-  b.ctl.hold.add('Slow.md');
+  const releaseSlow = holdStat(b, 'Slow.md');
   w.env.pick = async function () { return b.root; };
   const c = w.app.chooseFolder(); await settle();
   w.app.setShowAllText(false); w.app.forceRefresh();
-  b.releaseAll(); await c; await settle();
+  releaseSlow(); await c; await settle();
   const bad = [];
   check(bad, w.app.handle === 'B', 'setup: the switch to B should have landed, folder is ' + w.app.handle);
   await w.app.pollLive(); await settle();
@@ -1482,12 +1482,12 @@ t('SOL-2: Back to bundled during a slow live refresh stays bundled', async funct
   const w = makeApp({ hash: '#Home' }); w.env.bundled = [{ slug: 'Home', mtime: 1, src: 'bundled home' }];
   await w.app.start(f.root); await settle();
   tree['Home.md'] = page('live home v2');
-  f.ctl.hold.add('Slow.md');
+  const releaseSlow = holdStat(f, 'Slow.md');
   const r = w.app.forceRefresh(); await settle();
   w.app.leaveLive();
   const bad = [];
   check(bad, w.env.label === 'bundled' && w.screen().includes('bundled home'), 'setup: right after leaving: ' + w.env.label + ' / ' + w.screen());
-  f.releaseAll(); await r; await settle();
+  releaseSlow(); await r; await settle();
   check(bad, w.app.mode === 'bundled' && w.env.label === 'bundled' && w.screen().includes('bundled home'), 'after the refresh finished: mode ' + w.app.mode + ', badge ' + w.env.label + ', screen ' + w.screen());
   return bad;
 });
@@ -1665,14 +1665,14 @@ t('background re-reads (the 5-second poll and the focus refresh) leave the badge
   const bad = [];
   const badge = function () { return w.env.el('mode').textContent; };
   tree.Sub['c.md'] = page('c v2');
-  f.ctl.hold.add('Sub/c.md');
+  const releasePoll = holdStat(f, 'Sub/c.md');
   const polling = w.app.pollLive(); await settle();
   check(bad, badge() === 'live · A', 'badge during a poll: ' + JSON.stringify(badge()));
-  f.releaseAll(); await polling;
-  f.ctl.hold.add('Sub/c.md');
+  releasePoll(); await polling;
+  const releaseFocus = holdStat(f, 'Sub/c.md');
   const focusing = w.app.forceRefresh(); await settle();
   check(bad, badge() === 'live · A', 'badge during a focus refresh: ' + JSON.stringify(badge()));
-  f.releaseAll(); await focusing;
+  releaseFocus(); await focusing;
   return bad;
 });
 
@@ -1704,6 +1704,45 @@ t('a remembered folder whose scan fails on one file leaves the badge on bundled,
   check(bad, badge() === 'bundled', 'badge right after the failed restore: ' + JSON.stringify(badge()));
   releaseB(); await settle();
   check(bad, badge() === 'bundled', 'badge after the late file finished: ' + JSON.stringify(badge()));
+  return bad;
+});
+
+t('the Back to bundled entry stays hidden when a progress refresh gives way to the editor', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'b.md': page('b') });
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root); await settle();
+  const releaseB = holdStat(f, 'b.md');
+  const refreshing = w.app.forceRefresh(true); await settle();
+  await w.app.openEditor();
+  const bad = [];
+  check(bad, !!w.app.editing, 'setup: the editor did not open');
+  releaseB(); await refreshing; await settle();
+  check(bad, w.hidden('leave'), 'Back to bundled is offered again while the editor is open');
+  return bad;
+});
+
+t('a page read that lands after you moved on leaves the folder\'s text files searchable', async function () {
+  const f = fakeFolder('A', { 'A.md': page('a'), 'B.md': page('b'), 'n.txt': page('needle') });
+  const w = makeApp({ hash: '#B', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  check(bad, w.app.folderTexts.items.length === 1, 'setup: the text file should be searchable: ' + w.app.folderTexts.items.length);
+  f.ctl.hold.add('A.md');
+  const toA = w.go('#A'); await settle();
+  w.go('#B'); await settle();
+  f.releaseAll(); await toA; await settle();
+  check(bad, w.app.folderTexts.items.length === 1, 'searchable text files after the late read: ' + w.app.folderTexts.items.length);
+  return bad;
+});
+
+t('opening a page while a progress scan is walking leaves the scan count in the badge', async function () {
+  const f = fakeFolder('A', scanTree());
+  const w = makeApp({ hash: '#a' }); await w.app.start(f.root); await settle();
+  const releaseC = holdStat(f, 'Sub/c.md');
+  const refreshing = w.app.forceRefresh(true); await settle();
+  await w.go('#b'); await settle();
+  const bad = [];
+  const badge = w.env.el('mode').textContent;
+  check(bad, /^scanning/.test(badge), 'badge after opening a page mid-scan: ' + JSON.stringify(badge));
+  releaseC(); await refreshing;
   return bad;
 });
 
@@ -1846,16 +1885,16 @@ t('picking another folder mid-scan: the first scan stops writing to the badge', 
   const a = fakeFolder('A', scanTree()); const b = fakeFolder('B', { 'Home.md': page('b') });
   const w = makeApp();
   const badge = function () { return w.env.el('mode').textContent; };
-  a.ctl.hold.add('a.md'); a.ctl.hold.add('Sub/c.md');
+  const releaseA = holdStat(a, 'a.md'), releaseC = holdStat(a, 'Sub/c.md');
   w.env.pick = async function () { return a.root; };
   const first = w.app.chooseFolder(); await settle();
   w.env.pick = async function () { return b.root; };
   await w.app.chooseFolder();
   const bad = [];
   check(bad, badge() === 'live · B', 'badge after B opened: ' + JSON.stringify(badge()));
-  a.releaseOne('a.md'); await settle();
+  releaseA(); await settle();
   check(bad, badge() === 'live · B', 'badge while A is still walking: ' + JSON.stringify(badge()));
-  a.releaseAll(); await first;
+  releaseC(); await first;
   check(bad, badge() === 'live · B', 'badge after A gave up: ' + JSON.stringify(badge()));
   return bad;
 });
