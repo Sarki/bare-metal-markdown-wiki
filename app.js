@@ -48,9 +48,10 @@
   // ---------- state ----------
   const WIKI = window.WIKI || {}; // settings live in config.js; every key has a built-in default
   let RAW = [];                 // [{slug, mtime, content}]
+  let BUNDLED = {};             // slug -> data.js text: what titles, tags and the search box answer with for live pages whose text has not been read yet (the lazy read fills the gap, build.sh refreshes this)
   let PAGES = {};               // slug -> {slug,title,folder,tags,mtime,content,links}
   let IMAGES = {};              // "folder/file.png" (KB-root-relative) -> {ms?,size?,src?}: the walks only name the images they list, and imageBytes stats/reads them at view time
-  let scanCache = {};           // path -> {ms,size,...} from the last scan: a file whose timestamp and size match was already read, so a rescan only reads what changed
+  let scanCache = {};           // path -> {ms,size,...} from the last scan plus the page text read so far: a file whose timestamp and size match keeps its entry, so a rescan touches nothing and pageText fills the text at view time
   let STEM = {};                // lowercased filename stem -> [slugs]
   let mode = 'bundled';
   let activeTag = '';
@@ -64,6 +65,7 @@
   let treeOpen = null;         // folders the user opened/closed by hand (path -> bool); survives every sidebar redraw
   let shownPage = '';
   let loading = null;
+  let liveWarned = false;       // the read-from-disk warning rides the first live activation of the page load, once
   let tocHtml = '';            // current page's TOC, injected into the sidebar or rail
   const tocSide = (WIKI.tocSide === 'right') ? 'right' : 'left'; // from the settings in config.js
   const narrowMq = window.matchMedia('(max-width: 760px)'); // drawer breakpoint — keep in sync with the @media block in style.css
@@ -99,7 +101,7 @@
         resizer: 'Drag to resize the sidebar',
         linkedFrom: 'Linked from', notFound: 'Not found', noPageAt: 'No page at',
         home: 'Home', recent: 'Recent', allPages: 'All pages', tagPrefix: 'Tagged: ', noPages: 'No pages yet. Add <code>.md</code> files to <code>articles/</code> and run the build, or use',
-        emptyTree: 'No pages.', loadingFolder: 'Reading your folder\u2026 this can take a while on a network drive.',
+        emptyTree: 'No pages.', loadingFolder: 'Reading your folder\u2026 this can take a while on a network drive.', liveWarning: 'Pages are read straight from the folder when you open them: expect a moment of delay on a slow drive. Titles, tags and search answer from the last build \u2014 run the build script (or open the page) to refresh them.',
         copyCode: 'Copy code snippet', noResults: '\u2014 no results \u2014',
         matchesNote: '%1 matches &mdash; showing the first %2. Edit <code>maxResults</code> in config.js to see more.',
         edit: 'Edit', newPage: 'New page', newFolder: 'New folder',
@@ -150,7 +152,7 @@
         resizer: 'Faire glisser pour redimensionner la barre lat\u00e9rale',
         linkedFrom: 'Li\u00e9 depuis', notFound: 'Introuvable', noPageAt: 'Aucune page \u00e0',
         home: 'Accueil', recent: 'R\u00e9cents', allPages: 'Toutes les pages', tagPrefix: 'Tag\u00e9 : ', noPages: 'Aucune page pour l\u2019instant. Ajoutez des fichiers <code>.md</code> dans <code>articles/</code> et lancez le build, ou utilisez',
-        emptyTree: 'Aucune page.', loadingFolder: 'Lecture de votre dossier\u2026 cela peut \u00eatre long sur un lecteur r\u00e9seau.',
+        emptyTree: 'Aucune page.', loadingFolder: 'Lecture de votre dossier\u2026 cela peut \u00eatre long sur un lecteur r\u00e9seau.', liveWarning: 'Les pages sont lues sur le disque quand vous les ouvrez : comptez un court d\u00e9lai sur un lecteur lent. Titres, tags et recherche r\u00e9pondent avec la derni\u00e8re compilation \u2014 lancez le script de build (ou ouvrez la page) pour les rafra\u00eechir.',
         copyCode: 'Copier le code', noResults: '\u2014 aucun r\u00e9sultat \u2014',
         matchesNote: '%1 r\u00e9sultats \u2014 voici les %2 premiers. Modifiez <code>maxResults</code> dans config.js pour en voir plus.',
         edit: 'Modifier', newPage: 'Nouvelle page', newFolder: 'Nouveau dossier',
@@ -267,7 +269,7 @@
   function buildIndex() {
     PAGES = {}; STEM = {};
     RAW.forEach(function (p) {
-      const fm = parseFrontmatter(p.src);
+      const fm = parseFrontmatter(p.src !== undefined ? p.src : (BUNDLED[p.slug] || '')); // a live page nobody opened yet is indexed from the last build, so titles, tags and the search box keep answering for the whole KB — build.sh is what makes that copy fresh
       const folder = p.slug.indexOf('/') !== -1 ? p.slug.slice(0, p.slug.lastIndexOf('/')) : '';
       const stemFile = p.slug.split('/').pop();
       p.tags = fm.tags; p.folder = folder; p.content = fm.body;
@@ -685,14 +687,16 @@
     try { if (slug) slug = decodeURIComponent(slug); } catch (e) {} // a hand-typed hash like #a% is bad percent-encoding: keep it raw, it just misses every page and the not-found view shows
     if (slug && /^(fn|fnref)-/.test(slug)) return; // in-page footnote anchor
     closeNav(); // picking a page in the drawer closes it
-    showPage(slug);
+    const p = showPage(slug);
     el('content').scrollTop = 0; // hash-only navigation: the browser never resets the article container, so do it here
+    return p; // the lazy read's promise: startup and the tests await it, a plain click ignores it
   }
-  function showPage(slug) {
+  async function showPage(slug) {
     if (editing && editing.cm) editing.cm.toTextArea();
     shownPage = slug; editing = null;
     setMode(mode); // an editor was maybe just torn down: the Bundled button hidden with it comes back here
     el('page').classList.remove('home');
+    if (mode === 'live') { const key = slug || landingPage; const p = PAGES[key]; if (p) { await pageText(p); if (shownPage !== slug || editing || PAGES[key] !== p) return; } } // lazy md (the image pattern): the page you open is read here, the old one stays on screen while the share answers — the wait the liveWarning toast promised; if navigation, an editor or a fresh scan took over meanwhile, whoever won the race paints the screen
     if (!slug) { document.title = renderLanding() + ' — ' + wikiName; }
     else { renderPage(slug); document.title = titleOf(slug) + ' — ' + wikiName; }
     renderSidebar(); // re-renders with the active page's folder chain open; ends with markActive()
@@ -701,6 +705,7 @@
   // ---------- loaders ----------
   function loadBundled() {
     RAW = (window.PAGES_BUNDLED || []).map(function (p) { return { slug: p.slug, mtime: p.mtime, src: b64toUtf8(p.content) }; });
+    BUNDLED = {}; RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; });
     IMAGES = {};
   }
   function shareGate(n) { // n share round-trips at a time, whichever walk asked for them: on a drive where every stat costs 15 ms the only way to speed a scan up is to have several in flight, and past ~16 an SMB share starts thrashing and it only gets slower
@@ -726,7 +731,7 @@
     live.stamp = stampOf(live.dirs, live.cache);
     return live;
   }
-  function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; liveDirs = live.dirs; scanCache = live.cache; }
+  function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; liveDirs = live.dirs; scanCache = live.cache; if (!liveWarned) { liveWarned = true; toast(tr('liveWarning')); } }
   async function folderStamp(dir) {
     const acc = { dirs: [], files: {} };
     await walkStats(dir, '', acc);
@@ -886,19 +891,23 @@
   const fileExtRe = extRe(WIKI.fileExts, 'zip|tar|gz|tgz|bz2|xz|7z|rar|msg|eml|xls|xlsx|doc|docx|csv|pdf'); // extensions offered as attachments: bundled hrefs point straight at the articles/ files, live mode reads the bytes only when the link is clicked
   // both walks share this filter, so the stamp and the content can never disagree about what counts; images are deliberately out — see walkDir and imageBytes
   const isIndexed = function (n) { return /\.md$/i.test(n); };
-  async function walkDir(handle, prefix, live) { // the content walk: one stat per markdown file, contents only for the files changed since the last scan; images are only named here — no stat, no read, the walk never touches their bytes
+  async function walkDir(handle, prefix, live) { // the content walk: one stat per markdown file and nothing else — md text is read at view time (pageText), images are only named here: no stat, no read, the walk never touches their bytes
     await Promise.all((await entriesOf(handle)).map(async function (e) { // every entry starts at once; the gate keeps the share at 8 ops, so nesting folders cannot multiply the load
       const path = prefix + e.name;
       if (e.kind === 'directory') { live.dirs.push(path); return walkDir(e, path + '/', live); } // sibling folders are walked at the same time
       if (!isIndexed(e.name)) { if (imgExtRe.test(e.name)) live.images[path] = live.prevImg[path] || {}; return; } // the listing already gave the name, so an image costs nothing to know about: it lands in the list the editor completes from, and an entry read by a page earlier keeps its bytes across the rescan
       const f = await statOf(e);
       const hit = live.prev[path];
-      const entry = hit && hit.ms === f.lastModified && hit.size === f.size ? hit : { ms: f.lastModified, size: f.size }; // size joins the timestamp: a share that rounds mtimes still busts the cache on a rewrite
+      const entry = hit && hit.ms === f.lastModified && hit.size === f.size ? hit : { ms: f.lastModified, size: f.size }; // size joins the timestamp: a share that rounds mtimes still busts the cache on a rewrite; a changed file also loses the src its page carried, so the next view of it re-reads from disk
       live.cache[path] = entry;
-      if (entry.src === undefined) entry.src = await readOf(f);
-      if (!entry.page) entry.page = { slug: path.replace(/\.md$/i, ''), path: path, mtime: Math.floor(entry.ms / 1000), src: entry.src };
+      if (!entry.page) entry.page = { slug: path.replace(/\.md$/i, ''), path: path, mtime: Math.floor(entry.ms / 1000) }; // no src until pageText brings one: the whole-KB scan costs one stat per page, never a read
       live.raw.push(entry.page);
     }));
+  }
+  function pageText(p) { // the lazy md load, imageBytes' pattern: the walk only statted the file, its text is fetched when a page is opened — one read per page per scan generation. A rescan that finds the file changed drops the text, so the next view reads the new one; the 5 s poll is what notices, a stat here would only duplicate it
+    if (p.src !== undefined) return Promise.resolve();
+    if (p.read) return p.read; // a second view while a read is in flight joins that read instead of hammering the share
+    return p.read = fileAt(liveHandle, p.path).then(function (h) { return h.getFile(); }).then(function (f) { return readOf(f); }).then(function (t) { p.src = t; delete p.read; if (PAGES[p.slug] === p) buildIndex(); }, function () { delete p.read; }); // a newer scan already owns the index, its own view re-reads; gone between the walk and the view: the last-build copy stays on screen and the next poll redraws it away
   }
   function imageBytes(abs, entry) { // the walk never touches an image, so this is where one shows up: every view of it costs one stat, and the bytes are re-read only when that stat differs from the last view's — a picture someone replaced on the share appears the next time a page shows it, and an unchanged one costs nothing beside the stat; live mode has no articles/ URL to point at
     if (entry.p) return entry.p; // while a call for this image is in flight, the other <img> asking for it joins that one instead of starting another
@@ -954,7 +963,7 @@
       if (h === liveHandle && live.stamp === liveStamp) return true; // nothing changed: no redraw, so a folder you are browsing survives focus refreshes and live polls
       const scroll = h === liveHandle ? el('content').scrollTop : 0;
       liveHandle = h; applyLive(live); mode = 'live';
-      buildIndex(); renderTags(); setMode('live'); showPage(shownPage);
+      buildIndex(); renderTags(); setMode('live'); await showPage(shownPage); // awaited so the walking note only drops once the page on screen is actually painted from disk
       el('content').scrollTop = scroll;
       return true;
     } catch (e) { return false; } finally {
@@ -1212,7 +1221,7 @@
     catch (e) { r = { error: e }; }
     if (r.ok) {
       if (loading && loading.h === ed.root) loading = null;
-      if (liveHandle === ed.root && PAGES[ed.slug]) { delete scanCache[ed.path]; PAGES[ed.slug].src = r.version.raw; buildIndex(); liveStamp = null; } // the cache has to forget the file we just wrote: a share that rounds timestamps would otherwise hand the next scan the pre-save text
+      if (liveHandle === ed.root && PAGES[ed.slug]) { delete scanCache[ed.path]; PAGES[ed.slug].src = r.version.raw; buildIndex(); liveStamp = null; } // the entry keeps the saved text as its lazy src (no re-read for the next view), but its stat pair predates our write, so the cache entry itself goes: the next scan rebuilds the file from disk, which is the only way a colleague's overlapping save is ever noticed
     }
     if (editing !== ed) return;
     if (!r.ok) {
