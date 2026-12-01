@@ -5,7 +5,7 @@ const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
   'applyLive', 'sameTextFiles', 'syncLeave', 'folderOf', 'showPage', 'listDir', 'pageNamed', 'readBeforeItChanged', 'statFile', 'dirsAtOnce', 'wholeWalk', 'nearFocus', 'inTurn', 'walkLayers', 'showLayer', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText',
-  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'looseStepsMax', 'logStep', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
+  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'focusClickedFolder', 'looseStepsMax', 'logStep', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
   const el = env.el, location = env.location, document = env.document, window = env.window || {};
@@ -42,6 +42,7 @@ const factory = (0, eval)(`(function (env) {
     loadBundled: loadBundled, showLoadLog: showLoadLog, hideLoadLog: hideLoadLog,
     async boot() { loadBundled(); buildIndex(); setMode(mode); route(); const h = await IDB.get(dirKey); if (h) await showFolder(h, true); },
     forceRefresh(showProgress) { lastRefresh = 0; return refreshLive(showProgress); },
+    clickFolderRow(path, isOpen) { const row = { open: isOpen, getAttribute() { return path; } }; focusClickedFolder({ target: { closest(selector) { return selector === 'summary' ? { parentNode: row } : null; } } }); },
     setShowAllText(on) { showAllText = on; },
     get files() { return Object.keys(FILES); }, get folderTexts() { return folderTexts; }, get mode() { return mode; },
     get editing() { return editing; }, get pages() { return PAGES; }, get handle() { return liveHandle && liveHandle.name; }, get dirs() { return liveDirs; },
@@ -2456,7 +2457,7 @@ t('a page that grew past 1 MB on the share since it was shown does not open in t
   const bad = [];
   check(bad, !w.app.editing, 'the editor opened on a file of 1,200,000 bytes');
   check(bad, f.ctl.reads['Home.md'] === readsBefore, 'whole-file reads to find that out: ' + (f.ctl.reads['Home.md'] - readsBefore));
-  check(bad, /1,000,000/.test(w.env.el('editNote').textContent), 'no note telling why Edit did nothing: ' + JSON.stringify(w.env.el('editNote').textContent));
+  check(bad, w.env.el('editNote').textContent.indexOf((1000000).toLocaleString()) !== -1, 'no note telling why Edit did nothing: ' + JSON.stringify(w.env.el('editNote').textContent));
   return bad;
 });
 
@@ -2661,6 +2662,54 @@ t('load log: a page read of folder A that lands after folder B was opened writes
   const bad = [], stray = w.logLines().filter(function (l) { return /Other\.md/.test(l); });
   check(bad, w.app.handle === 'B', 'setup: handle ' + w.app.handle);
   check(bad, !stray.length, 'rows of folder A in the log of folder B: ' + JSON.stringify(stray) + '; screen: ' + w.screen());
+  return bad;
+});
+
+t('a save made during a first walk does not cut the walk short', async function () {
+  const tree = { 'Home.md': page('home'), Sub: { 'c.md': page('c'), Deep: { 'd.md': page('d'), Deeper: { 'e.md': page('e') } } } };
+  const f = fakeFolder('B', tree);
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.go('#Home');
+  const releaseC = holdStat(f, 'Sub/c.md');
+  const opening = w.app.chooseFolder(); await settle();
+  await w.app.openEditor();
+  const bad = [];
+  check(bad, !!w.app.editing, 'setup: the editor did not open during the first walk');
+  w.editor().value = 'home v2'; await w.app.saveEditor(); await settle();
+  check(bad, !w.app.editing && textOf(tree['Home.md']) === 'home v2', 'setup: the save did not land');
+  releaseC(); await opening; await settle();
+  w.app.showLoadLog();
+  check(bad, Object.keys(w.app.pages).sort().join() === 'Home,Sub/Deep/Deeper/e,Sub/Deep/d,Sub/c', 'pages once the walk\'s held stat is released, before any poll: ' + Object.keys(w.app.pages).sort().join());
+  check(bad, w.noteMsg() === null && !w.env.el('refresh').classList.has('scanning'), 'nothing is reading, yet: note ' + JSON.stringify(w.noteMsg()) + ', refresh spinning ' + w.env.el('refresh').classList.has('scanning'));
+  check(bad, !/abandoned/.test(rowsOf(w, 'open folder')[0]), 'opening load row: ' + JSON.stringify(rowsOf(w, 'open folder')) + '; list rows ' + JSON.stringify(rowsOf(w, 'list folder')));
+  await w.app.pollLive(); await settle();
+  check(bad, Object.keys(w.app.pages).sort().join() === 'Home,Sub/Deep/Deeper/e,Sub/Deep/d,Sub/c' && !!w.app.stamp && w.noteMsg() === null, 'after the next poll: pages ' + Object.keys(w.app.pages).sort().join() + ', stamp ' + !!w.app.stamp + ', note ' + JSON.stringify(w.noteMsg()));
+  check(bad, /home v2/.test(w.screen()), 'screen after the poll: ' + w.screen());
+  return bad;
+});
+
+async function clickOrder(landing) {
+  const tree = { 'Home.md': page('home') };
+  for (let i = 1; i <= 12; i++) tree['F' + (i < 10 ? '0' : '') + i] = { 'p.md': page('p'), S: { 'q.md': page('q') } };
+  const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '', landingPage: landing }); w.env.pick = async function () { return f.root; }; w.go('');
+  const releaseHome = holdStat(f, 'Home.md'); // the root layer is listed and shown, its one stat hangs
+  const opening = w.app.chooseFolder(); await settle();
+  const shown = w.app.dirs.length;
+  w.app.clickFolderRow('F12', false);
+  releaseHome(); await opening; await settle();
+  w.app.showLoadLog();
+  return { shown: shown, screen: w.screen().slice(0, 40), order: rowsOf(w, 'list folder').map(function (l) { return l.split('  ')[1]; }) };
+}
+t('with a landing page on screen, the folder clicked open in the sidebar is listed first in the next layer', async function () {
+  const r = await clickOrder('Home'), bad = [];
+  check(bad, r.shown === 12, 'setup: folders on screen at the click: ' + r.shown);
+  check(bad, r.order[1] === 'F12', 'listing order: ' + r.order.join(' '));
+  return bad;
+});
+t('on the generated home (landingPage \'\'), the folder clicked open in the sidebar is listed first in the next layer', async function () {
+  const r = await clickOrder(''), bad = [];
+  check(bad, r.shown === 12, 'setup: folders on screen at the click: ' + r.shown + ', screen ' + r.screen);
+  check(bad, r.order[1] === 'F12', 'listing order: ' + r.order.join(' '));
   return bad;
 });
 

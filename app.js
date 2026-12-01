@@ -1072,6 +1072,10 @@
   const dirsAtOnce = 8;
   const wholeWalk = { alive: function () { return true; }, focus: function () { return ''; }, layer: function () {} };
   function nearFocus(prefix, focus) { return !!focus && ((focus + '/').indexOf(prefix) === 0 || prefix.indexOf(focus + '/') === 0); } // on the way down to the focused folder, or inside it
+  function focusClickedFolder(e) {
+    const summary = e.target.closest('summary');
+    if (summary && !e.target.closest('button') && !summary.parentNode.open) folderFocus = summary.parentNode.getAttribute('data-path');
+  }
   async function inTurn(folders, walk, work) {
     const waiting = folders.slice(), results = []; let failed = false;
     async function worker() {
@@ -1167,7 +1171,7 @@
     buildIndex(); renderTags(); renderSidebar();
     if (arriving) setMode('live');
     const reached = !key || !!PAGES[key] || !!FILES[key];
-    if (reached && (arriving || !key || PAGES[key] !== pageWas || (!!FILES[key] && !fileWas))) showPage(shownPage, !arriving);
+    if (reached && (arriving || !key || PAGES[key] !== pageWas || (!!FILES[key] && !fileWas))) { const focus = folderFocus; showPage(shownPage, !arriving); if (!arriving) folderFocus = focus; }
     else if (!reached && fromAnotherFolder) { el('page').innerHTML = '<p class="meta">' + tr('loadingFolder') + '</p>'; tocHtml = ''; el('backlinks').innerHTML = ''; placeToc(); }
     });
   }
@@ -1466,7 +1470,7 @@
     try { r = await saveFile(ed.root, ed.path, draftText(ed), ed.version); }
     catch (e) { r = { error: e }; }
     if (r.ok) {
-      if (loading && loading.h === ed.root) loading = null;
+      if (loading && loading.h === ed.root && !loading.firstWalk) loading = null;
       if (liveHandle === ed.root && PAGES[ed.slug]) { const p = PAGES[ed.slug]; delete scanCache[ed.path]; p.fullBytes = new Blob([r.version.raw]).size; if (p.fullBytes > heavyTextBytes) delete p.src; else p.src = r.version.raw; buildIndex(); liveStamp = null; } // the entry keeps the saved text as its lazy src (no re-read for the next view), but its stat pair predates our write, so the cache entry itself goes: the next scan rebuilds the file from disk, which is the only way a colleague's overlapping save is ever noticed
     }
     if (editing !== ed) return;
@@ -1810,10 +1814,7 @@
       const p = e.target.getAttribute('data-path');
       if (p) { treeOpen = treeOpen || Object.create(null); treeOpen[p] = e.target.open; }
     }, true);
-    el('tree').addEventListener('click', function (e) {
-      const summary = e.target.closest('summary');
-      if (summary && !e.target.closest('button') && !summary.parentNode.open) folderFocus = summary.parentNode.getAttribute('data-path');
-    });
+    el('tree').addEventListener('click', focusClickedFolder);
 
     buildIndex();
     renderSidebar(); renderTags(); syncModeGroup();

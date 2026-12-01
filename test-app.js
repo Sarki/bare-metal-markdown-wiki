@@ -192,9 +192,9 @@ const pageFactory = (0, eval)('(function (env) {\n' +
 const cutPage = pageFactory({ page: { slug: 'Big', title: 'Big', folder: '', content: 'x', fullBytes: 209715200 } });
 const wholePage = pageFactory({ page: { slug: 'Big', title: 'Big', folder: '', content: 'x', fullBytes: 900000 } });
 const pageCases = [
-  ['a page over 1 MB says how much of it is shown', /209,715,200/.test(cutPage) && /1,000,000/.test(cutPage)],
+  ['a page over 1 MB says how much of it is shown', cutPage.indexOf((209715200).toLocaleString()) !== -1 && cutPage.indexOf((1000000).toLocaleString()) !== -1],
   ['a page over 1 MB has no Edit button', !/data-edit="open"/.test(cutPage)],
-  ['a page under 1 MB has its Edit button and no size note', /data-edit="open"/.test(wholePage) && !/900,000/.test(wholePage)],
+  ['a page under 1 MB has its Edit button and no size note', /data-edit="open"/.test(wholePage) && wholePage.indexOf((900000).toLocaleString()) === -1],
 ];
 for (const [name, ok] of pageCases) {
   if (!ok) { bad++; console.log('FAIL: page ' + name + ':\n  ' + cutPage.replace(/<svg[\s\S]*?<\/svg>/g, '') + '\n  ' + wholePage.replace(/<svg[\s\S]*?<\/svg>/g, '')); }
