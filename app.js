@@ -953,15 +953,17 @@
     async del(k) { const d = await this.open(); const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); }
   };
   function loadingNote() { // walking a folder on a network drive can take a while; without this the screen just sits blank and looks broken
-    if (!el('page').innerHTML) el('page').innerHTML = '<p class="loading-note">' + tr('loadingFolder') + '</p>';
+    const note = '<p class="loading-note">' + tr('loadingFolder') + '</p>';
+    if (!el('page').innerHTML) { el('page').innerHTML = note; return; }
+    if (el('page').innerHTML.indexOf('loading-note') < 0) el('page').insertAdjacentHTML('afterbegin', note); // snapshot text already on screen: say the walk is running over it — the next render rebuilds the page and drops the note, and a dead walk clears it below
   }
-  async function showFolder(h) {
+  async function showFolder(h, seed) { // seed: only the startup auto-restore passes one — the build snapshot shaping the first scan (snapshotSeed)
     const mine = loading = { h: h };
     el('refresh').classList.add('scanning'); // the ↻ turns and changes colour for as long as this scan owns the loading slot
     try {
       if ((await h.queryPermission({ mode: 'read' })) !== 'granted') return false;
       loadingNote();
-      const live = await loadLive(h);
+      const live = await loadLive(h, seed);
       if (loading !== mine || editing) return false;
       if (h === liveHandle && live.stamp === liveStamp) return true; // nothing changed: no redraw, so a folder you are browsing survives focus refreshes and live polls
       const scroll = h === liveHandle ? el('content').scrollTop : 0;
@@ -969,7 +971,14 @@
       buildIndex(); renderTags(); setMode('live'); showPage(shownPage);
       el('content').scrollTop = scroll;
       return true;
-    } catch (e) { return false; } finally { if (loading === mine) { loading = null; el('refresh').classList.remove('scanning'); } } // whoever holds the slot clears the spin, so a scan replaced mid-way cannot un-spin the one that replaced it
+    } catch (e) { return false; } finally {
+      if (loading === mine) {
+        loading = null;
+        el('refresh').classList.remove('scanning');
+        const n = el('page').querySelector('.loading-note'); // a walk that ends without rendering (permission denied, error) must not leave its note hanging over the old content; a successful one already rebuilt the page
+        if (n) n.remove();
+      }
+    }
   }
   async function chooseFolder() {
     if (editing) return;
@@ -1529,10 +1538,6 @@
     });
 
     loadBundled(); // the snapshot first: what the screen shows while a folder is being read, and what seeds a restored folder's first scan
-    try {
-      const h = await IDB.get(dirKey);
-      if (h) { const perm = await h.queryPermission({ mode: 'read' }); if (perm === 'granted') { loadingNote(); applyLive(await loadLive(h, snapshotSeed())); liveHandle = h; mode = 'live'; } }
-    } catch (e) {}
     el('choose').addEventListener('click', chooseFolder);
     el('leave').addEventListener('click', leaveLive);
     el('tree').addEventListener('toggle', function (e) { // capture phase: the toggle event does not bubble. remembers hand-opened folders across redraws
@@ -1557,6 +1562,10 @@
     }
     route();
     lastRefresh = Date.now();
+    try { // the auto-restore waits for the snapshot GUI to be on screen, then showFolder owns the whole walk: seed the first scan from the snapshot, spin ↻ with a note, and flip the view to live when the folder verifies
+      const h = await IDB.get(dirKey);
+      if (h) await showFolder(h, snapshotSeed());
+    } catch (e) {}
   }
   document.addEventListener('DOMContentLoaded', init);
 })();

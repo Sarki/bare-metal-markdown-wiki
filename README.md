@@ -101,11 +101,14 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   stops queueing walks back to back on a drive that is already busy) and
   re-read when the tab regains focus, plus a **↻** button for manual refresh —
   a serverless `file://` page has no real file watcher
-- While the folder is being walked (startup, or right after picking it) the
-  page shows a *Reading your folder…* note instead of sitting blank — on a
-  shared network drive the first walk can take a while. Whenever a rescan
-  is running, the **↻** button turns green and spins until the folder has
-  been read again
+- A remembered folder never holds up the screen: at startup the wiki paints
+  from `data.js` first and the folder is re-checked **in the background**, so
+  the whole interface works while the walk runs and flips to the live folder
+  once it lands. While any walk is running (startup, or right after picking
+  the folder) the *Reading your folder…* note rides on top of whatever is on
+  screen — even the snapshot text — and the **↻** button turns green and
+  spins until the folder has been read again; if the walk dies the note goes
+  away with it
 - The walk reads **up to 8 files at a time**, in folders too: on a share where
   every "does this file exist / when did it change" is a round-trip, that is
   the difference between minutes and seconds. The cap is deliberately modest —

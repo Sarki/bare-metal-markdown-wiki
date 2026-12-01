@@ -35,7 +35,7 @@ const factory = (0, eval)(`(function (env) {
     route: route, refreshLive: refreshLive, pollLive: pollLive, openEditor: openEditor, saveEditor: saveEditor, cancelEditor: cancelEditor, chooseFolder: chooseFolder, leaveLive: leaveLive,
     mergeIncoming: mergeIncoming, showChanges: showChanges, pickConflict: pickConflict, previewEditor: previewEditor, createEntry: createEntry, deleteEntry: deleteEntry, folderStamp: folderStamp, moveEntry: moveEntry, hintTrigger: hintTrigger, imageBytes: imageBytes,
     async start(h) { applyLive(await loadLive(h)); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); route(); },
-    async restore(h) { loadBundled(); applyLive(await loadLive(h, snapshotSeed())); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); route(); }, // the startup auto-restore path, mirror of app.js start()
+    async restore(h) { loadBundled(); buildIndex(); setMode('bundled'); route(); await showFolder(h, snapshotSeed()); }, // the startup auto-restore path, mirror of app.js start(): snapshot GUI first, folder walk second
     loadBundled: loadBundled, snapshotSeed: snapshotSeed,
     forceRefresh() { lastRefresh = 0; return refreshLive(); },
     get editing() { return editing; }, get pages() { return PAGES; }, get handle() { return liveHandle && liveHandle.name; }, get dirs() { return liveDirs; },
@@ -114,6 +114,12 @@ function makeApp(opts) {
     get() { return html; },
     set(v) { html = v; editorEls = {}; ['editText', 'editMsg', 'editSave', 'editCancel', 'editAlert', 'editConflicts', 'editPreview', 'editPreviewBox'].forEach(function (id) { if (v.indexOf('id="' + id + '"') !== -1) editorEls[id] = mk(); }); }
   });
+  pageEl.insertAdjacentHTML = function (pos, frag) { html = pos === 'afterbegin' ? frag + html : html + frag; };
+  pageEl.querySelector = function (sel) { // stub for exactly the one element kind these tests look for: <p class="loading-note">
+    const open = '<p class="' + sel.slice(1) + '">';
+    if (html.indexOf(open) < 0) return null;
+    return { remove() { const i = html.indexOf(open); html = html.slice(0, i) + html.slice(html.indexOf('</p>', i) + 4); } };
+  };
   const env = {
     location: { hash: opts.hash || '' }, document: { hidden: false, title: '' }, landingPage: opts.landingPage || '', label: '', pick: null, window: opts.window || {},
     el(id) { if (id === 'page') return pageEl; if (/^edit(Text|Msg|Save|Cancel|Alert|Conflicts|Preview|PreviewBox)$/.test(id)) return (editorEls && editorEls[id]) || null; return els[id] || (els[id] = mk()); }
@@ -930,6 +936,23 @@ t('a slow folder walk shows a loading note instead of a blank screen', async fun
   check(bad, /Reading your folder/.test(w.screen()), 'while walking the screen showed: ' + w.screen());
   g.release(); await choosing; await settle();
   check(bad, !/Reading your folder/.test(w.screen()) && w.env.label === 'A', 'after the walk: ' + w.screen() + ', label ' + w.env.label);
+  return bad;
+});
+
+t('the restore walk says it is running OVER the snapshot already on screen, and a dead walk takes the note with it', async function () {
+  const tree = { 'Home.md': page('v1') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' });
+  w.env.bundled = [{ slug: 'Home', mtime: 1, src: 'bundled home' }]; // data.js content, so the page is NOT blank when the walk starts
+  const g = holdFirstWalk(f);
+  const restoring = w.app.restore(f.root); await settle();
+  const bad = [];
+  check(bad, /bundled home/.test(w.screen()) && /Reading your folder/.test(w.screen()), 'while walking, the screen showed: ' + w.screen());
+  g.release(); await restoring;
+  check(bad, !/Reading your folder/.test(w.screen()) && /v1/.test(w.screen()), 'after the walk: ' + w.screen());
+  f.root.values = async function* () { throw new Error('share gone'); }; // now a walk that dies over the content: its note must not hang there
+  w.env.pick = async function () { return f.root; };
+  await w.app.chooseFolder();
+  check(bad, !/Reading your folder/.test(w.screen()) && /v1/.test(w.screen()), 'after the dead walk: ' + w.screen());
   return bad;
 });
 
