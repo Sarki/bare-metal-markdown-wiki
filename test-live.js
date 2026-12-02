@@ -3739,6 +3739,47 @@ t('a redraw that throws in the walk\'s last pump still ends the walk', async fun
   return bad;
 });
 
+t('a change in a folder the walk meets while the change is being looked up is reported shown without waiting for a pause', async function () {
+  const tree = { 'Home.md': page('home'), Top: { Big: { S: { 's.md': page('s') } } } };
+  const o = busyFolder(tree), w = o.w, f = o.f, bad = [];
+  const opening = w.app.chooseFolder(); await settle();
+  check(bad, w.app.dirs.join() === 'Top,Top/Big', 'setup: folders while busy: ' + w.app.dirs.join());
+  let releaseLookup; const lookupHeld = new Promise(function (r) { releaseLookup = r; });
+  const getDir = f.root.getDirectoryHandle.bind(f.root);
+  f.root.getDirectoryHandle = async function (name, opts) { await lookupHeld; return getDir(name, opts); };
+  await w.app.createEntry({ getDirectoryHandle: getDir, getFileHandle: f.root.getFileHandle }, true, 'Top/Big/S', 'New');
+  let shown = false; w.app.act(); const change = w.app.showChange(['Top/Big/S']).then(function () { shown = true; }); await settle();
+  w.app.act(); w.app.clickFolderRow('Top', false); await settle();
+  check(bad, w.app.dirs.indexOf('Top/Big/S') !== -1, 'setup: the walk listed Top/Big: ' + w.app.dirs.join());
+  releaseLookup(); await settle();
+  check(bad, shown, 'the change was not reported shown while you keep working (pages ' + pagesOf(w) + ')');
+  check(bad, !!w.app.pages['Top/Big/S/New'], 'the new page is not listed while you keep working: ' + pagesOf(w));
+  w.app.pause(); await opening; await change; await settle();
+  check(bad, !!w.app.stamp && !!w.app.pages['Top/Big/S/New'], 'cleanup: ' + pagesOf(w));
+  return bad;
+});
+
+t('a renamed folder is read again while the folder you are in still has stats waiting', async function () {
+  const tree = { 'Home.md': page('home'), P: { X: { 'a.md': page('a') } }, Deep: { Here: {} } };
+  for (let i = 100; i < 160; i++) tree.Deep.Here['h' + i + '.md'] = page('h');
+  const o = busyFolder(tree), w = o.w, f = o.f, bad = [], held = [];
+  const opening = w.app.chooseFolder(); await settle();
+  w.app.act(); w.app.clickFolderRow('P', false); await settle();
+  w.app.act(); w.app.clickFolderRow('P/X', false); await settle();
+  check(bad, !!w.app.pages['P/X/a'], 'setup: P/X/a listed: ' + pagesOf(w));
+  f.ctl.slowStat = function (p) { return /^Deep\/Here\//.test(p) ? new Promise(function (r) { held.push(r); }) : null; };
+  w.app.act(); w.app.clickFolderRow('Deep', false); await settle();
+  check(bad, held.length === 8, 'setup: stats of Here out: ' + held.length);
+  w.app.act();
+  await w.app.moveEntry(f.root, 'folder', 'P/X', 'P', 'Y');
+  const change = w.app.showChange(['P'], 'P/Y'); await settle();
+  let answers = 0;
+  while (held.length && !w.app.pages['P/Y/a']) { held.shift()(); answers++; await settle(); }
+  check(bad, answers <= 1, 'P/Y/a came back only after ' + answers + ' of the 60 stats of the folder you are in had answered');
+  f.ctl.slowStat = null; held.splice(0).forEach(function (r) { r(); }); w.app.pause(); await opening; await change; await settle();
+  return bad;
+});
+
 process.exitCode = 1;
 (async function () {
   let bad = 0;

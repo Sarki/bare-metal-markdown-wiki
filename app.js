@@ -1162,14 +1162,17 @@
     let landed = 0, showAt = 0, shownFocus = walk.focus(), unshown = false, frontUnshown = false, showOwed = false, askers = [];
     function emptyQueues() { return Array.from({ length: (inFront + 1) * 2 }, function () { return []; }); }
     function nextTurn(prefix) { return latestAsk[prefix] = (latestAsk[prefix] || 0) + 1; }
-    function newJob(dir, fromChange, askedTurn) {
+    function newJob(dir, fromChange, asked) {
       open++;
-      return { dir: dir, folder: dir.prefix.slice(0, -1), fromChange: fromChange, asked: !!askedTurn, order: jobsMade++, turn: askedTurn || nextTurn(dir.prefix), files: null, statting: 0, closed: false };
+      return { dir: dir, folder: dir.prefix.slice(0, -1), fromChange: fromChange, asked: !!asked, order: jobsMade++, turn: nextTurn(dir.prefix), files: null, statting: 0, closed: false };
     }
     function latest(job) { return latestAsk[job.dir.prefix] === job.turn; }
     function current(job) { return latest(job) && !forgotten(live, job.folder); }
     function close(job) { if (!job.closed) { job.closed = true; open--; } }
-    function enqueue(job) { queues[Math.max(job.fromChange ? broughtByChange : 0, closeness(job.dir.prefix, queuedFor)) * 2 + (job.files ? 0 : 1)].push(job); }
+    function enqueue(job) {
+      const score = Math.max(job.fromChange ? broughtByChange : 0, closeness(job.dir.prefix, queuedFor)), listing = job.files ? 0 : 1;
+      queues[score < broughtByChange ? score * 2 + listing : frontScore + listing * 2 + score - broughtByChange].push(job);
+    }
     function requeue() {
       const queued = [].concat.apply([], queues).sort(function (a, b) { return a.order - b.order; });
       queuedFor = walk.focus();
@@ -1288,7 +1291,7 @@
         return;
       }
       if (folder) live.folders[folder] = true;
-      await listNow(newJob({ handle: handle, prefix: prefix }, true, turn));
+      await listNow(newJob({ handle: handle, prefix: prefix }, true, true));
     }
     walk.again = function (folders, arrivedFolder) {
       if (arrivedFolder) { forgetFolder(live, arrivedFolder); arrivals[arrivedFolder + '/'] = true; }
