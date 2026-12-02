@@ -1142,7 +1142,10 @@
   function wakeWalk() { if (loading && loading.walk && loading.walk.wake) loading.walk.wake(); }
   function focusClickedFolder(e) {
     const summary = e.target.closest('summary');
-    if (summary && !e.target.closest('button') && !summary.parentNode.open) focusOn(summary.parentNode.getAttribute('data-path'));
+    if (!summary || e.target.closest('button') || summary.parentNode.open) return;
+    const folder = summary.parentNode.getAttribute('data-path');
+    treeOpen = treeOpen || Object.create(null); treeOpen[folder] = true;
+    focusOn(folder);
   }
   async function inTurn(folders, walk, work) {
     const waiting = folders.slice(), results = []; let failed = false;
@@ -1199,7 +1202,7 @@
     function showLanded(job) {
       if (!walk.alive()) return;
       const focus = walk.focus();
-      if (job.asked || ++landed >= showAt || focus !== shownFocus || leadsToFocus(job.dir.prefix, focus)) { show(); return; }
+      if (job.asked || arrivals[job.dir.prefix] || ++landed >= showAt || focus !== shownFocus || leadsToFocus(job.dir.prefix, focus)) { show(); return; }
       unshown = true;
       if (job.fromChange || closeness(job.dir.prefix, focus) === inFront) frontUnshown = true;
     }
@@ -1318,7 +1321,7 @@
         if (!drained()) continue;
         const unsampled = live.unsampled.splice(0);
         if (!unsampled.length || !walk.alive()) break;
-        walk.show(live);
+        show();
         await inTurn(unsampled, walk, async function (file) {
           await whenIdle();
           if (!walk.alive() || live.cache[file.prefix] !== file.entry || file.entry.isText !== undefined) return;
@@ -1974,7 +1977,7 @@
       if (!name) return;
       const r = await createEntry(liveHandle, page, n.getAttribute('data-path') || '', name);
       if (r.error) { toast(r.error); return; }
-      await showChange([n.getAttribute('data-path') || '']);
+      await showChange([n.getAttribute('data-path') || ''], page ? undefined : r.slug);
       if (page) location.hash = '#' + encodeURIComponent(r.slug);
       else toast(tr('folderCreated'));
     });

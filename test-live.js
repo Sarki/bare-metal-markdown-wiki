@@ -13,7 +13,7 @@ const factory = (0, eval)(`(function (env) {
   const imgExtRe = /\\.(png|svg)$/i, wikiName = 'W', dirKey = 'dir /w/';
   const IDB = { get: async function () { return env.remembered; }, set: async function (k) { env.savedKey = k; }, del: async function () { env.forgot = true; } };
   function loadBundled() { RAW = env.bundled || []; BUNDLED = Object.create(null); RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; }); IMAGES = {}; TEXTRAW = []; folderTexts = { folder: null, items: [] }; } // env.bundled is the stand-in for data.js's PAGES_BUNDLED
-  let RAW = [], BUNDLED = Object.create(null), PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], liveUnread = {}, lastRefresh = 0, pollEvery = 5000, scanCache = {}, liveStamp = '', editing = null, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null;
+  let RAW = [], BUNDLED = Object.create(null), PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], liveUnread = {}, lastRefresh = 0, pollEvery = 5000, scanCache = {}, liveStamp = '', editing = null, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null, treeOpen = null;
   const navigator = { clipboard: { writeText: async function (text) { env.clipboard = text; } } };
   const setTimeout = function (work) { if (env.timers) env.timers.push(work); return 0; }, clearTimeout = function () {}; // no timer really runs, so the toast's 2.5s auto-hide cannot keep the test process awake; with env.timers set a test fires them itself
   let landingPage = env.landingPage || '';
@@ -48,7 +48,7 @@ const factory = (0, eval)(`(function (env) {
     act() { noteAction(); },
     pause() { lastAction = 0; env.timers.splice(0).forEach(function (work) { work(); }); },
     get files() { return Object.keys(FILES); }, get folderTexts() { return folderTexts; }, get mode() { return mode; },
-    get editing() { return editing; }, get pages() { return PAGES; }, get handle() { return liveHandle && liveHandle.name; }, get dirs() { return liveDirs; },
+    get editing() { return editing; }, get treeOpen() { return treeOpen; }, get pages() { return PAGES; }, get handle() { return liveHandle && liveHandle.name; }, get dirs() { return liveDirs; },
     get pollEvery() { return pollEvery; }, get images() { return IMAGES; }, get cache() { return scanCache; }, get stamp() { return liveStamp; }, get unread() { return Object.keys(liveUnread).sort().join(); }
   };
 })`);
@@ -3777,6 +3777,87 @@ t('a renamed folder is read again while the folder you are in still has stats wa
   while (held.length && !w.app.pages['P/Y/a']) { held.shift()(); answers++; await settle(); }
   check(bad, answers <= 1, 'P/Y/a came back only after ' + answers + ' of the 60 stats of the folder you are in had answered');
   f.ctl.slowStat = null; held.splice(0).forEach(function (r) { r(); }); w.app.pause(); await opening; await change; await settle();
+  return bad;
+});
+
+t('a folder unfolded while the walk has folders not drawn yet is still open after the redraw the click causes', async function () {
+  const f = fakeFolder('A', manyFolders(260));
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.env.timers = []; w.go('#Home');
+  const releaseLast = holdList(f, ['F359']), heldStats = [];
+  f.ctl.slowStat = function (p) { return /^F/.test(p) ? new Promise(function (r) { heldStats.push(r); }) : null; };
+  const opening = w.app.chooseFolder(); await settle(); // nobody is clicking yet: the walk reads in the background
+  const bad = [];
+  check(bad, Object.keys(w.app.pages).length < 260 && !w.app.stamp, 'setup: some listed page should not be drawn yet: pages ' + Object.keys(w.app.pages).length);
+  const before = w.env.sidebarRenders;
+  w.app.act(); w.app.clickFolderRow('F200', false); // synchronous, like the click's listeners
+  const redrawnInsideTheClick = w.env.sidebarRenders - before;
+  const rowStaysOpen = redrawnInsideTheClick === 0 || !!(w.app.treeOpen && w.app.treeOpen.F200 === true); // not rebuilt: the browser's own toggle opens the row that was clicked
+  check(bad, rowStaysOpen, 'the sidebar was rebuilt ' + redrawnInsideTheClick + ' time(s) inside the click and nothing recorded F200 as open (treeOpen ' + JSON.stringify(w.app.treeOpen) + '): the new row is drawn closed');
+  releaseLast(); f.ctl.slowStat = null; heldStats.splice(0).forEach(function (r) { r(); }); w.app.pause(); await opening; await settle();
+  check(bad, !!w.app.stamp, 'cleanup: the walk did not end');
+  return bad;
+});
+
+t('a folder you create away from where you are is read at once, not left marked not-read-yet until you pause', async function () {
+  const tree = { 'Home.md': page('home'), Z: { 'z.md': page('z') }, Top: { 'a.md': page('a') } };
+  for (let i = 100; i < 140; i++) tree['F' + i] = { S: { 'p.md': page('p') } };
+  const o = busyFolder(tree, { hash: '#Z/z' }), w = o.w, f = o.f, bad = [];
+  const opening = w.app.chooseFolder(); await settle();
+  check(bad, w.app.dirs.indexOf('Top') !== -1 && !w.app.stamp, 'setup: Top in the sidebar, walk running: ' + w.app.dirs.slice(0, 5).join());
+  w.app.act();
+  const made = await w.app.createEntry(f.root, false, 'Top', 'Made');
+  await w.app.showChange(['Top'], made.slug); await settle(); // what the + button's click handler passes for a new folder
+  check(bad, made.slug === 'Top/Made' && !made.error && w.app.dirs.indexOf('Top/Made') !== -1, 'setup: the new folder is not in the sidebar: ' + JSON.stringify(made));
+  check(bad, w.app.unread.split(',').indexOf('Top/Made') === -1, 'the folder just created (empty) is still marked not read yet while you keep working');
+  w.app.pause(); await opening; await settle();
+  check(bad, !!w.app.stamp && w.app.unread === '', 'cleanup: after the walk: stamp ' + !!w.app.stamp + ', not read ' + w.app.unread);
+  return bad;
+});
+
+t('with All text files on, folders read under an open editor in the last tenth of the walk show once the editor is closed', async function () {
+  const tree = { 'Home.md': page('home'), 'odd.xyz': page('odd'), Top: {} };
+  for (let i = 100; i < 200; i++) tree.Top['D' + i] = { 'p.md': page('p') }; // not beside the page on screen: the walk treats them as background
+  const f = fakeFolder('A', tree), bad = [];
+  const w = makeApp({ hash: '#Home', showAllText: true }); w.env.pick = async function () { return f.root; }; w.env.timers = []; w.go('#Home');
+  const releaseLast = holdList(f, ['Top/D198', 'Top/D199']);
+  const opening = w.app.chooseFolder(); await settle(); // nobody is clicking: the walk reads everything but the two held folders
+  await w.app.openEditor();
+  check(bad, !!w.app.editing && !!w.app.pages['Top/D197/p'] && !w.app.pages['Top/D198/p'], 'setup: editor open with all but the last two folders drawn: editing ' + !!w.app.editing + ', pages ' + Object.keys(w.app.pages).length);
+  f.ctl.holdSamples = true; // the sample of odd.xyz stays out: the walk is in its sampling phase, not ended
+  releaseLast(); await settle();
+  check(bad, f.ctl.heldSamples.length === 1 && !w.app.stamp, 'setup: the walk should be sampling: samples out ' + f.ctl.heldSamples.length + ', stamp ' + !!w.app.stamp);
+  w.app.act(); w.app.cancelEditor(); await settle();
+  check(bad, !w.app.editing && !w.app.stamp, 'setup: editor closed, walk not ended: editing ' + !!w.app.editing + ', stamp ' + !!w.app.stamp);
+  check(bad, !!w.app.pages['Top/D198/p'] && !!w.app.pages['Top/D199/p'], 'after the editor closed: the pages of Top/D198 and Top/D199, read during the edit, are not listed');
+  check(bad, w.app.unread === '', 'after the editor closed: read but still marked not read yet: ' + w.app.unread);
+  f.ctl.holdSamples = false; f.ctl.heldSamples.splice(0).forEach(function (r) { r(); }); w.app.pause(); await opening; await settle();
+  check(bad, !!w.app.stamp && !!w.app.pages['Top/D199/p'], 'cleanup: the walk did not end whole');
+  return bad;
+});
+
+t('in a big tree a renamed folder\'s page is on screen as soon as its listing is back, not behind the stats of the folder you are in', async function () {
+  const tree = { 'Home.md': page('home'), P: { X: { 'a.md': page('a') } }, Deep: { Here: {} } };
+  for (let i = 100; i < 160; i++) tree.Deep.Here['h' + i + '.md'] = page('h');
+  for (let i = 100; i < 250; i++) tree['F' + i] = { 'p.md': page('p') };
+  const o = busyFolder(tree), w = o.w, f = o.f, bad = [], held = [];
+  const releaseDeep = holdList(f, ['Deep']);
+  const opening = w.app.chooseFolder(); await settle();
+  w.app.pause(); await settle(); // a pause: the walk reads every F folder; the listing of Deep stays out
+  w.app.act(); releaseDeep(); await settle();
+  w.app.act(); w.app.clickFolderRow('P', false); await settle();
+  w.app.act(); w.app.clickFolderRow('P/X', false); await settle();
+  check(bad, !!w.app.pages['P/X/a'] && !!w.app.pages['F249/p'], 'setup: P/X/a and the F folders listed: ' + Object.keys(w.app.pages).length + ' pages');
+  f.ctl.slowStat = function (p) { return /^Deep\/Here\//.test(p) ? new Promise(function (r) { held.push(r); }) : null; };
+  w.app.act(); w.app.clickFolderRow('Deep', false); await settle();
+  check(bad, held.length === 8, 'setup: stats of Here out: ' + held.length);
+  w.app.act();
+  await w.app.moveEntry(f.root, 'folder', 'P/X', 'P', 'Y');
+  const change = w.app.showChange(['P'], 'P/Y'); await settle();
+  let answers = 0;
+  while (held.length && !w.app.pages['P/Y/a']) { held.shift()(); answers++; await settle(); }
+  check(bad, answers <= 1, 'P/Y/a came back only after ' + answers + ' of the 60 stats of the folder you are in had answered');
+  f.ctl.slowStat = null; held.splice(0).forEach(function (r) { r(); }); w.app.pause(); await opening; await change; await settle();
+  check(bad, !!w.app.stamp, 'cleanup: the walk did not end');
   return bad;
 });
 

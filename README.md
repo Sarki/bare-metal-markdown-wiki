@@ -140,7 +140,8 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   lands a page shows without a date, and a non-`.md` text file is not
   listed yet. With *All text files* on, the files whose name does not say
   what they are get sampled last of all, once every folder is listed and
-  every file statted, and only while you are not clicking or typing. The folder of the page you open, or of the sidebar
+  every file statted, and only while you are not clicking or typing. The
+  folder of the page you open, or of the sidebar
   folder you unfold, goes to the front of the queue together with the path
   down to it and the folders directly inside it; the queue is re-sorted the
   moment you move, so a deep page waits for one call to come back, not for
@@ -151,21 +152,23 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   mark goes once that folder is read, whether or not the folders inside it
   are. Calls to the share are served in three ranks: a page you open and a
   change you make first, the folders near you next, the rest of the walk
-  last. One further call is kept free for the first rank, so a page you
-  open never waits for the walk. In a big folder the sidebar is redrawn each time the walk has grown
-  by a tenth, at once for the folder you are in and the way down to it,
-  once more when the part around you is complete, when you move to
-  another folder, and when you open or close the editor, so link
-  completion offers every page listed so far. A page, file
-  or folder you create, rename, move or delete while the walk runs shows as
+  last. One further call is kept for the first rank, so a page you open
+  does not queue behind the walk's own calls. In a big folder the sidebar
+  is redrawn each time the walk has grown by a tenth, at once for the
+  folder you are in and the way down to it, once more when the part
+  around you is complete, when you move to another folder, when you open
+  the editor, so link completion offers every page listed so far, and
+  when you close it if folders were read meanwhile. A page, file or
+  folder you create, rename, move or delete while the walk runs shows as
   soon as the folders it touched are listed again, before their files are
   statted again. A folder you rename or move is read again at once at
   its new place, with everything in it, without waiting for you to pause;
-  the folder you are in still goes first. Any other folder a change
-  touches is listed again by itself, and the folders inside it keep
-  their place in the queue. A file or folder that vanishes between its
-  listing and the next call for it is dropped; any other failure ends the walk. While
-  the walk runs, a folder not reached yet shows empty, a link to a page not
+  the listings of the folder you are in still go first. A folder you
+  create is read at once too. Any other folder a change touches is listed
+  again by itself, and the folders inside it keep their place in the
+  queue. A file or folder that vanishes between its listing and the next
+  call for it is dropped; any other failure ends the walk. While the walk
+  runs, a folder not reached yet shows empty, a link to a page not
   reached yet shows as missing, and search covers only what has been read.
   A first walk that dies half-way takes what it showed back and returns to
   the bundled snapshot; the folder stays remembered. Rescans (the poll,
