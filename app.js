@@ -144,8 +144,7 @@
         conflictsIntro: 'Your edit and theirs changed the same lines. For each place below, choose what to keep; the text box unlocks once every one is decided.',
         theirs: 'Theirs', yours: 'Yours', keepMine: 'Keep mine', keepTheirs: 'Keep theirs', keepBoth: 'Keep both',
         mergedMsg: 'Their changes are merged into your text. Check it, then Save.',
-        promptLink: 'Type link text', promptUrl: 'Enter the link URL',
-        tbBold: 'Bold', tbItalic: 'Italic', tbStrike: 'Strikethrough', tbHeading: 'Heading', tbLink: 'Link', tbQuote: 'Quote', tbCode: 'Code',
+        tbBold: 'Bold', tbItalic: 'Italic', tbStrike: 'Strikethrough', tbHeading: 'Heading', tbQuote: 'Quote', tbCode: 'Code',
         tbUL: 'Generic List', tbOL: 'Numbered List', tbTable: 'Insert Table', tbUndo: 'Undo', tbRedo: 'Redo'
       },
       fr: {
@@ -195,8 +194,7 @@
         conflictsIntro: 'Votre \u00e9dition et la sienne ont modifi\u00e9 les m\u00eames lignes. Pour chaque endroit ci-dessous, choisissez quoi garder ; la zone de texte se d\u00e9verrouille une fois tous les choix faits.',
         theirs: 'La sienne', yours: 'La v\u00f4tre', keepMine: 'Garder la mienne', keepTheirs: 'Garder la sienne', keepBoth: 'Garder les deux',
         mergedMsg: 'Ses changements sont fusionn\u00e9s dans votre texte. V\u00e9rifiez-le, puis enregistrez.',
-        promptLink: 'Texte du lien', promptUrl: 'Adresse du lien',
-        tbBold: 'Gras', tbItalic: 'Italique', tbStrike: 'Barr\u00e9', tbHeading: 'Titre', tbLink: 'Lien', tbQuote: 'Citation', tbCode: 'Code',
+        tbBold: 'Gras', tbItalic: 'Italique', tbStrike: 'Barr\u00e9', tbHeading: 'Titre', tbQuote: 'Citation', tbCode: 'Code',
         tbUL: 'Liste \u00e0 puces', tbOL: 'Liste num\u00e9rot\u00e9e', tbTable: 'Ins\u00e9rer un tableau', tbUndo: 'Annuler', tbRedo: '\u00c9tablir'
       }
     };
@@ -217,7 +215,7 @@
     return k in d ? d[k] : tr.d.en[k];
   }
   function translateToolbar(cm) { // EasyMDE gives its built-in toolbar buttons their name as a CSS class: swap its English hover titles for ours (the wiki's own buttons already carry their titles)
-    var T = { bold: 'tbBold', italic: 'tbItalic', strikethrough: 'tbStrike', heading: 'tbHeading', link: 'tbLink', quote: 'tbQuote', code: 'tbCode', 'unordered-list': 'tbUL', 'ordered-list': 'tbOL', table: 'tbTable', undo: 'tbUndo', redo: 'tbRedo' };
+    var T = { bold: 'tbBold', italic: 'tbItalic', strikethrough: 'tbStrike', heading: 'tbHeading', quote: 'tbQuote', code: 'tbCode', 'unordered-list': 'tbUL', 'ordered-list': 'tbOL', table: 'tbTable', undo: 'tbUndo', redo: 'tbRedo' };
     if (!cm.gui) return; // the test stubs hand back a bare object
     cm.gui.toolbar.querySelectorAll('button').forEach(function (b) {
       if (!b.classList) return; // the test stubs hand back bare {disabled} objects
@@ -1192,6 +1190,12 @@
   function wikiSnippets() { // what the wiki-only toolbar buttons insert: b + caret + a. The leading blank lines break out of the current block so the syntax renders even mid-paragraph; test-render.js checks each one really renders (the "then" marker)
     var bcols = window.MditExtras ? window.MditExtras.badgeColors() : {}; // one item per colour the renderer applies right now, config.js badgeColors included
     return [
+      { name: 'ins-link', title: 'Insert link', items: [ // the caret lands before the ]( the wiki's page/image autocomplete triggers on — same shape as button-plain below
+        { name: 'ins-link', title: 'Insert link', b: '[', a: '](url)', then: '<a href="url">' },
+      ] },
+      { name: 'ins-image', title: 'Insert image', items: [
+        { name: 'ins-image', title: 'Insert image', b: '![', a: '](url)', then: 'src="url"' },
+      ] },
       { name: 'alert', title: 'Callout box', items: [
         { name: 'note', title: 'note', b: '\n\n> [!NOTE]\n> ', a: '\n', then: 'markdown-alert-note' },
         { name: 'tip', title: 'tip', b: '\n\n> [!TIP]\n> ', a: '\n', then: 'markdown-alert-tip' },
@@ -1301,8 +1305,8 @@
     if (!window.EasyMDE) return null; // vendor/easymde.min.js missing: the plain textarea still edits
     const cm = new window.EasyMDE({
       element: ta, spellChecker: false, status: false, lineWrapping: true, minHeight: '50vh', autofocus: true,
-      autoDownloadFontAwesome: false, promptTexts: { link: tr('promptLink'), url: tr('promptUrl') }, // the link dialog's prompts, which ship in English
-      toolbar: ['bold', 'italic', 'strikethrough', 'heading', '|', 'link', 'quote', 'code', '|', 'unordered-list', 'ordered-list', 'table', '|', 'undo', 'redo',
+      autoDownloadFontAwesome: false, // EasyMDE's own link/image buttons are left out: they prompt for a URL in English and skip the wiki's page and image lists; ins-link/ins-image in wikiSnippets() replace them
+      toolbar: ['bold', 'italic', 'strikethrough', 'heading', '|', 'quote', 'code', '|', 'unordered-list', 'ordered-list', 'table', '|', 'undo', 'redo',
         { name: 'wiki-break', title: '', action: function () {} }].concat(wikiButtons()) // the invisible break: the wiki buttons always start on their own row, so they never get cut in half by the wrap (and no separator dangles at the row end)
     });
     translateToolbar(cm);
