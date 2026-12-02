@@ -124,7 +124,7 @@ for (const [from, want] of themeCases) {
 }
 const sidebarFactory = (0, eval)('(function (env) {\n' +
   'let PAGES = env.pages, FILES = env.files, mode = env.mode, showAllText = env.showAllText, sidebarSort = env.sort, activeTag = "", treeOpen = null, shownPage = env.shown || "", landingPage = "", foldersOpen = false, sidebarOrder = env.order;\n' +
-  'const liveDirs = env.dirs || [], liveHandle = env.handle || null, editButton = true; const out = {}; function el() { return out; } function markActive() {} function tr(k) { return k; }\n' +
+  'const liveDirs = env.dirs || [], liveListed = null, liveHandle = env.handle || null, editButton = true; const out = {}; function el() { return out; } function markActive() {} function tr(k) { return k; }\n' +
   [grab('escapeHtml'), grab('titleOf'), grab('taggedSlugs'), grab('sidebarOrderSpecs'), grab('offeredOrders'), grab('shownOrder'), grab('kindKey'), grab('renderSidebar')].join('\n') +
   '\nrenderSidebar(); return out.innerHTML; })');
 function sidebarFor(sort, opts) {
@@ -231,7 +231,7 @@ for (const [name, folder, want] of searchCases) {
 }
 const builtinWiki = (0, eval)('(function (window) {\n' +
   'let RAW, TEXTRAW, IMAGES, PAGES, STEM, FILES, folderTexts, mode = "bundled", showAllText = false, sidebarSort = "title", activeTag = "", treeOpen = null, shownPage = "", landingPage = "", foldersOpen = false, sidebarOrder = "files";\n' +
-  'const els = {}; function el(id) { return els[id] = els[id] || { innerHTML: "", classList: { add() {} } }; } function markActive() {} function placeToc() {} function tr(k) { return k; } const liveDirs = [], liveHandle = null, editButton = true;\n' +
+  'const els = {}; function el(id) { return els[id] = els[id] || { innerHTML: "", classList: { add() {} } }; } function markActive() {} function placeToc() {} function tr(k) { return k; } const liveDirs = [], liveListed = null, liveHandle = null, editButton = true;\n' +
   'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null;\n' + ['looseStepsMax', 'logStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '\n' +
   ['b64toUtf8', 'loadBundled', 'escapeHtml', 'titleOf', 'parseFrontmatter', 'normalizeParts', 'resolveSlug', 'absPath', 'resolveMdPath', 'buildIndex', 'WIKI_LINK_RE', 'outLinks', 'outsideCode', 'wikiLinks',
    'fixMdLinks', 'taggedSlugs', 'sidebarOrderSpecs', 'offeredOrders', 'shownOrder', 'renderSidebar', 'renderHome', 'renderTags'].map(grab).join('\n') +

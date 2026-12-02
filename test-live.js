@@ -13,7 +13,7 @@ const factory = (0, eval)(`(function (env) {
   const imgExtRe = /\\.(png|svg)$/i, wikiName = 'W', dirKey = 'dir /w/';
   const IDB = { get: async function () { return env.remembered; }, set: async function (k) { env.savedKey = k; }, del: async function () { env.forgot = true; } };
   function loadBundled() { RAW = env.bundled || []; BUNDLED = Object.create(null); RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; }); IMAGES = {}; TEXTRAW = []; folderTexts = { folder: null, items: [] }; } // env.bundled is the stand-in for data.js's PAGES_BUNDLED
-  let RAW = [], BUNDLED = Object.create(null), PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], lastRefresh = 0, pollEvery = 5000, scanCache = {}, liveStamp = '', editing = null, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null;
+  let RAW = [], BUNDLED = Object.create(null), PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], liveListed = null, lastRefresh = 0, pollEvery = 5000, scanCache = {}, liveStamp = '', editing = null, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null;
   const navigator = { clipboard: { writeText: async function (text) { env.clipboard = text; } } };
   const setTimeout = function () { return 0; }, clearTimeout = function () {}; // the toast's 2.5s auto-hide must not keep the test process awake
   let landingPage = env.landingPage || '';
@@ -46,7 +46,7 @@ const factory = (0, eval)(`(function (env) {
     clickFolderRow(path, isOpen) { const row = { open: isOpen, getAttribute() { return path; } }; focusClickedFolder({ target: { closest(selector) { return selector === 'summary' ? { parentNode: row } : null; } } }); },
     setShowAllText(on) { showAllText = on; },
     get files() { return Object.keys(FILES); }, get folderTexts() { return folderTexts; }, get mode() { return mode; },
-    get editing() { return editing; }, get pages() { return PAGES; }, get handle() { return liveHandle && liveHandle.name; }, get dirs() { return liveDirs; },
+    get editing() { return editing; }, get pages() { return PAGES; }, get handle() { return liveHandle && liveHandle.name; }, get dirs() { return liveDirs; }, get listed() { return liveListed; },
     get pollEvery() { return pollEvery; }, get images() { return IMAGES; }, get cache() { return scanCache; }, get stamp() { return liveStamp; }
   };
 })`);
@@ -1291,8 +1291,8 @@ t('a save of A/Home that lands after a switch to B does not put A\'s text into B
 function sidebarHtml(shown, hash, treeOpen, live, folders) {
   const tree = { innerHTML: '' };
   const fn = grab('taggedSlugs') + grab('sidebarOrderSpecs') + grab('offeredOrders') + grab('shownOrder') + grab('kindKey') + grab('renderSidebar');
-  const f = (0, eval)('(function (tree, location, shownPage) { const PAGES = { "guides/setup": { folder: "guides", tags: [], title: "Setup" }, Home: { folder: "", tags: [], title: "Home" } }; const activeTag = "", landingPage = "", foldersOpen = false, sidebarOrder = "files", FILES = {}, mode = "bundled", showAllText = false, sidebarSort = "title"; let treeOpen = arguments[3]; let liveHandle = arguments[4] ? { name: "A" } : null; let liveDirs = arguments[5] || []; const editButton = true; function tr(k) { return k; } function el() { return tree; } function escapeHtml(s) { return s; } function titleOf(s) { return PAGES[s].title; } function markActive() {} ' + fn + ' renderSidebar(); })');
-  f(tree, { hash: hash }, shown, treeOpen || null, live, folders || []);
+  const f = (0, eval)('(function (tree, location, shownPage) { const PAGES = { "guides/setup": { folder: "guides", tags: [], title: "Setup" }, Home: { folder: "", tags: [], title: "Home" } }; const activeTag = "", landingPage = "", foldersOpen = false, sidebarOrder = "files", FILES = {}, mode = "bundled", showAllText = false, sidebarSort = "title"; let treeOpen = arguments[3]; let liveHandle = arguments[4] ? { name: "A" } : null; let liveDirs = arguments[5] || []; let liveListed = arguments[6] ? Object.fromEntries(arguments[6].map(function (p) { return [p, true]; })) : null; const editButton = true; function tr(k) { return k; } function el() { return tree; } function escapeHtml(s) { return s; } function titleOf(s) { return PAGES[s].title; } function markActive() {} ' + fn + ' renderSidebar(); })');
+  f(tree, { hash: hash }, shown, treeOpen || null, live, folders || [], arguments[5] || null);
   return tree.innerHTML;
 }
 t('a redraw after a footnote click keeps the shown page\'s folder open in the sidebar', async function () {
@@ -1324,6 +1324,19 @@ t('bundled mode has no create buttons; live mode has them at the root and on eve
   check(bad, (live.match(/data-del="page"/g) || []).length === 2 && (live.match(/data-del="folder"/g) || []).length === 1, 'trash buttons on every page and folder: ' + live);
   check(bad, (live.match(/data-ren="page"/g) || []).length === 2 && (live.match(/data-ren="folder"/g) || []).length === 1, 'rename buttons on every page and folder: ' + live);
   check(bad, /draggable="true" data-move="page" data-path="guides\/setup"/.test(live) && /draggable="true" data-move="folder" data-path="guides"/.test(live), 'live rows carry the drag handles: ' + live);
+  return bad;
+});
+
+t('during a first walk a folder that is named but not yet listed reads as waiting, not empty', async function () {
+  const bad = [];
+  const mid = sidebarHtml('Home', '#Home', null, true, ['guides', 'guides/sub'], ['']); // the walk has only listed the root so far
+  check(bad, /<details class="grp pending" data-path="guides"/.test(mid), 'a folder waiting its turn looks complete: ' + mid);
+  check(bad, /<details class="grp pending" data-path="guides\/sub"/.test(mid), 'a folder two layers down looks complete: ' + mid);
+  check(bad, /title="notScanned"/.test(mid), 'a waiting folder has no tooltip saying why it is grey: ' + mid);
+  const done = sidebarHtml('Home', '#Home', null, true, ['guides', 'guides/sub'], ['', 'guides/', 'guides/sub/']);
+  check(bad, !/pending/.test(done), 'the same folders stay grey after the walk reached them: ' + done);
+  const created = sidebarHtml('Home', '#Home', null, true, ['guides/sub']); // a just-created empty folder: no listed map, so no grey — pending is the walk's tell alone
+  check(bad, !/pending/.test(created), 'a new empty folder is greyed as if unscanned: ' + created);
   return bad;
 });
 
@@ -1768,8 +1781,10 @@ t('a freshly picked folder shows the layers it has listed while their files are 
   check(bad, w.app.mode === 'live' && /home/.test(w.screen()), 'mid-walk: mode ' + w.app.mode + ', screen ' + w.screen());
   check(bad, Object.keys(w.app.pages).sort().join() === 'Home,Sub/c', 'pages listed mid-walk: ' + Object.keys(w.app.pages).sort().join());
   check(bad, w.app.dirs.join() === 'Sub,Sub/Deep', 'folders listed mid-walk: ' + w.app.dirs.join());
+  check(bad, Object.keys(w.app.listed).sort().join('|') === '|Sub/', 'listed prefixes mid-walk, the sidebar\'s pending marker keys off these: ' + Object.keys(w.app.listed).sort().join('|'));
   releaseC(); await opening; await settle();
   check(bad, Object.keys(w.app.pages).sort().join() === 'Home,Sub/Deep/d,Sub/c', 'pages after the walk: ' + Object.keys(w.app.pages).sort().join());
+  check(bad, Object.keys(w.app.listed).sort().join('|') === '|Sub/|Sub/Deep/', 'a finished walk leaves nothing pending: ' + Object.keys(w.app.listed).sort().join('|'));
   check(bad, !!w.app.stamp, 'the finished walk left no stamp for the poll to compare');
   return bad;
 });

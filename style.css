@@ -436,6 +436,7 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
 .tree details { margin: 4px 0; }
 .tree .grp-body { margin-left: 12px; padding-left: 4px; border-left: 1px solid var(--border); }
 .tree .grp-body > details { margin: 2px 0; }
+.tree details.pending > summary { color: var(--muted); font-style: italic; } /* a folder a first walk named but has not listed yet: waiting, not empty (app.js marks the row, the tooltip carries the words) */
 .tree details > summary {
   display: flex;
   align-items: flex-start;
