@@ -3,7 +3,7 @@
 
 const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
-  'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'idleAfterMs', 'noteAction', 'idleIn', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
+  'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'idleAfterMs', 'noteAction', 'idleIn', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'focusScan', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText',
   'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'focusClickedFolder', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
@@ -3452,7 +3452,7 @@ t('a folder renamed while you work elsewhere keeps showing its pages, without wa
   check(bad, pagesOf(w) === 'Home,P/X/In/b,P/X/a,Z/z' && !w.app.stamp, 'setup: pages before the rename ' + pagesOf(w) + ', stamp ' + !!w.app.stamp);
   w.app.act();
   await w.app.moveEntry(f.root, 'folder', 'P/X', 'P', 'Y');
-  await w.app.showChange(['P']); await settle();
+  await w.app.showChange(['P'], 'P/Y'); await settle();
   check(bad, pagesOf(w) === 'Home,P/Y/In/b,P/Y/a,Z/z' && w.app.unread === 'Far' && !w.app.stamp, 'after the rename, still working: pages ' + pagesOf(w) + ', not read yet ' + w.app.unread + ', stamp ' + !!w.app.stamp);
   w.app.pause(); await opening; await settle();
   check(bad, pagesOf(w) === 'Far/F1/F2/f,Home,P/Y/In/b,P/Y/a,Z/z' && !!w.app.stamp, 'after the walk: pages ' + pagesOf(w) + ', stamp ' + !!w.app.stamp);
@@ -3467,7 +3467,7 @@ t('a folder moved while you work elsewhere keeps showing its pages, without wait
   w.app.act(); w.go('#P/X/a'); await settle();
   w.app.act(); w.go('#Z/z'); await settle();
   await w.app.moveEntry(f.root, 'folder', 'P/X', 'Q');
-  await w.app.showChange(['P', 'Q']); await settle();
+  await w.app.showChange(['P', 'Q'], 'Q/X'); await settle();
   const bad = [];
   check(bad, pagesOf(w) === 'Home,Q/X/a,Z/z' && !w.app.stamp, 'after the move, still working: pages ' + pagesOf(w) + ', stamp ' + !!w.app.stamp);
   w.app.pause(); await opening; await settle();
@@ -3503,6 +3503,243 @@ t('a text file whose stat answers after its folder was deleted is not listed', a
   return bad;
 });
 
+function busyFolder(tree, opts) {
+  const f = fakeFolder('A', tree);
+  const w = makeApp(Object.assign({ hash: '#Home' }, opts)); w.env.pick = async function () { return f.root; }; w.env.timers = []; w.go(opts && opts.hash || '#Home');
+  w.app.act();
+  return { f: f, w: w };
+}
+
+t('a folder unfolded while the big folder above it is still being statted shows the pages its listing already brought', async function () {
+  const tree = { 'Home.md': page('home'), Top: { X: { C: { 'c.md': page('c') } } } };
+  for (let i = 100; i < 360; i++) tree['F' + i] = { 'p.md': page('p') };
+  for (let i = 10; i < 60; i++) tree.Top.X['x' + i + '.md'] = page('x');
+  const o = busyFolder(tree), w = o.w, f = o.f, held = [], bad = [];
+  const opening = w.app.chooseFolder(); await settle();
+  f.ctl.slowStat = function (p) { return /^Top\/X\/x/.test(p) ? new Promise(function (r) { held.push(r); }) : null; };
+  w.app.act(); w.app.clickFolderRow('Top/X', false); await settle();
+  w.app.showLoadLog();
+  const listedC = rowsOf(w, 'list folder').some(function (l) { return /  Top\/X\/C  \d+ ms/.test(l); });
+  check(bad, held.length === 8 && listedC && w.app.dirs.indexOf('Top/X/C') !== -1, 'setup: 8 stats of Top/X out (' + held.length + '), Top/X/C listed (' + listedC + ') and its row in the sidebar');
+  w.app.act(); w.app.clickFolderRow('Top/X/C', false); await settle();
+  check(bad, !!w.app.pages['Top/X/C/c'], 'right after unfolding Top/X/C, its page (already listed) is not in the sidebar');
+  let answered = 0;
+  while (held.length > 1 && !w.app.pages['Top/X/C/c']) { held.shift()(); answered++; await settle(); }
+  check(bad, answered === 0, 'the page showed only after ' + answered + ' of the 50 stats of Top/X had answered');
+  f.ctl.slowStat = null; held.splice(0).forEach(function (r) { r(); }); w.app.pause(); await opening; await settle();
+  check(bad, !!w.app.stamp, 'cleanup: the walk did not end');
+  return bad;
+});
+
+t('folders read while the editor was open show once the editor is closed, without waiting for a pause', async function () {
+  const tree = { 'Home.md': page('home'), Top: {} };
+  for (let i = 100; i < 140; i++) tree['F' + i] = { 'p.md': page('p') };
+  for (let i = 10; i < 50; i++) tree.Top['D' + i] = { 'p.md': page('p' + i) };
+  const o = busyFolder(tree), w = o.w, f = o.f, bad = [];
+  const releaseLast = holdList(f, ['Top/D49']);
+  const opening = w.app.chooseFolder(); await settle();
+  check(bad, !w.app.pages['Top/D10/p'] && !w.app.stamp, 'setup: Top/D10 should not be read while busy');
+  await w.app.openEditor();
+  check(bad, !!w.app.editing, 'setup: the editor did not open');
+  w.app.pause(); await settle(); // you stop typing: the walk reads Top/D10..D48 under the open editor
+  w.app.act(); w.app.cancelEditor(); await settle();
+  check(bad, !w.app.editing && !w.app.stamp, 'setup: editor closed, walk still running: editing ' + !!w.app.editing + ', stamp ' + !!w.app.stamp);
+  const marked = w.app.unread.split(',').filter(function (x) { return /^Top\/D/.test(x) && x !== 'Top/D49'; });
+  check(bad, !!w.app.pages['Top/D10/p'], 'after the editor closed: the page of Top/D10, read during the edit, is not listed');
+  check(bad, marked.length === 0, 'after the editor closed: read but still marked not read yet: ' + marked.length + ' folders (' + marked.slice(0, 3).join() + '…)');
+  w.app.act(); await w.go('#F100/p'); await settle(); // keeps working: opens another page
+  check(bad, !!w.app.pages['Top/D10/p'], 'after opening another page: the page of Top/D10 is still not listed');
+  releaseLast(); w.app.pause(); await opening; await settle();
+  check(bad, !!w.app.stamp && !!w.app.pages['Top/D10/p'], 'cleanup: the walk did not end whole');
+  return bad;
+});
+
+t('a page created in a folder not read yet lists that folder only; the folders below it wait for a pause', async function () {
+  const tree = { 'Home.md': page('home'), Top: { Big: { 'b.md': page('b'), S: { 's.md': page('s'), T: { 't.md': page('t'), U: { 'u.md': page('u') } } } } } };
+  const o = busyFolder(tree), w = o.w, f = o.f, bad = [];
+  const opening = w.app.chooseFolder(); await settle();
+  check(bad, pagesOf(w) === 'Home' && w.app.dirs.join() === 'Top,Top/Big', 'setup: while busy: pages ' + pagesOf(w) + ', folders ' + w.app.dirs.join());
+  w.app.act();
+  await w.app.createEntry(f.root, true, 'Top/Big', 'New');
+  await w.app.showChange(['Top/Big']); await settle();
+  check(bad, !!w.app.pages['Top/Big/New'] && !!w.app.pages['Top/Big/b'], 'the new page is not listed: ' + pagesOf(w));
+  const deep = ['Top/Big/S/s', 'Top/Big/S/T/t', 'Top/Big/S/T/U/u'].filter(function (p) { return !!w.app.pages[p]; });
+  check(bad, deep.length === 0, 'read while still busy, though only Top/Big was touched: ' + deep.join());
+  w.app.pause(); await opening; await settle();
+  check(bad, !!w.app.stamp && Object.keys(w.app.pages).length === 6, 'cleanup: after the walk: ' + pagesOf(w));
+  return bad;
+});
+
+t('a folder you unfold is listed at the next answer from the share, not behind the folders of a folder renamed elsewhere', async function () {
+  const tree = { 'Home.md': page('home'), Top: { Big: {} }, X: { C: { D: { 'd.md': page('d') } } } };
+  for (let i = 100; i < 160; i++) tree.Top.Big['S' + i] = { 'p.md': page('p') };
+  const o = busyFolder(tree), w = o.w, f = o.f, bad = [], heldLists = [];
+  const opening = w.app.chooseFolder(); await settle();
+  w.app.act();
+  await w.app.moveEntry(f.root, 'folder', 'Top/Big', 'Top', 'Wide'); // a rename: by design the folder is read again at its new place with everything in it
+  f.ctl.slowList = function (prefix) { return /^Top\/Wide\/S/.test(prefix) ? new Promise(function (r) { heldLists.push(r); }) : null; };
+  await w.app.showChange(['Top'], 'Top/Wide'); await settle();
+  check(bad, heldLists.length === 8 && w.app.dirs.indexOf('Top/Wide/S100') !== -1, 'setup: listings of the folders in Top/Wide holding the share: ' + heldLists.length);
+  w.app.act(); w.app.clickFolderRow('X/C', false); await settle();
+  heldLists.shift()(); await settle(); // one answer: X/C is listed, X/C/D appears
+  check(bad, w.app.dirs.indexOf('X/C/D') !== -1, 'setup: X/C listed after one answer: ' + w.app.dirs.filter(function (d) { return /^X/.test(d); }).join());
+  w.app.act(); w.app.clickFolderRow('X/C/D', false); await settle();
+  let answers = 0;
+  while (heldLists.length && !w.app.pages['X/C/D/d']) { heldLists.shift()(); answers++; await settle(); }
+  check(bad, answers <= 1, 'X/C/D, the folder just unfolded, was listed only after ' + answers + ' answers from the share (listings of Top/Wide/S*, the folder renamed elsewhere)');
+  f.ctl.slowList = null; heldLists.splice(0).forEach(function (r) { r(); }); w.app.pause(); await opening; await settle();
+  check(bad, !!w.app.stamp && !!w.app.pages['Top/Wide/S159/p'], 'cleanup: the walk did not end whole');
+  return bad;
+});
+
+t('with All text files on, no file is sampled while you are working', async function () {
+  const tree = { 'Home.md': page('home'), 'top.xyz': page('t'), Sub: { 'c.md': page('c'), 'mid.xyz': page('m'), Deep: { 'd.md': page('d'), 'low.xyz': page('l') } } };
+  const o = busyFolder(tree, { showAllText: true }), w = o.w, f = o.f, bad = [];
+  const releaseD = holdStat(f, 'Sub/Deep/d.md');
+  const opening = w.app.chooseFolder(); await settle();
+  w.app.pause(); await settle(); // the walk runs on, down to the held stat
+  w.app.act(); // working again just before the last stat answers
+  releaseD(); await settle();
+  const sampled = Object.keys(f.ctl.samples);
+  check(bad, sampled.length === 0, 'sampled while busy: ' + sampled.join());
+  w.app.pause(); await opening; await settle();
+  check(bad, !!w.app.stamp && w.app.files.length === 3, 'cleanup: after the walk: files ' + w.app.files.join() + ', stamp ' + !!w.app.stamp);
+  return bad;
+});
+
+t('the page you open is asked for before the folders that opening it brings to the front', async function () {
+  const tree = { 'Home.md': page('home'), A: { 'Home.md': page('text of A home') } };
+  for (let i = 10; i < 22; i++) tree.A['K' + i] = { 'k.md': page('k') };
+  const o = busyFolder(tree), w = o.w, f = o.f, bad = [], heldLists = [];
+  const opening = w.app.chooseFolder(); await settle();
+  check(bad, !!w.app.pages['A/Home'] && w.app.dirs.indexOf('A/K10') !== -1 && !w.app.pages['A/K10/k'], 'setup: A read, the folders in it parked: ' + pagesOf(w));
+  f.ctl.slowList = function (prefix) { return /^A\/K/.test(prefix) ? new Promise(function (r) { heldLists.push(r); }) : null; };
+  w.app.act(); w.go('#A/Home'); await settle();
+  check(bad, /text of A home/.test(w.screen()), 'with ' + heldLists.length + ' listings of the folders in A out and none answered, the page is not on screen: ' + w.screen().slice(0, 40));
+  let answers = 0;
+  while (heldLists.length && !/text of A home/.test(w.screen())) { heldLists.shift()(); answers++; await settle(); }
+  check(bad, answers === 0, 'the page showed after ' + answers + ' listing(s) answered');
+  f.ctl.slowList = null; heldLists.splice(0).forEach(function (r) { r(); }); w.app.pause(); await opening; await settle();
+  return bad;
+});
+
+t('a change is only reported shown once its page is listed, also when a second change to the same folder overtakes it', async function () {
+  const o = busyOpen({ 'Home.md': page('home'), Sub: { 'a.md': page('a') }, Slow: { 's.md': page('s') } }), w = o.w, f = o.f, bad = [], calls = [], slow = [];
+  let holdSub = false;
+  f.ctl.slowList = function (prefix) { return prefix === 'Slow/' ? new Promise(function (r) { slow.push(r); }) : prefix === 'Sub/' && holdSub ? new Promise(function (r) { calls.push(r); }) : null; };
+  const opening = w.app.chooseFolder(); await settle(); // the listing of Slow keeps the first walk running
+  holdSub = true;
+  await w.app.createEntry(f.root, true, 'Sub', 'One');
+  let firstShown = false; const first = w.app.showChange(['Sub']).then(function () { firstShown = true; }); await settle();
+  await w.app.createEntry(f.root, true, 'Sub', 'Two');
+  const second = w.app.showChange(['Sub']); await settle();
+  check(bad, calls.length === 2 && !firstShown, 'setup: two listings of Sub out: ' + calls.length + ', first reported shown ' + firstShown);
+  calls[0](); await settle(); // the older listing answers first; the newer is still out
+  check(bad, !firstShown || !!w.app.pages['Sub/One'], 'the first create was reported shown, but Sub/One is not listed: ' + pagesOf(w));
+  if (firstShown) { await w.go('#Sub/One'); check(bad, !/^NOTFOUND/.test(w.screen()), 'the page just created opens as: ' + w.screen()); }
+  calls[1](); await second; await first; await settle();
+  check(bad, !!w.app.pages['Sub/One'] && !!w.app.pages['Sub/Two'], 'after both answers: ' + pagesOf(w));
+  f.ctl.slowList = null; slow.splice(0).forEach(function (r) { r(); }); await opening; await settle();
+  return bad;
+});
+
+t('a folder moved into a folder that the walk reads during the copy shows all its pages once the move is done', async function () {
+  const tree = { 'Home.md': page('home'), P: { X: { 'a.md': page('a'), 'b.md': page('b') } }, Top: { Q: {} }, Far: { F1: { F2: { 'f.md': page('f') } } } };
+  const o = busyFolder(tree), w = o.w, f = o.f, bad = [];
+  const opening = w.app.chooseFolder(); await settle();
+  check(bad, w.app.dirs.join() === 'Far,Far/F1,P,P/X,Top,Top/Q' && w.app.unread.split(',').indexOf('Top/Q') !== -1, 'setup: Top/Q in the sidebar, not read yet: folders ' + w.app.dirs.join() + ', not read ' + w.app.unread);
+  f.ctl.holdWrite.add('Top/Q/X/a.md'); // the copy of the first file is slow
+  w.app.act();
+  const moving = w.app.moveEntry(f.root, 'folder', 'P/X', 'Top/Q'); await settle();
+  check(bad, f.ctl.pendingWrites.length === 1, 'setup: the copy should be waiting on its first file: ' + f.ctl.pendingWrites.length);
+  w.app.act(); w.app.clickFolderRow('Top/Q', false); await settle(); // you unfold the destination to watch the folder arrive
+  f.releaseAll(); const moved = await moving;
+  await w.app.showChange(['P', 'Top/Q'], 'Top/Q/X'); await settle();
+  check(bad, moved.ok && !tree.P.X && !!tree.Top.Q.X['b.md'], 'setup: the move did not complete on disk');
+  check(bad, pagesOf(w) === 'Home,Top/Q/X/a,Top/Q/X/b', 'after the move, still working: pages ' + pagesOf(w));
+  w.app.pause(); await opening; await settle();
+  check(bad, pagesOf(w) === 'Far/F1/F2/f,Home,Top/Q/X/a,Top/Q/X/b' && !!w.app.stamp, 'after the walk ended: pages ' + pagesOf(w) + ', stamp ' + !!w.app.stamp);
+  return bad;
+});
+
+t('deleting the page on screen takes the article off the screen at once', async function () {
+  const o = await openHeldWalk({ 'Home.md': page('home'), Slow: { 's.md': page('s') }, Sub: { 'c.md': page('text of c'), 'd.md': page('d') } }, 'Slow'), w = o.w, bad = [];
+  await w.go('#Sub/c'); await settle();
+  check(bad, /text of c/.test(w.screen()), 'setup: Sub/c on screen: ' + w.screen());
+  await w.app.deleteEntry(o.f.root, 'page', 'Sub/c');
+  await w.app.showChange(['Sub']); await settle();
+  check(bad, pagesOf(w) === 'Home,Sub/d' && !w.app.stamp, 'setup: row gone, walk still running: ' + pagesOf(w) + ', stamp ' + !!w.app.stamp);
+  check(bad, !/text of c/.test(w.screen()), 'the deleted page is still on screen while the walk runs: ' + w.screen());
+  o.release(); await o.opening; await settle();
+  check(bad, !/text of c/.test(w.screen()), 'the deleted page is still on screen after the walk: ' + w.screen());
+  return bad;
+});
+
+t('a folder lookup that answers "not found" after a newer listing of the same folder landed does not take the folder away', async function () {
+  const o = busyOpen({ 'Home.md': page('home'), Sub: { 'a.md': page('a') }, Slow: { 's.md': page('s') } }), w = o.w, f = o.f, bad = [];
+  const releaseSlow = holdList(f, ['Slow']);
+  const opening = w.app.chooseFolder(); await settle();
+  let asked = 0, failOlder; const olderFails = new Promise(function (r, rej) { failOlder = rej; });
+  const getDir = f.root.getDirectoryHandle.bind(f.root);
+  f.root.getDirectoryHandle = async function (name, opts) { if (name === 'Sub' && asked++ === 0) await olderFails; return getDir(name, opts); };
+  const older = w.app.showChange(['Sub']); await settle();
+  await w.app.createEntry(f.root, true, 'Sub', 'New');
+  const newer = w.app.showChange(['Sub']); await newer; await settle();
+  check(bad, pagesOf(w) === 'Home,Sub/New,Sub/a', 'setup: after the newer listing: ' + pagesOf(w));
+  failOlder(new Error('NotFoundError')); await older; await settle();
+  check(bad, pagesOf(w) === 'Home,Sub/New,Sub/a' && w.app.mode === 'live', 'after the older lookup failed late: mode ' + w.app.mode + ', pages ' + pagesOf(w));
+  releaseSlow(); await opening; await settle();
+  return bad;
+});
+
+t('a stat asked before a folder was listed again, failing after, does not end the walk', async function () {
+  const o = busyOpen({ 'Home.md': page('home'), Sub: { 'a.md': page('a') }, Slow: { 's.md': page('s') } }), w = o.w, f = o.f, bad = [];
+  const releaseSlow = holdList(f, ['Slow']);
+  let asked = 0, failOlder; // only the first stat of Sub/a.md is held, and it fails; the stat the re-list asks for answers at once
+  f.ctl.slowStat = function (p) { return p === 'Sub/a.md' && asked++ === 0 ? new Promise(function (r, rej) { failOlder = rej; }) : null; };
+  const opening = w.app.chooseFolder(); await settle();
+  await w.app.createEntry(f.root, true, 'Sub', 'New');
+  await w.app.showChange(['Sub']); await settle();
+  check(bad, asked === 2 && pagesOf(w) === 'Home,Sub/New,Sub/a' && w.app.mode === 'live', 'setup: Sub listed again and statted again: stats of a.md ' + asked + ', pages ' + pagesOf(w));
+  failOlder(new Error('NotReadableError')); await settle();
+  releaseSlow(); await opening; await settle();
+  check(bad, w.app.mode === 'live' && pagesOf(w) === 'Home,Slow/s,Sub/New,Sub/a', 'after the stale stat failed: mode ' + w.app.mode + ', pages ' + pagesOf(w));
+  return bad;
+});
+
+t('a text file that vanishes between a re-list and its stat is not left in the index', async function () {
+  const tree = { 'Home.md': page('home'), Sub: { 'notes.txt': page('notes'), 'a.md': page('a') }, Slow: { 's.md': page('s') } };
+  const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home', showAllText: true }); w.env.pick = async function () { return f.root; }; w.go('#Home');
+  const releaseSlow = holdList(f, ['Slow']);
+  const opening = w.app.chooseFolder(); await settle();
+  const bad = [];
+  check(bad, w.app.files.join() === '/Sub/notes.txt', 'setup: the text file listed by the first pass: ' + JSON.stringify(w.app.files));
+  const releaseNotes = holdStat(f, 'Sub/notes.txt');
+  const shown = w.app.showChange(['Sub']); await settle(); // listed again: notes.txt still there, its stat now out
+  delete tree.Sub['notes.txt'];
+  releaseNotes(true); await shown; releaseSlow(); await opening; await settle();
+  check(bad, w.app.files.join() === '' && !w.app.cache['Sub/notes.txt'], 'after the walk: text files ' + JSON.stringify(w.app.files) + ', cached ' + !!w.app.cache['Sub/notes.txt']);
+  return bad;
+});
+
+t('a redraw that throws in the walk\'s last pump still ends the walk', async function () {
+  const tree = { 'Home.md': page('home') };
+  for (let i = 10; i < 30; i++) tree['F' + i] = { 'p.md': page('p') };
+  const f = fakeFolder('A', tree), bad = [];
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.env.bundled = [{ slug: 'Home', mtime: 1, src: 'bundled home' }]; w.go('#Home');
+  let renders = 0, threw = null;
+  Object.defineProperty(w.env, 'sidebarRenders', { get() { return renders; }, set(v) { const stack = new Error().stack; if (!threw && /at pump/.test(stack) && !/at showLanded/.test(stack)) { threw = 'pump'; throw new Error('render broke'); } renders = v; } });
+  const unhandled = []; const onUnhandled = function (e) { unhandled.push(e.message); }; process.on('unhandledRejection', onUnhandled);
+  let ended = false; w.app.chooseFolder().then(function () { ended = true; }); await settle(); await settle();
+  process.removeListener('unhandledRejection', onUnhandled);
+  check(bad, threw !== null, 'setup: no redraw started by pump itself');
+  check(bad, ended, 'the walk never ended: unhandled rejections [' + unhandled.join() + '], refresh still spinning ' + w.env.el('refresh').classList.has('scanning') + ', note up ' + !!w.noteMsg() + ', stamp ' + !!w.app.stamp);
+  check(bad, w.app.mode === 'bundled' && !w.env.el('refresh').classList.has('scanning') && !w.noteMsg(), 'after the failed load: mode ' + w.app.mode + ', refresh still spinning ' + w.env.el('refresh').classList.has('scanning') + ', note up ' + !!w.noteMsg());
+  return bad;
+});
+
+process.exitCode = 1;
 (async function () {
   let bad = 0;
   for (const [name, fn] of tests) {

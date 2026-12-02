@@ -787,7 +787,9 @@
   function folderOf(key) { const path = key.replace(/^\//, ''), cut = path.lastIndexOf('/'); return cut < 0 ? '' : path.slice(0, cut); }
   async function showPage(slug, sameFolderRedraw) {
     if (editing && editing.cm) editing.cm.toTextArea();
+    const leavesEditor = !!editing;
     shownPage = slug; editing = null;
+    if (leavesEditor) wakeWalk();
     syncLeave(); // an editor was maybe just torn down: the Back to bundled entry hidden with it comes back here
     el('page').classList.remove('home');
     if (mode === 'live') { const key = slug || landingPage; const p = PAGES[key]; if (p) { await pageText(p); if (shownPage !== slug || editing || PAGES[key] !== p) return; } } // lazy md (the image pattern): the page you open is read here, the old one stays on screen while the share answers — the wait the liveWarning toast promised; if navigation, an editor or a fresh scan took over meanwhile, whoever won the race paints the screen
@@ -807,14 +809,19 @@
     BUNDLED = Object.create(null); RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; });
     IMAGES = Object.create(null); TEXTRAW = []; folderTexts = { folder: null, items: [] };
   }
-  function shareGate(n) { // n share round-trips at a time, whichever walk asked for them: on a drive where every stat costs 15 ms the only way to speed a scan up is to have several in flight, and past ~16 an SMB share starts thrashing and it only gets slower
-    let free = n; const waiting = [[], [], []];
+  function shareGate(n) { // n share round-trips at a time, whichever walk asked for them, and one more that only a page you open or a change you make may take: on a drive where every stat costs 15 ms the only way to speed a scan up is to have several in flight, and past ~16 an SMB share starts thrashing and it only gets slower
+    let free = n + keptForUser; const waiting = [[], [], []];
+    function freeFor(rank) { return free > (rank === userCall ? 0 : keptForUser); }
     return {
-      take: async function (rank) { if (free > 0) { free--; return; } await new Promise(function (r) { waiting[rank || 0].push(r); }); }, // waiting for a token, never holding one
-      give: function () { const r = (waiting[userCall].length ? waiting[userCall] : waiting[focusScan].length ? waiting[focusScan] : waiting[0]).shift(); if (r) r(); else free++; } // a waiter takes the token over directly, so it cannot be double counted
+      take: async function (rank) { if (freeFor(rank)) { free--; return; } await new Promise(function (r) { waiting[rank || 0].push(r); }); }, // waiting for a token, never holding one
+      give: function () {
+        free++;
+        const rank = waiting[userCall].length ? userCall : waiting[focusScan].length ? focusScan : 0;
+        if (waiting[rank].length && freeFor(rank)) { free--; waiting[rank].shift()(); } // a waiter takes the token over directly, so it cannot be double counted
+      }
     };
   }
-  const focusScan = 1, userCall = 2;
+  const focusScan = 1, userCall = 2, keptForUser = 1;
   const share = shareGate(8);
   const looseStepsMax = 2000;
   function logStep(what, path, load) {
@@ -1098,7 +1105,9 @@
   async function statFile(file, live, scan, rank, stillWanted) { // one stat per indexed file and no page text — md text is read at view time (pageText); images are never statted here
     const path = file.path, row = { path: path, load: live.load }, isPage = /\.md$/i.test(path);
     const f = await watchedFile(file.handle, path, row, rank);
-    if (!f || !stillWanted() || (isPage && !live.pages[path])) return;
+    if (!stillWanted()) return;
+    if (!f) { delete live.cache[path]; return; }
+    if (isPage && !live.pages[path]) return;
     const hit = live.cache[path] || live.prev[path];
     const entry = hit && hit.ms === f.lastModified && hit.size === f.size ? hit : { ms: f.lastModified, size: f.size }; // size joins the timestamp: a share that rounds mtimes still busts the cache on a rewrite; a changed file also loses the src its page carried, so the next view of it re-reads from disk
     live.cache[path] = entry;
@@ -1117,10 +1126,10 @@
   function noteAction() { lastAction = Date.now(); }
   function idleIn() { return Math.max(0, lastAction + idleAfterMs - Date.now()); }
   const showAgainAfterGrowth = 1.1;
-  const wholeWalk = { alive: function () { return true; }, focus: function () { return ''; }, idleIn: function () { return 0; }, show: function () {} };
+  const wholeWalk = { alive: function () { return true; }, focus: function () { return ''; }, idleIn: function () { return 0; }, show: function () { return true; } };
   function nearFocus(prefix, focus) { return !!focus && ((focus + '/').indexOf(prefix) === 0 || prefix.indexOf(focus + '/') === 0); } // on the way down to the focused folder, or inside it
   function leadsToFocus(prefix, focus) { return (focus + '/').indexOf(prefix) === 0; }
-  const inFront = 2;
+  const inFront = 3, broughtByChange = 2;
   function closeness(prefix, focus) {
     const under = focus ? focus + '/' : '';
     if (leadsToFocus(prefix, focus) || (prefix.indexOf(under) === 0 && prefix.indexOf('/', under.length) === prefix.length - 1)) return inFront;
@@ -1128,8 +1137,9 @@
   }
   function focusOn(folder) {
     folderFocus = folder;
-    if (loading && loading.walk && loading.walk.wake) loading.walk.wake();
+    wakeWalk();
   }
+  function wakeWalk() { if (loading && loading.walk && loading.walk.wake) loading.walk.wake(); }
   function focusClickedFolder(e) {
     const summary = e.target.closest('summary');
     if (summary && !e.target.closest('button') && !summary.parentNode.open) focusOn(summary.parentNode.getAttribute('data-path'));
@@ -1147,17 +1157,19 @@
     return results;
   }
   async function walkFolders(root, live, scan, walk) {
-    const latestAsk = Object.create(null), frontScore = inFront * 2;
+    const latestAsk = Object.create(null), arrivals = Object.create(null), frontScore = broughtByChange * 2;
     let queues = [], queuedFor = walk.focus(), jobsMade = 0, open = 0, inFlight = 0, frontInFlight = 0, failure = null, whole = null, waking = false;
-    let landed = 0, showAt = 0, shownFocus = walk.focus(), unshown = false, frontUnshown = false;
-    function emptyQueues() { return Array.from({ length: frontScore + 2 }, function () { return []; }); }
-    function newJob(dir, fromChange, shown) {
+    let landed = 0, showAt = 0, shownFocus = walk.focus(), unshown = false, frontUnshown = false, showOwed = false, askers = [];
+    function emptyQueues() { return Array.from({ length: (inFront + 1) * 2 }, function () { return []; }); }
+    function nextTurn(prefix) { return latestAsk[prefix] = (latestAsk[prefix] || 0) + 1; }
+    function newJob(dir, fromChange, askedTurn) {
       open++;
-      return { dir: dir, folder: dir.prefix.slice(0, -1), fromChange: fromChange, shown: shown, order: jobsMade++, turn: latestAsk[dir.prefix] = (latestAsk[dir.prefix] || 0) + 1, files: null, statting: 0, closed: false };
+      return { dir: dir, folder: dir.prefix.slice(0, -1), fromChange: fromChange, asked: !!askedTurn, order: jobsMade++, turn: askedTurn || nextTurn(dir.prefix), files: null, statting: 0, closed: false };
     }
-    function current(job) { return latestAsk[job.dir.prefix] === job.turn && !forgotten(live, job.folder); }
+    function latest(job) { return latestAsk[job.dir.prefix] === job.turn; }
+    function current(job) { return latest(job) && !forgotten(live, job.folder); }
     function close(job) { if (!job.closed) { job.closed = true; open--; } }
-    function enqueue(job) { queues[(job.fromChange ? inFront : closeness(job.dir.prefix, queuedFor)) * 2 + (job.files ? 0 : 1)].push(job); }
+    function enqueue(job) { queues[Math.max(job.fromChange ? broughtByChange : 0, closeness(job.dir.prefix, queuedFor)) * 2 + (job.files ? 0 : 1)].push(job); }
     function requeue() {
       const queued = [].concat.apply([], queues).sort(function (a, b) { return a.order - b.order; });
       queuedFor = walk.focus();
@@ -1173,17 +1185,18 @@
       }
       return null;
     }
+    function frontQueued() { return queues.slice(frontScore).some(function (queue) { return queue.length; }); }
     function rankOf(job) { return job.fromChange || closeness(job.dir.prefix, walk.focus()) ? focusScan : 0; }
     function show() {
+      if (!walk.show(live)) { unshown = showOwed = true; return; }
       showAt = Math.ceil(landed * showAgainAfterGrowth);
       shownFocus = walk.focus();
-      unshown = frontUnshown = false;
-      walk.show(live);
+      unshown = frontUnshown = showOwed = false;
     }
     function showLanded(job) {
       if (!walk.alive()) return;
       const focus = walk.focus();
-      if (job.shown || ++landed >= showAt || focus !== shownFocus || leadsToFocus(job.dir.prefix, focus)) { show(); return; }
+      if (job.asked || ++landed >= showAt || focus !== shownFocus || leadsToFocus(job.dir.prefix, focus)) { show(); return; }
       unshown = true;
       if (job.fromChange || closeness(job.dir.prefix, focus) === inFront) frontUnshown = true;
     }
@@ -1193,10 +1206,19 @@
       if (job.folder) live.read[job.folder] = true;
       showLanded(job);
     }
+    function tellAskers(prefix, upToTurn) {
+      const told = askers.filter(function (asker) { return asker.prefix === prefix && asker.turn <= upToTurn; });
+      askers = askers.filter(function (asker) { return told.indexOf(asker) === -1; });
+      told.forEach(function (asker) { asker.shown(); });
+    }
     async function listNow(job) {
+      try { await list(job); }
+      finally { if (latest(job)) tellAskers(job.dir.prefix, job.turn); }
+    }
+    async function list(job) {
       if (scan) scan.enter(job.folder);
       let entries;
-      try { entries = await entriesOf(job.dir.handle, { path: job.folder, load: live.load }, job.shown ? userCall : rankOf(job)); }
+      try { entries = await entriesOf(job.dir.handle, { path: job.folder, load: live.load }, job.asked ? userCall : rankOf(job)); }
       catch (e) {
         if (!job.folder || !isNotFoundErr(e)) throw e;
         const vanished = current(job);
@@ -1205,20 +1227,21 @@
         return;
       }
       if (!current(job) || !walk.alive()) { close(job); return; }
-      const listed = placeListing(job.dir, entries, live, job.fromChange);
-      listed.subs.forEach(function (dir) { enqueue(newJob(dir, job.fromChange)); });
+      const listed = placeListing(job.dir, entries, live, job.asked);
+      listed.subs.forEach(function (dir) { enqueue(newJob(dir, job.asked ? !!arrivals[dir.prefix] : job.fromChange)); });
       job.files = listed.files;
       if (job.files.length) enqueue(job);
       showLanded(job);
-      if (job.shown) job.shown();
       if (!job.files.length) finish(job);
     }
     async function statOne(job, file) {
       job.statting++;
       try { await statFile(file, live, scan, rankOf(job), function () { return current(job); }); }
       catch (e) {
-        if (!isNotFoundErr(e)) throw e;
-        if (current(job)) { delete live.pages[file.path]; delete live.cache[file.path]; }
+        if (current(job)) {
+          if (!isNotFoundErr(e)) throw e;
+          delete live.pages[file.path]; delete live.cache[file.path];
+        }
       }
       finally { job.statting--; }
       if (!job.files.length && !job.statting) finish(job);
@@ -1228,7 +1251,7 @@
       if (front) frontInFlight++;
       call.catch(function (e) { failure = failure || e; }).then(function () { inFlight--; if (front) frontInFlight--; pump(); });
     }
-    function pump() {
+    function startCalls() {
       while (!failure && walk.alive() && inFlight < callsAtOnce) {
         const next = nextCall();
         if (!next) break;
@@ -1238,7 +1261,10 @@
         if (!next.job.files.length) next.queue.shift();
         start(next.front, statOne(next.job, file));
       }
-      if (walk.alive() && ((unshown && !inFlight && open) || (frontUnshown && !frontInFlight && !queues[frontScore].length && !queues[frontScore + 1].length))) show();
+      if (walk.alive() && unshown && (showOwed || (!inFlight && open) || walk.focus() !== shownFocus || (frontUnshown && !frontInFlight && !frontQueued()))) show();
+    }
+    function pump() {
+      try { startCalls(); } catch (e) { failure = failure || e; }
       if (!whole) return;
       if (failure) whole.fail(failure);
       else if (drained()) whole.done();
@@ -1249,24 +1275,33 @@
       waking = true;
       setTimeout(function () { waking = false; pump(); }, walk.idleIn());
     }
+    async function whenIdle() { for (let wait = walk.idleIn(); wait > 0 && walk.alive(); wait = walk.idleIn()) await new Promise(function (waited) { setTimeout(waited, wait); }); }
     function settled() { return new Promise(function (done, fail) { whole = { done: done, fail: fail }; pump(); }); }
-    async function listAgain(folder, shown) {
+    async function listAgain(folder, prefix, turn) {
       let handle = root;
       try { for (const part of folder ? folder.split('/') : []) handle = await handle.getDirectoryHandle(part); }
       catch (e) {
+        if (latestAsk[prefix] !== turn) return;
         if (!isNotFoundErr(e)) throw e;
         forgetFolder(live, folder);
         if (walk.alive()) show();
         return;
       }
       if (folder) live.folders[folder] = true;
-      await listNow(newJob({ handle: handle, prefix: folder ? folder + '/' : '' }, true, shown));
+      await listNow(newJob({ handle: handle, prefix: prefix }, true, turn));
     }
-    walk.again = function (folders) {
+    walk.again = function (folders, arrivedFolder) {
+      if (arrivedFolder) { forgetFolder(live, arrivedFolder); arrivals[arrivedFolder + '/'] = true; }
       return Promise.all(folders.map(function (folder) {
         return new Promise(function (shown) {
+          const prefix = folder ? folder + '/' : '', turn = nextTurn(prefix);
+          askers.push({ prefix: prefix, turn: turn, shown: shown });
           inFlight++;
-          listAgain(folder, shown).catch(function (e) { failure = failure || e; }).then(function () { inFlight--; shown(); pump(); });
+          listAgain(folder, prefix, turn).catch(function (e) { failure = failure || e; }).then(function () {
+            inFlight--;
+            if (failure || latestAsk[prefix] === turn) tellAskers(prefix, turn);
+            pump();
+          });
         });
       }));
     };
@@ -1274,18 +1309,23 @@
     walk.wake = pump;
     queues = emptyQueues();
     enqueue(newJob({ handle: root, prefix: '' }, false));
-    for (;;) {
-      await settled();
-      if (!drained()) continue;
-      const unsampled = live.unsampled.splice(0);
-      if (!unsampled.length || !walk.alive()) break;
-      walk.show(live);
-      await inTurn(unsampled, walk, async function (file) {
-        if (live.cache[file.prefix] !== file.entry || file.entry.isText !== undefined) return;
-        try { file.entry.isText = await looksLikeText(file.file, { path: file.prefix, load: live.load }); } catch (err) {} // a sample that could not be read is asked for again at the next scan
-      });
+    try {
+      for (;;) {
+        await settled();
+        if (!drained()) continue;
+        const unsampled = live.unsampled.splice(0);
+        if (!unsampled.length || !walk.alive()) break;
+        walk.show(live);
+        await inTurn(unsampled, walk, async function (file) {
+          await whenIdle();
+          if (!walk.alive() || live.cache[file.prefix] !== file.entry || file.entry.isText !== undefined) return;
+          try { file.entry.isText = await looksLikeText(file.file, { path: file.prefix, load: live.load }); } catch (err) {} // a sample that could not be read is asked for again at the next scan
+        });
+      }
+    } finally {
+      walk.again = walk.showAll = walk.wake = null;
+      askers.splice(0).forEach(function (asker) { asker.shown(); });
     }
-    walk.again = walk.showAll = walk.wake = null;
   }
   function pageText(p) { // the lazy md load, imageBytes' pattern: the walk only statted the file, its text is fetched when a page is opened — one read per page per scan generation. A rescan that finds the file changed drops the text, so the next view reads the new one; the 5 s poll is what notices, a stat here would only duplicate it
     if (p.src !== undefined) return Promise.resolve();
@@ -1356,7 +1396,7 @@
     buildIndex(); renderTags(); renderSidebar();
     if (arriving) setMode('live');
     const reached = !key || !!PAGES[key] || !!FILES[key];
-    if (reached && (arriving || !key || PAGES[key] !== pageWas || (!!FILES[key] && !fileWas))) showPage(shownPage, !arriving);
+    if (reached ? arriving || !key || PAGES[key] !== pageWas || (!!FILES[key] && !fileWas) : !!pageWas || fileWas) showPage(shownPage, !arriving);
     else if (!reached && fromAnotherFolder) { el('page').innerHTML = '<p class="meta">' + tr('loadingFolder') + '</p>'; tocHtml = ''; el('backlinks').innerHTML = ''; placeToc(); }
     });
   }
@@ -1378,7 +1418,7 @@
         focus: function () { return folderFocus; },
         idleIn: function () { return firstWalk ? idleIn() : 0; },
         load: load,
-        show: function (soFar) { if (firstWalk && !editing) showSoFar(h, soFar); } // a rescan stays all-or-nothing: its stamp is what tells the poll nothing changed
+        show: function (soFar) { if (firstWalk && editing) return false; if (firstWalk) showSoFar(h, soFar); return true; } // a rescan stays all-or-nothing: its stamp is what tells the poll nothing changed
       });
       walked = true;
       if (loading !== mine || (editing && !(firstWalk && editing.root === h))) return false;
@@ -1435,10 +1475,10 @@
     buildIndex(); renderTags(); renderSidebar(); setMode('bundled');
     route(); // the live page on screen may not exist in the snapshot
   }
-  async function showChange(folders) {
+  async function showChange(folders, arrivedFolder) {
     const first = loading;
     if (first && first.firstWalk && first.h === liveHandle) {
-      if (first.walk && first.walk.again) return first.walk.again(folders);
+      if (first.walk && first.walk.again) return first.walk.again(folders, arrivedFolder);
       await first.ended;
     }
     lastRefresh = 0;
@@ -1910,8 +1950,8 @@
         const parent = path.lastIndexOf('/') === -1 ? '' : path.slice(0, path.lastIndexOf('/'));
         const rr = await moveEntry(liveHandle, kind, path, parent, nn);
         if (rr.error) { toast(rr.error); return; }
-        await showChange([parent]);
         const renamed = (parent ? parent + '/' : '') + nn;
+        await showChange([parent], kind === 'folder' ? renamed : undefined);
         if (kind === 'file' && shownPage === '/' + path) location.hash = '#' + encodeURIComponent(/\.md$/i.test(nn) ? renamed.slice(0, -3) : '/' + renamed);
         if (kind === 'page' && shownPage === path) location.hash = '#' + encodeURIComponent((parent ? parent + '/' : '') + nn); // the page on screen follows its new name
         return;
@@ -1964,7 +2004,7 @@
       if (!(await askConfirm(tr(kindKey('move', ent.kind, 'Title')).replace('%1', escapeHtml(ent.path.split('/').pop())).replace('%2', where), [tr('riskLinks'), tr('riskTab')], 'moveGo'))) return;
       const r = await moveEntry(liveHandle, ent.kind, ent.path, dest);
       if (r.error) { toast(r.error); return; }
-      await showChange([folderOf(ent.path), dest]); // both folders are listed again, so the moved pages show at their new slugs; a page on screen keeps showing
+      await showChange([folderOf(ent.path), dest], ent.kind === 'folder' ? (dest ? dest + '/' : '') + ent.path.split('/').pop() : undefined); // both folders are listed again, so the moved pages show at their new slugs; a page on screen keeps showing
     });
     el('tree').addEventListener('dragend', function () { if (dropEl) { dropEl.classList.remove('dropping'); dropEl = null; } dragEntry = null; });
     el('tocRail').addEventListener('click', tocScroll);
