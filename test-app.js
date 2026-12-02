@@ -212,7 +212,7 @@ for (const [name, ok] of pageCases) {
   if (!ok) { bad++; console.log('FAIL: page ' + name + ':\n  ' + cutPage.replace(/<svg[\s\S]*?<\/svg>/g, '') + '\n  ' + wholePage.replace(/<svg[\s\S]*?<\/svg>/g, '')); }
 }
 const searchFactory = (0, eval)('(function (env) {\n' +
-  'let PAGES = env.pages, FILES = env.files, liveHandle = env.root, folderTexts = { folder: null, items: [] }, lastAction = 0;\n' +
+  'let PAGES = env.pages, FILES = env.files, liveHandle = env.root, folderTexts = { folder: null, items: [] }, shownResults = "", lastAction = 0;\n' +
   'const WIKI = {}; const els = { searchResults: { innerHTML: "", classList: { add() {}, remove() {}, contains() { return true; } } }, clearSearch: { classList: { toggle() {} } } }; function el(id) { return els[id]; }\n' +
   'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null;\n' + ['looseStepsMax', 'logStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '\n' +
   [grab('escapeHtml'), grab('markHits'), grab('snippet'), grab('intSetting'), grab('heavyTextBytes'), grab('fileAt'), grab('idleAfterMs'), grab('idleIn'), grab('idleWork'), grab('loadFolderTexts'), grab('doSearch')].join('\n') +
@@ -241,7 +241,7 @@ for (const [name, folder, want] of searchCases) {
   if (got !== want) { bad++; console.log('FAIL: search ' + name + ': got ' + got + ', want ' + want); }
 }
 const idleSearchFactory = (0, eval)('(function (env) {\n' +
-  'let PAGES = env.pages, FILES = env.files, liveHandle = env.root, folderTexts = { folder: null, items: [] }, lastAction = 0;\n' +
+  'let PAGES = env.pages, FILES = env.files, liveHandle = env.root, folderTexts = { folder: null, items: [] }, shownResults = "", lastAction = 0;\n' +
   'function classes(on) { const s = new Set(on); return { add(c) { s.add(c); }, remove(c) { s.delete(c); }, contains(c) { return s.has(c); }, toggle(c, v) { if (v === undefined ? !s.has(c) : v) s.add(c); else s.delete(c); } }; }\n' +
   'const box = { classList: classes(["hidden"]), html: "", rebuilt: 0 };\n' +
   'Object.defineProperty(box, "innerHTML", { get() { return box.html; }, set(v) { box.html = v; box.rebuilt++; } });\n' +
@@ -254,6 +254,7 @@ const idleSearchFactory = (0, eval)('(function (env) {\n' +
   '  showPageIn(folder) { noteAction(); return loadFolderTexts(folder); },\n' + // the click that opens a page, and what showPage starts for its folder (app.js showPage, last lines)
   '  type(q) { noteAction(); els.search.value = q; doSearch(q); },\n' + // keydown, then the search box input listener
   '  pause() { lastAction = 0; env.timers.splice(0).forEach(function (work) { work(); }); },\n' +
+  '  rescan() { folderTexts = { folder: null, items: [] }; },\n' + // what applyLive does to the search index when a rescan lands
   '  get rebuilt() { return box.rebuilt; },\n' +
   '  get indexed() { return folderTexts.items.map(function (item) { return item.key; }).join(); },\n' +
   '  get panel() { return els.searchResults.classList.contains("hidden") ? "(closed)" : els.searchResults.innerHTML; }\n' +
@@ -291,6 +292,19 @@ async function settleSearch() { for (let i = 0; i < 30; i++) await new Promise(f
   if (app.indexed !== '/Guides/notes.txt') kept.push('setup: after the pause the index holds: ' + app.indexed);
   if (app.rebuilt !== typed) kept.push('indexing a sibling file with no hit rebuilt the panel ' + (app.rebuilt - typed) + ' time(s)');
   if (kept.length) { bad++; console.log('FAIL: opening a search hit, or indexing a file without one, leaves the open result panel and its focus alone\n  ' + kept.join('\n  ')); }
+}
+{
+  const disk = { Guides: { 'a.txt': 'a needle here' } };
+  const files = { '/Guides/a.txt': { key: '/Guides/a.txt', path: 'Guides/a.txt', folder: 'Guides', name: 'a.txt' } };
+  const app = idleSearchFactory({ pages: {}, files: files, root: fakeDir(disk), timers: [] });
+  const same = [];
+  let indexing = app.showPageIn('Guides'); app.pause(); await indexing; await settleSearch();
+  app.type('needle'); await settleSearch(); // the panel shows the a.txt hit; the user Tabs onto it
+  const typed = app.rebuilt, shown = app.panel;
+  app.rescan(); indexing = app.showPageIn('Guides'); app.pause(); await indexing; await settleSearch(); // a rescan lands and the folder is indexed again
+  if (app.panel !== shown) same.push('setup: the results changed: ' + app.panel);
+  if (app.rebuilt !== typed) same.push('indexing again rewrote the unchanged panel ' + (app.rebuilt - typed) + ' time(s)');
+  if (same.length) { bad++; console.log('FAIL: an index pass that finds the hits already shown leaves the open result panel and its focus alone\n  ' + same.join('\n  ')); }
 }
 const builtinWiki = (0, eval)('(function (window) {\n' +
   'let RAW, TEXTRAW, IMAGES, PAGES, STEM, FILES, folderTexts, mode = "bundled", showAllText = false, sidebarSort = "title", activeTag = "", treeOpen = null, shownPage = "", landingPage = "", foldersOpen = false, sidebarOrder = "files";\n' +
