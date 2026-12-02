@@ -75,10 +75,12 @@
   let liveStamp = '';
   let editing = null;
   let treeOpen = null;         // folders the user opened/closed by hand (path -> bool); survives every sidebar redraw
+  let sidebarTree = null, sidebarState = null, sidebarReady = false, sidebarSyncing = false, sidebarFolders = [], sidebarPage = null, sidebarToc = '';
   let shownPage = '';
   let loading = null;
   let liveWarned = false;       // the read-from-disk warning rides the first live activation of the page load, once
   let tocHtml = '';            // current page's TOC, injected into the sidebar or rail
+  let tocActive = '';
   const tocSide = (WIKI.tocSide === 'right') ? 'right' : 'left'; // from the settings in config.js
   const narrowMq = window.matchMedia('(max-width: 760px)'); // drawer breakpoint — keep in sync with the @media block in style.css
   function intSetting(v, lo, hi, def) { return Math.min(hi, Math.max(lo, parseInt(v, 10) || def)); }
@@ -113,7 +115,7 @@
         resizer: 'Drag to resize the sidebar',
         linkedFrom: 'Linked from', notFound: 'Not found', noPageAt: 'No page at',
         home: 'Home', recent: 'Recent', allPages: 'All pages', tagPrefix: 'Tagged: ', noPages: 'No pages yet. Add <code>.md</code> files to <code>articles/</code> and run the build, or use',
-        emptyTree: 'No pages.', folderUnread: 'Not read yet', notScanned: 'not scanned yet', loadingFolder: 'Reading your folder\u2026 this can take a while on a network drive.', liveWarning: 'Pages are read straight from the folder when you open them: expect a moment of delay on a slow drive. Titles, tags and search answer from the last build \u2014 run the build script (or open the page) to refresh them.',
+        emptyTree: 'No pages.', treeLabel: 'Pages', folderUnread: 'Not read yet', notScanned: 'not scanned yet', loadingFolder: 'Reading your folder\u2026 this can take a while on a network drive.', liveWarning: 'Pages are read straight from the folder when you open them: expect a moment of delay on a slow drive. Titles, tags and search answer from the last build \u2014 run the build script (or open the page) to refresh them.',
         copyCode: 'Copy code snippet', noResults: '\u2014 no results \u2014',
         matchesNote: '%1 matches &mdash; showing the first %2. Edit <code>maxResults</code> in config.js to see more.',
         edit: 'Edit', newPage: 'New page', newFolder: 'New folder',
@@ -165,7 +167,7 @@
         resizer: 'Faire glisser pour redimensionner la barre lat\u00e9rale',
         linkedFrom: 'Li\u00e9 depuis', notFound: 'Introuvable', noPageAt: 'Aucune page \u00e0',
         home: 'Accueil', recent: 'R\u00e9cents', allPages: 'Toutes les pages', tagPrefix: 'Tag\u00e9 : ', noPages: 'Aucune page pour l\u2019instant. Ajoutez des fichiers <code>.md</code> dans <code>articles/</code> et lancez le build, ou utilisez',
-        emptyTree: 'Aucune page.', folderUnread: 'Pas encore lu', notScanned: 'pas encore explor\u00e9', loadingFolder: 'Lecture de votre dossier\u2026 cela peut \u00eatre long sur un lecteur r\u00e9seau.', liveWarning: 'Les pages sont lues sur le disque quand vous les ouvrez : comptez un court d\u00e9lai sur un lecteur lent. Titres, tags et recherche r\u00e9pondent avec la derni\u00e8re compilation \u2014 lancez le script de build (ou ouvrez la page) pour les rafra\u00eechir.',
+        emptyTree: 'Aucune page.', treeLabel: 'Pages', folderUnread: 'Pas encore lu', notScanned: 'pas encore explor\u00e9', loadingFolder: 'Lecture de votre dossier\u2026 cela peut \u00eatre long sur un lecteur r\u00e9seau.', liveWarning: 'Les pages sont lues sur le disque quand vous les ouvrez : comptez un court d\u00e9lai sur un lecteur lent. Titres, tags et recherche r\u00e9pondent avec la derni\u00e8re compilation \u2014 lancez le script de build (ou ouvrez la page) pour les rafra\u00eechir.',
         copyCode: 'Copier le code', noResults: '\u2014 aucun r\u00e9sultat \u2014',
         matchesNote: '%1 r\u00e9sultats \u2014 voici les %2 premiers. Modifiez <code>maxResults</code> dans config.js pour en voir plus.',
         edit: 'Modifier', newPage: 'Nouvelle page', newFolder: 'Nouveau dossier',
@@ -489,11 +491,13 @@
   }
   function markTocPosition() { // scroll-spy: the TOC link of the section the article is currently scrolled into lights up
     const links = document.querySelectorAll('.page-toc .toclink');
-    if (!links.length) return;
+    if (!tocHtml) { tocActive = ''; return; }
+    const box = document.createElement('div'); box.innerHTML = tocHtml;
     const cTop = el('content').getBoundingClientRect().top;
     let cur = null; // links are in heading order: the last one already scrolled past the top edge wins
-    Array.prototype.forEach.call(links, function (l) { const h = document.getElementById(l.getAttribute('href').slice(1)); if (h && h.getBoundingClientRect().top - cTop <= 20) cur = l; });
-    Array.prototype.forEach.call(links, function (l) { l.classList.toggle('active', l === cur); });
+    box.querySelectorAll('a').forEach(function (l) { const h = document.getElementById(l.getAttribute('href').slice(1)); if (h && h.getBoundingClientRect().top - cTop <= 20) cur = l.getAttribute('href'); });
+    tocActive = cur || '';
+    Array.prototype.forEach.call(links, function (l) { l.classList.toggle('active', l.getAttribute('href') === tocActive); });
   }
   function renderBacklinks(slug) {
     const box = el('backlinks');
@@ -601,8 +605,7 @@
   }
   function shownOrder() { return offeredOrders().indexOf(sidebarSort) !== -1 ? sidebarSort : 'title'; }
   function kindKey(prefix, kind, suffix) { return prefix + kind.charAt(0).toUpperCase() + kind.slice(1) + (suffix || ''); }
-  function renderSidebar() {
-    const tree = el('tree');
+  function sidebarSource() {
     const spec = sidebarOrderSpecs()[shownOrder()], groupOf = spec.groupOf, label = spec.label;
     const entries = taggedSlugs().map(function (s) { return { key: s, folder: PAGES[s].folder, name: s.split('/').pop() + '.md', title: PAGES[s].title, ext: 'md' }; })
       .concat(activeTag ? [] : Object.keys(FILES).map(function (p) { return FILES[p]; }));
@@ -643,9 +646,11 @@
       return '<button class="newbtn" type="button" data-new="page" data-path="' + escapeHtml(p) + '" title="' + escapeHtml(tr('newPage')) + '" aria-label="' + escapeHtml(tr('newPage')) + '">' + plus + '</button>' +
         '<button class="newbtn" type="button" data-new="folder" data-path="' + escapeHtml(p) + '" title="' + escapeHtml(tr('newFolder')) + '" aria-label="' + escapeHtml(tr('newFolder')) + '">' + fold + '</button>';
     };
-    const orderedItems = function (node, path) { // [display name, html] pairs, per sidebarOrder
+    const orderedItems = function (node, path) {
       const folderItems = Object.keys(node.subs).sort(function (a, b) { return a.localeCompare(b); }).map(function (sub) { return [sub, renderNode(sub, node.subs[sub], path)]; });
-      let list = node.entries.slice().sort(spec.compare).map(function (e) { return [label(e), linkHtml(e)]; });
+      let list = node.entries.slice().sort(spec.compare).map(function (e) {
+        return [label(e), { key: 'entry:' + e.key, title: label(e), slug: e.key, path: PAGES[e.key] ? e.key : e.path, html: linkHtml(e), icon: false, tooltip: label(e) }];
+      });
       if (sidebarOrder === 'folders') list = folderItems.concat(list);
       else if (sidebarOrder === 'alpha') {
         const merged = []; let next = 0;
@@ -655,19 +660,120 @@
       else list = list.concat(folderItems); // 'files': files first, then folders
       return list;
     };
-    const renderNode = function (name, node, path) { // one <details> per folder, nested for subfolders
+    const renderNode = function (name, node, path) {
       const p = path ? path + '/' + name : name;
       const pending = !!liveListed && !(p + '/' in liveListed);
       const unreadDot = liveUnread[p] ? '<span class="unread-dot" role="img" aria-label="' + escapeHtml(tr('folderUnread')) + '" title="' + escapeHtml(tr('folderUnread')) + '"></span>' : '';
-      let h = '<details class="grp' + (liveUnread[p] ? ' unread' : '') + (pending ? ' pending' : '') + '" data-path="' + escapeHtml(p) + '"' + (isOpen(p) ? ' open' : '') + '><summary' + (pending ? ' title="' + escapeHtml(tr('notScanned')) + '"' : '') + (canCreate ? ' draggable="true" data-move="folder" data-path="' + escapeHtml(p) + '"' : '') + '>' + escapeHtml(name) + unreadDot + (canCreate ? '<span class="grp-new">' + newBtns(p) + renBtn('folder', p) + delBtn('folder', p) + '</span>' : '') + '</summary><div class="grp-body">';
-      h += orderedItems(node, p).map(function (i) { return i[1]; }).join('');
-      return h + '</div></details>';
+      const html = '<span class="folder-label"' + (canCreate ? ' draggable="true" data-move="folder" data-path="' + escapeHtml(p) + '"' : '') + '>' + escapeHtml(name) + '</span>' + unreadDot + (canCreate ? '<span class="grp-new">' + newBtns(p) + renBtn('folder', p) + delBtn('folder', p) + '</span>' : '');
+      return { key: 'folder:' + p, title: name, folder: true, path: p, html: html, icon: false, tooltip: pending ? tr('notScanned') : p, expanded: isOpen(p), classes: 'grp' + (liveUnread[p] ? ' unread' : '') + (pending ? ' pending' : ''), children: orderedItems(node, p).map(function (i) { return i[1]; }) };
     };
-    // root entries are listed flat (no folder); top-level folders are <details> groups
-    let html = orderedItems(root, '').map(function (i) { return i[1]; }).join('');
-    if (canCreate) html = '<div class="side-new">' + newBtns('') + '</div>' + html; // even an empty live folder gets this: it's how you make the first page
-    if (!entries.length && !Object.keys(root.subs).length) html = '<div class="empty">' + tr('emptyTree') + '</div>' + (canCreate ? '<div class="side-new">' + newBtns('') + '</div>' : '');
-    tree.innerHTML = html;
+    return { children: orderedItems(root, '').map(function (i) { return i[1]; }), buttons: canCreate ? newBtns('') : '' };
+  }
+  function sidebarExpanded(path, open) {
+    treeOpen = treeOpen || Object.create(null);
+    treeOpen[path] = open;
+    if (open) focusOn(path);
+  }
+  function openSidebarNode(node) {
+    if (node.data.heading) {
+      const heading = document.getElementById(node.data.heading);
+      if (heading) heading.scrollIntoView({ behavior: 'smooth' });
+      closeNav();
+    } else if (node.data.slug !== undefined) {
+      if (node.data.slug === shownPage) { closeNav(); el('content').scrollTo({ top: 0, behavior: 'smooth' }); }
+      else location.hash = '#' + encodeURIComponent(node.data.slug);
+    }
+  }
+  function renderSidebarRow(e) {
+    const title = e.nodeElem.querySelector('.wb-title');
+    title.innerHTML = e.node.data.html || '';
+    const row = e.nodeElem.parentElement;
+    if (e.node.data.folder) row.setAttribute('data-folder', e.node.data.path);
+    else row.removeAttribute('data-folder');
+    row.setAttribute('data-drop-folder', e.node.data.folder ? e.node.data.path : folderOf(e.node.data.slug || e.node.parent.data.slug || ''));
+    const link = title.querySelector('a[data-slug]');
+    if (link) {
+      link.classList.toggle('active', link.dataset.slug === shownPage);
+      if (link.dataset.slug === shownPage) link.setAttribute('aria-current', 'page');
+    }
+    if (e.node.data.heading) {
+      const headingLink = title.querySelector('a');
+      headingLink.classList.toggle('active', headingLink.getAttribute('href') === tocActive);
+    }
+  }
+  function renderSidebar() {
+    const state = [PAGES, FILES, liveDirs, liveListed, liveUnread, activeTag, shownOrder(), sidebarOrder, liveHandle, showAllText];
+    const changed = !sidebarState || state.some(function (value, i) { return value !== sidebarState[i]; });
+    if (!sidebarTree) {
+      const source = sidebarSource();
+      el('tree').innerHTML = '<div id="treeActions" class="side-new">' + source.buttons + '</div><div id="treeEmpty" class="empty"' + (source.children.length ? ' hidden' : '') + '>' + escapeHtml(tr('emptyTree')) + '</div><div id="treeRows"></div>';
+      sidebarTree = new mar10.Wunderbaum({
+        element: el('treeRows'), source: source.children, rowHeightPx: 34, debugLevel: 1,
+        emptyChildListExpandable: true, scrollIntoViewOnExpandClick: false,
+        strings: { noData: tr('emptyTree') },
+        iconMap: Object.assign({}, mar10.Wunderbaum.iconMaps.bootstrap, { expanderCollapsed: 'tree-closed', expanderExpanded: 'tree-open', expanderLazy: 'tree-closed', noData: '', doc: '', folder: '', folderOpen: '' }),
+        render: renderSidebarRow,
+        click: function (e) {
+          if (e.event.target.closest('a,button')) return false;
+          if (e.node.data.folder && e.info.region !== 'expander') { e.node.setExpanded(!e.node.expanded); return false; }
+        },
+        dblclick: function () { return false; },
+        activate: function (e) { if (e.event && (e.event.type === 'click' || e.event.key === 'Enter')) openSidebarNode(e.node); },
+        keydown: function (e) {
+          if (e.event.target.closest('a,button') || !el('treeEmpty').hidden) return false;
+          if (e.event.key === 'Enter' && e.node && !e.node.data.folder) { openSidebarNode(e.node); e.event.preventDefault(); return false; }
+        },
+        expand: function (e) { if (e.node.data.folder && !sidebarSyncing) sidebarExpanded(e.node.data.path, e.flag); }
+      });
+      el('treeRows').setAttribute('aria-label', tr('treeLabel'));
+      sidebarState = state;
+      sidebarTree.ready.then(function () { sidebarReady = true; sidebarTree.visit(function (node) { if (node.data.folder) sidebarFolders.push(node); }); renderSidebar(); }).catch(function (error) { toast(error.message); });
+      return;
+    }
+    if (!sidebarReady) return;
+    const scroll = sidebarTree.element.scrollTop;
+    const focus = sidebarTree.focusNode && sidebarTree.focusNode.key;
+    sidebarTree.enableUpdate(false);
+    sidebarSyncing = true;
+    try {
+      if (changed) {
+        const source = sidebarSource();
+        sidebarTree.root.removeChildren();
+        sidebarTree.root.addChildren(source.children);
+        sidebarFolders = [];
+        sidebarTree.visit(function (node) { if (node.data.folder) sidebarFolders.push(node); });
+        el('treeActions').innerHTML = source.buttons;
+        el('treeEmpty').hidden = source.children.length > 0;
+        sidebarState = state;
+        sidebarPage = null; sidebarToc = '';
+        const focused = focus && sidebarTree.findKey(focus);
+        if (focused) focused.setFocus();
+      }
+      const shown = shownPage || (landingPage && PAGES[landingPage] ? landingPage : '');
+      const node = sidebarTree.findKey('entry:' + shown);
+      const toc = shownPage && (tocSide === 'left' || narrowMq.matches) ? tocHtml : '';
+      if (sidebarPage !== node || sidebarToc !== toc) {
+        if (sidebarPage) sidebarPage.removeChildren();
+        if (node && toc) {
+          const box = document.createElement('div'); box.innerHTML = toc;
+          node.addChildren(Array.from(box.querySelectorAll('a')).map(function (a, i) {
+            return { key: 'heading:' + i, title: a.textContent, tooltip: a.textContent, icon: false, heading: a.getAttribute('href').slice(1), html: a.outerHTML, classes: 'page-toc toc-row' };
+          }));
+          node.setExpanded(true, { noEvents: true });
+        }
+        sidebarPage = node; sidebarToc = toc;
+      }
+      const chain = node ? node.getParentList(false, false).filter(function (parent) { return parent.data.folder; }).map(function (parent) { return parent.data.path; }) : [];
+      sidebarFolders.forEach(function (folder) {
+        const path = folder.data.path;
+        const open = treeOpen && path in treeOpen ? treeOpen[path] : chain.length ? chain.indexOf(path) !== -1 : foldersOpen;
+        folder.setExpanded(open, { noEvents: true });
+      });
+    } finally {
+      sidebarSyncing = false;
+      sidebarTree.enableUpdate(true);
+    }
+    sidebarTree.element.scrollTop = scroll;
     markActive();
   }
   function syncModeGroup() { // narrow: the mode badge + live buttons ride the drawer, above the tree; wide: back in the topbar
@@ -680,11 +786,7 @@
     const tree = el('tree');
     const links = Array.prototype.slice.call(tree.querySelectorAll('a'));
     links.forEach(function (a) { a.classList.toggle('active', a.dataset.slug === shownPage); });
-    tree.querySelectorAll('.page-toc').forEach(function (n) { n.remove(); });
-    if (shownPage && tocHtml && (tocSide === 'left' || narrowMq.matches)) { // narrow: the right rail is gone, the TOC follows the drawer instead
-      const act = links.find(function (a) { return a.dataset.slug === shownPage; });
-      if (act) (act.closest('.trow') || act).insertAdjacentHTML('afterend', tocHtml); // TOC sits directly under the file name — after the whole row, so live mode's flex row (link + trash) stays intact and the TOC doesn't squeeze between them
-    }
+    links.forEach(function (a) { if (a.dataset.slug === shownPage) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     markTocPosition();
   }
   function renderTags() {
@@ -1142,13 +1244,6 @@
     wakeWalk();
   }
   function wakeWalk() { if (loading && loading.walk && loading.walk.wake) loading.walk.wake(); }
-  function focusClickedFolder(e) {
-    const summary = e.target.closest('summary');
-    if (!summary || e.target.closest('button') || summary.parentNode.open) return;
-    const folder = summary.parentNode.getAttribute('data-path');
-    treeOpen = treeOpen || Object.create(null); treeOpen[folder] = true;
-    focusOn(folder);
-  }
   async function inTurn(folders, walk, work) {
     const waiting = folders.slice(), results = []; let failed = false;
     async function worker() {
@@ -1738,7 +1833,7 @@
       ta.value = opened.text;
       editing.cm = makeEditor(ta, p.path);
       if (!editing.cm) ta.focus();
-      tocHtml = ''; placeToc(); markActive(); el('backlinks').innerHTML = '';
+      tocHtml = ''; placeToc(); renderSidebar(); el('backlinks').innerHTML = '';
     } catch (e) {}
   }
   async function saveEditor() {
@@ -1958,6 +2053,7 @@
       if (a) { e.preventDefault(); const t = document.getElementById(a.getAttribute('href').slice(1)); if (t) t.scrollIntoView({ behavior: 'smooth' }); closeNav(); } // inside the drawer, jumping into the article closes it
     };
     el('tree').addEventListener('click', tocScroll);
+    el('tree').addEventListener('scroll', markTocPosition, true);
     let spyRaf = 0; // scroll-spy, rAF-throttled: one pass per frame at most
     el('content').addEventListener('scroll', function () { if (!spyRaf) spyRaf = requestAnimationFrame(function () { spyRaf = 0; markTocPosition(); }); }, { passive: true });
     el('tree').addEventListener('click', function (e) { // clicking the current page's entry: same hash means no hashchange, so scroll the article back to the top
@@ -2013,7 +2109,7 @@
     el('tree').addEventListener('dragover', function (e) {
       if (!dragEntry) return;
       e.preventDefault(); e.dataTransfer.dropEffect = 'move';
-      const t = e.target.closest('details.grp') || this; // a folder row, or anywhere else in the tree: the top level
+      const t = e.target.closest('[data-drop-folder]') || this;
       if (t !== dropEl) { if (dropEl) dropEl.classList.remove('dropping'); dropEl = t; t.classList.add('dropping'); }
     });
     el('tree').addEventListener('dragleave', function (e) { if (dropEl && !this.contains(e.relatedTarget)) { dropEl.classList.remove('dropping'); dropEl = null; } });
@@ -2022,8 +2118,8 @@
       e.preventDefault();
       if (dropEl) { dropEl.classList.remove('dropping'); dropEl = null; }
       const ent = dragEntry; dragEntry = null;
-      const g = e.target.closest('details.grp');
-      const dest = g ? g.getAttribute('data-path') || '' : '';
+      const g = e.target.closest('[data-drop-folder]');
+      const dest = g ? g.getAttribute('data-drop-folder') || '' : '';
       const cut = ent.path.lastIndexOf('/');
       if (dest === (cut === -1 ? '' : ent.path.slice(0, cut))) return; // dropped where it already lives
       if (ent.kind === 'folder' && (dest === ent.path || dest.indexOf(ent.path + '/') === 0)) { toast(tr('moveIntoSelf')); return; }
@@ -2094,11 +2190,6 @@
       try { localStorage.setItem('all-text', showAllText ? '1' : ''); } catch (err) {}
       fillSortBy(); renderSidebar(); lastRefresh = 0; refreshLive();
     });
-    el('tree').addEventListener('toggle', function (e) { // capture phase: the toggle event does not bubble. remembers hand-opened folders across redraws
-      const p = e.target.getAttribute('data-path');
-      if (p) { treeOpen = treeOpen || Object.create(null); treeOpen[p] = e.target.open; }
-    }, true);
-    el('tree').addEventListener('click', focusClickedFolder);
 
     buildIndex();
     renderSidebar(); renderTags(); syncModeGroup();

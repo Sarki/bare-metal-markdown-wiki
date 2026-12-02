@@ -42,6 +42,7 @@ async function loadBundle() {
 
 async function bundle() {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
+    .replace('<script src="vendor/wunderbaum.min.js"></script>', function (script) { return '<template id="wunderbaum-license">' + source('vendor/wunderbaum.LICENSE', '</template') + '</template>' + script; })
     .replace(/<link rel="stylesheet" href="([^"]+)">/g, (whole, file) => '<style>' + embedFonts(source(file, '</style'), file) + '</style>')
     .replace(/<script src="([^"]+)"><\/script>/g, (whole, file) => file === 'data.js' ? whole : '<script>' + source(file, '</script') + '</script>');
 

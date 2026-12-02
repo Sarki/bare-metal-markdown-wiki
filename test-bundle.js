@@ -29,6 +29,7 @@ async function test() {
   const scriptSrcs = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]*)"/g)].map(m => m[1]);
   check('only data.js is loaded by src, got ' + JSON.stringify(scriptSrcs), JSON.stringify(scriptSrcs) === '["data.js"]');
   check('no stylesheet links remain', !/<link\b[^>]*rel="stylesheet"/.test(html));
+  check('Wunderbaum and its license are embedded', html.includes('Wunderbaum') && /id="?wunderbaum-license/.test(html) && html.includes('Copyright (c) 2021-2025 Martin Wendt'));
   check('no katex font file urls remain', !/url\(fonts\//.test(html));
   check('katex fonts are embedded', /url\(data:font\/woff2;base64,/.test(html));
 
