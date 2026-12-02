@@ -454,6 +454,8 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
   border-radius: 6px;
   transition: color 0.15s var(--ease);
 }
+.tree details.unread > summary { color: color-mix(in srgb, var(--muted) 55%, transparent); }
+.tree .unread-dot { flex: none; width: 6px; height: 6px; margin: calc(0.8em - 3px) 0 0 6px; border-radius: 50%; background: currentColor; }
 .tree details > summary:hover { color: var(--text); }
 .tree details > summary::-webkit-details-marker { display: none; }
 .tree details > summary::before {
