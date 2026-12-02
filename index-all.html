@@ -5063,15 +5063,16 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
         copyCode: 'Copy code snippet', noResults: '\u2014 no results \u2014',
         matchesNote: '%1 matches &mdash; showing the first %2. Edit <code>maxResults</code> in config.js to see more.',
         edit: 'Edit', newPage: 'New page', newFolder: 'New folder',
-        renamePage: 'Rename page', renameFolder: 'Rename folder',
-        renamePageTitle: 'New name for the page &ldquo;%1&rdquo; (without .md)', renameFolderTitle: 'New name for the folder &ldquo;%1&rdquo;',
+        renamePage: 'Rename page', renameFolder: 'Rename folder', renameFile: 'Rename file',
+        renamePageTitle: 'New name for the page &ldquo;%1&rdquo; (without .md)', renameFolderTitle: 'New name for the folder &ldquo;%1&rdquo;', renameFileTitle: 'New name for the file &ldquo;%1&rdquo;',
         renameGo: 'Rename',
         riskRenamePage: 'Wiki links like [[%1]] and relative links pointing at this page are NOT rewritten and may break.',
         riskRenameFolder: 'Relative links pointing into the folder are NOT rewritten and may break; the whole folder is moved file by file.',
-        delPage: 'Delete page', delFolder: 'Delete folder',
+        riskRenameFile: 'Links pointing at this file are NOT rewritten and may break.',
+        delPage: 'Delete page', delFolder: 'Delete folder', delFile: 'Delete file',
         couldNotDelete: 'Could not delete: ',
-        delPageTitle: 'Delete the page &ldquo;%1&rdquo;?', delFolderTitle: 'Delete the folder &ldquo;%1&rdquo;?',
-        movePageTitle: 'Move the page &ldquo;%1&rdquo; into %2?', moveFolderTitle: 'Move the folder &ldquo;%1&rdquo; into %2?',
+        delPageTitle: 'Delete the page &ldquo;%1&rdquo;?', delFolderTitle: 'Delete the folder &ldquo;%1&rdquo;?', delFileTitle: 'Delete the file &ldquo;%1&rdquo;?',
+        movePageTitle: 'Move the page &ldquo;%1&rdquo; into %2?', moveFolderTitle: 'Move the folder &ldquo;%1&rdquo; into %2?', moveFileTitle: 'Move the file &ldquo;%1&rdquo; into %2?',
         moveRoot: 'the top level',
         riskNoUndo: 'This cannot be undone.',
         riskDelFolder: 'Every page and file inside the folder is deleted too.',
@@ -5115,15 +5116,16 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
         copyCode: 'Copier le code', noResults: '\u2014 aucun r\u00e9sultat \u2014',
         matchesNote: '%1 r\u00e9sultats \u2014 voici les %2 premiers. Modifiez <code>maxResults</code> dans config.js pour en voir plus.',
         edit: 'Modifier', newPage: 'Nouvelle page', newFolder: 'Nouveau dossier',
-        renamePage: 'Renommer la page', renameFolder: 'Renommer le dossier',
-        renamePageTitle: 'Nouveau nom pour la page &laquo;&nbsp;%1&nbsp;&raquo; (sans .md)', renameFolderTitle: 'Nouveau nom pour le dossier &laquo;&nbsp;%1&nbsp;&raquo;',
+        renamePage: 'Renommer la page', renameFolder: 'Renommer le dossier', renameFile: 'Renommer le fichier',
+        renamePageTitle: 'Nouveau nom pour la page &laquo;&nbsp;%1&nbsp;&raquo; (sans .md)', renameFolderTitle: 'Nouveau nom pour le dossier &laquo;&nbsp;%1&nbsp;&raquo;', renameFileTitle: 'Nouveau nom pour le fichier &laquo;&nbsp;%1&nbsp;&raquo;',
         renameGo: 'Renommer',
         riskRenamePage: 'Les liens de type [[%1]] et les liens relatifs qui pointent vers cette page ne seront PAS réécrits et risquent d’être cassés.',
         riskRenameFolder: 'Les liens relatifs qui pointent vers le dossier ne seront PAS réécrits et risquent d’être cassés ; tout le dossier est déplacé fichier par fichier.',
-        delPage: 'Supprimer la page', delFolder: 'Supprimer le dossier',
+        riskRenameFile: 'Les liens qui pointent vers ce fichier ne seront PAS réécrits et risquent d’être cassés.',
+        delPage: 'Supprimer la page', delFolder: 'Supprimer le dossier', delFile: 'Supprimer le fichier',
         couldNotDelete: 'Suppression impossible : ',
-        delPageTitle: 'Supprimer la page &laquo;&nbsp;%1&nbsp;&raquo;&nbsp;?', delFolderTitle: 'Supprimer le dossier &laquo;&nbsp;%1&nbsp;&raquo;&nbsp;?',
-        movePageTitle: 'Déplacer la page &laquo;&nbsp;%1&nbsp;&raquo; vers %2&nbsp;?', moveFolderTitle: 'Déplacer le dossier &laquo;&nbsp;%1&nbsp;&raquo; vers %2&nbsp;?',
+        delPageTitle: 'Supprimer la page &laquo;&nbsp;%1&nbsp;&raquo;&nbsp;?', delFolderTitle: 'Supprimer le dossier &laquo;&nbsp;%1&nbsp;&raquo;&nbsp;?', delFileTitle: 'Supprimer le fichier &laquo;&nbsp;%1&nbsp;&raquo;&nbsp;?',
+        movePageTitle: 'Déplacer la page &laquo;&nbsp;%1&nbsp;&raquo; vers %2&nbsp;?', moveFolderTitle: 'Déplacer le dossier &laquo;&nbsp;%1&nbsp;&raquo; vers %2&nbsp;?', moveFileTitle: 'Déplacer le fichier &laquo;&nbsp;%1&nbsp;&raquo; vers %2&nbsp;?',
         moveRoot: 'la racine',
         riskNoUndo: 'Cette action est irréversible.',
         riskDelFolder: 'Toutes les pages et tous les fichiers du dossier seront supprimés aussi.',
@@ -5546,6 +5548,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     return Object.keys(specs).filter(function (o) { return textFilesListed || !specs[o].needsTextFiles; });
   }
   function shownOrder() { return offeredOrders().indexOf(sidebarSort) !== -1 ? sidebarSort : 'title'; }
+  function kindKey(prefix, kind, suffix) { return prefix + kind.charAt(0).toUpperCase() + kind.slice(1) + (suffix || ''); }
   function renderSidebar() {
     const tree = el('tree');
     const spec = sidebarOrderSpecs()[shownOrder()], groupOf = spec.groupOf, label = spec.label;
@@ -5572,15 +5575,15 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     };
     const canCreate = !!liveHandle && editButton && spec.groupsAreFolders; // live mode writes through the folder handle; editButton: false keeps the wiki read-only; a by-type group is not a folder, so nothing can be created in or dragged onto it
     const delBtn = function (kind, p) { // trash can, same inline-SVG style as the + buttons
-      return '<button class="newbtn" type="button" data-del="' + kind + '" data-path="' + escapeHtml(p) + '" title="' + escapeHtml(tr(kind === 'page' ? 'delPage' : 'delFolder')) + '" aria-label="' + escapeHtml(tr(kind === 'page' ? 'delPage' : 'delFolder')) + '"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 4.5h9M6.5 3h3M4.5 4.5l.4 8.5h6.2l.4-8.5M6.7 6.5v4.5M9.3 6.5v4.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+      return '<button class="newbtn" type="button" data-del="' + kind + '" data-path="' + escapeHtml(p) + '" title="' + escapeHtml(tr(kindKey('del', kind))) + '" aria-label="' + escapeHtml(tr(kindKey('del', kind))) + '"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 4.5h9M6.5 3h3M4.5 4.5l.4 8.5h6.2l.4-8.5M6.7 6.5v4.5M9.3 6.5v4.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
     };
     const renBtn = function (kind, p) { // text cursor in a field: rename in place, the same data-path plumbing as the trash
-      return '<button class="newbtn" type="button" data-ren="' + kind + '" data-path="' + escapeHtml(p) + '" title="' + escapeHtml(tr(kind === 'page' ? 'renamePage' : 'renameFolder')) + '" aria-label="' + escapeHtml(tr(kind === 'page' ? 'renamePage' : 'renameFolder')) + '"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M6 4H3.5a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2H6M10 4h2.5a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H10M8 2.5v11M6.5 2.5h3M6.5 13.5h3" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+      return '<button class="newbtn" type="button" data-ren="' + kind + '" data-path="' + escapeHtml(p) + '" title="' + escapeHtml(tr(kindKey('rename', kind))) + '" aria-label="' + escapeHtml(tr(kindKey('rename', kind))) + '"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M6 4H3.5a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2H6M10 4h2.5a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H10M8 2.5v11M6.5 2.5h3M6.5 13.5h3" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
     };
     const linkHtml = function (e) {
-      const editable = canCreate && !!PAGES[e.key]; // rename, delete and move work on pages only: a text file row stays a plain link
-      const a = '<a ' + (editable ? 'draggable="true" data-move="page" data-path="' + escapeHtml(e.key) + '" ' : '') + 'href="#' + encodeURIComponent(e.key) + '" data-slug="' + escapeHtml(e.key) + '">' + escapeHtml(label(e)) + '</a>';
-      return editable ? '<span class="trow">' + a + renBtn('page', e.key) + delBtn('page', e.key) + '</span>' : a;
+      const kind = PAGES[e.key] ? 'page' : 'file', path = kind === 'page' ? e.key : e.path;
+      const a = '<a ' + (canCreate ? 'draggable="true" data-move="' + kind + '" data-path="' + escapeHtml(path) + '" ' : '') + 'href="#' + encodeURIComponent(e.key) + '" data-slug="' + escapeHtml(e.key) + '">' + escapeHtml(label(e)) + '</a>';
+      return canCreate ? '<span class="trow">' + a + renBtn(kind, path) + delBtn(kind, path) + '</span>' : a;
     };
     const newBtns = function (p) { // inline SVG keeps the icon font out, like every other control; the words ride the title/aria-label
       const plus = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg>';
@@ -5885,13 +5888,13 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     } catch (e) { return { error: tr('couldNotCreate') + e.message }; }
     return { ok: true, slug: (folder ? folder + '/' : '') + name }; // slug form, no .md — that's what routes and PAGES use; the next scan picks the entry up, empty folder included
   }
-  async function deleteEntry(root, page, path) { // page: remove the slug's .md file; else the folder and, recursively, everything inside it
+  async function deleteEntry(root, kind, path) { // page: remove the slug's .md file; file: the file as named; folder: it and, recursively, everything inside it
     if (!validName(path.split('/').pop())) return { error: tr('nameBad') };
     try {
-      const parts = (page ? path + '.md' : path).split('/');
+      const parts = (kind === 'page' ? path + '.md' : path).split('/');
       let dir = root;
       for (const part of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(part);
-      await dir.removeEntry(parts[parts.length - 1], page ? undefined : { recursive: true });
+      await dir.removeEntry(parts[parts.length - 1], kind === 'folder' ? { recursive: true } : undefined);
     } catch (e) { return { error: tr('couldNotDelete') + e.message }; }
     return { ok: true };
   }
@@ -5915,12 +5918,13 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       let srcDir = root, dstDir = root;
       for (const part of src.slice(0, -1)) srcDir = await srcDir.getDirectoryHandle(part);
       for (const part of (dest ? dest.split('/') : [])) dstDir = await dstDir.getDirectoryHandle(part);
-      if (kind === 'page') {
-        const fh = await srcDir.getFileHandle(old + '.md');
-        try { await dstDir.getFileHandle(name + '.md'); return { error: tr('nameTaken') }; } catch (e) { if (!isNotFoundErr(e)) throw e; } // never overwrite, same rule as create
-        const w = await (await dstDir.getFileHandle(name + '.md', { create: true })).createWritable();
+      if (kind !== 'folder') {
+        const ext = kind === 'page' ? '.md' : '';
+        const fh = await srcDir.getFileHandle(old + ext);
+        try { await dstDir.getFileHandle(name + ext); return { error: tr('nameTaken') }; } catch (e) { if (!isNotFoundErr(e)) throw e; } // never overwrite, same rule as create
+        const w = await (await dstDir.getFileHandle(name + ext, { create: true })).createWritable();
         await w.write(await fh.getFile()); await w.close();
-        await srcDir.removeEntry(old + '.md');
+        await srcDir.removeEntry(old + ext);
       } else {
         try { await dstDir.getDirectoryHandle(name); return { error: tr('nameTaken') }; } catch (e) { if (!isNotFoundErr(e)) throw e; }
         const sd = await srcDir.getDirectoryHandle(old);
@@ -6265,8 +6269,9 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       m.el.querySelector('[data-act="1"]').focus();
     });
   }
-  function renameRisks(page, name) {
-    return page ? [tr('riskRenamePage').replace('%1', function () { return escapeHtml(name); })] : [tr('riskRenameFolder'), tr('riskTab')];
+  function renameRisks(kind, name) {
+    if (kind === 'file') return [tr('riskRenameFile')];
+    return kind === 'page' ? [tr('riskRenamePage').replace('%1', function () { return escapeHtml(name); })] : [tr('riskRenameFolder'), tr('riskTab')];
   }
   function askName(title, okKey, prefill, risks) { // the name modal: Enter accepts, cancel paths resolve null; rename pre-fills the old name and lists its risks
     return new Promise(function (resolve) {
@@ -6667,24 +6672,26 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       if (!n && !d && !m) return;
       e.preventDefault(); // the folder-row buttons sit inside <summary>: the click must not toggle the folder open/closed
       if (m) {
-        const page = m.getAttribute('data-ren') === 'page', path = m.getAttribute('data-path') || '';
+        const kind = m.getAttribute('data-ren'), path = m.getAttribute('data-path') || '';
         const cur = path.split('/').pop();
-        const risks = renameRisks(page, cur);
-        const nn = await askName(tr(page ? 'renamePageTitle' : 'renameFolderTitle').replace('%1', escapeHtml(cur)), 'renameGo', cur, risks);
+        const risks = renameRisks(kind, cur);
+        const nn = await askName(tr(kindKey('rename', kind, 'Title')).replace('%1', escapeHtml(cur)), 'renameGo', cur, risks);
         if (!nn || nn === cur) return; // nothing asked for
         const parent = path.lastIndexOf('/') === -1 ? '' : path.slice(0, path.lastIndexOf('/'));
-        const rr = await moveEntry(liveHandle, page ? 'page' : 'folder', path, parent, nn);
+        const rr = await moveEntry(liveHandle, kind, path, parent, nn);
         if (rr.error) { toast(rr.error); return; }
         await refreshLive();
-        if (page && shownPage === path) location.hash = '#' + encodeURIComponent((parent ? parent + '/' : '') + nn); // the page on screen follows its new name
+        const renamed = (parent ? parent + '/' : '') + nn;
+        if (kind === 'file' && shownPage === '/' + path) location.hash = '#' + encodeURIComponent(/\.md$/i.test(nn) ? renamed.slice(0, -3) : '/' + renamed);
+        if (kind === 'page' && shownPage === path) location.hash = '#' + encodeURIComponent((parent ? parent + '/' : '') + nn); // the page on screen follows its new name
         return;
       }
       if (d) {
-        const page = d.getAttribute('data-del') === 'page', path = d.getAttribute('data-path') || '';
+        const kind = d.getAttribute('data-del'), path = d.getAttribute('data-path') || '';
         const name = escapeHtml(path.split('/').pop()); // the modal title is HTML: escape before substituting %1
-        const risks = page ? [tr('riskNoUndo')] : [tr('riskNoUndo'), tr('riskDelFolder')];
-        if (!(await askConfirm(tr(page ? 'delPageTitle' : 'delFolderTitle').replace('%1', name), risks, 'deleteGo'))) return;
-        const rd = await deleteEntry(liveHandle, page, path);
+        const risks = kind === 'folder' ? [tr('riskNoUndo'), tr('riskDelFolder')] : [tr('riskNoUndo')];
+        if (!(await askConfirm(tr(kindKey('del', kind, 'Title')).replace('%1', name), risks, 'deleteGo'))) return;
+        const rd = await deleteEntry(liveHandle, kind, path);
         if (rd.error) { toast(rd.error); return; }
         await refreshLive(); // the next scan no longer sees the entry: rows go, and a deleted page on screen reroutes to not-found
         return;
@@ -6724,7 +6731,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       if (dest === (cut === -1 ? '' : ent.path.slice(0, cut))) return; // dropped where it already lives
       if (ent.kind === 'folder' && (dest === ent.path || dest.indexOf(ent.path + '/') === 0)) { toast(tr('moveIntoSelf')); return; }
       const where = dest ? escapeHtml(dest.split('/').pop()) : tr('moveRoot'); // unquoted: the quote style that fits goes around %1 only, and 'the top level' reads better bare
-      if (!(await askConfirm(tr(ent.kind === 'page' ? 'movePageTitle' : 'moveFolderTitle').replace('%1', escapeHtml(ent.path.split('/').pop())).replace('%2', where), [tr('riskLinks'), tr('riskTab')], 'moveGo'))) return;
+      if (!(await askConfirm(tr(kindKey('move', ent.kind, 'Title')).replace('%1', escapeHtml(ent.path.split('/').pop())).replace('%2', where), [tr('riskLinks'), tr('riskTab')], 'moveGo'))) return;
       const r = await moveEntry(liveHandle, ent.kind, ent.path, dest);
       if (r.error) { toast(r.error); return; }
       await refreshLive(); // the rescan puts the moved pages at their new slugs; a page on screen keeps showing
