@@ -1,0 +1,868 @@
+{
+  "environment": {
+    "date": "2026-12-02T17:07:38.410Z",
+    "cpu": "Apple M3 Max",
+    "browser": "159.0.8154.6",
+    "baselineCommit": "f524aad940283aeb9966243155371a34995ebd7d",
+    "currentAppSha256": "59cacf597eb3e1cb02610fddb8e4df28f40912c3abd1661d96c408aa733757d7",
+    "trials": 5,
+    "storage": "Chromium origin-private filesystem",
+    "fileBytes": 16384,
+    "sampledBytes": 4096
+  },
+  "scenarios": [
+    {
+      "name": "100 files, 2 unknown extensions",
+      "kind": "repeated",
+      "count": 100,
+      "extensions": 2,
+      "delayMs": 0,
+      "baselineMs": 8.699999988079071,
+      "shortcutMs": 4,
+      "speedup": 2.1749999970197678,
+      "reductionPercent": 54.02298844274842,
+      "trials": {
+        "baseline": [
+          {
+            "ms": 8.699999988079071,
+            "counts": {
+              "lists": 2,
+              "stats": 100,
+              "samples": 100,
+              "sampleBytes": 409600
+            }
+          },
+          {
+            "ms": 8.399999976158142,
+            "counts": {
+              "lists": 2,
+              "stats": 100,
+              "samples": 100,
+              "sampleBytes": 409600
+            }
+          },
+          {
+            "ms": 8.200000017881393,
+            "counts": {
+              "lists": 2,
+              "stats": 100,
+              "samples": 100,
+              "sampleBytes": 409600
+            }
+          },
+          {
+            "ms": 8.900000005960464,
+            "counts": {
+              "lists": 2,
+              "stats": 100,
+              "samples": 100,
+              "sampleBytes": 409600
+            }
+          },
+          {
+            "ms": 10.799999982118607,
+            "counts": {
+              "lists": 2,
+              "stats": 100,
+              "samples": 100,
+              "sampleBytes": 409600
+            }
+          }
+        ],
+        "shortcut": [
+          {
+            "ms": 4.199999988079071,
+            "counts": {
+              "lists": 2,
+              "stats": 100,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          },
+          {
+            "ms": 4,
+            "counts": {
+              "lists": 2,
+              "stats": 100,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          },
+          {
+            "ms": 4,
+            "counts": {
+              "lists": 2,
+              "stats": 100,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          },
+          {
+            "ms": 4.100000023841858,
+            "counts": {
+              "lists": 2,
+              "stats": 100,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          },
+          {
+            "ms": 4,
+            "counts": {
+              "lists": 2,
+              "stats": 100,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "1000 files, 2 unknown extensions",
+      "kind": "repeated",
+      "count": 1000,
+      "extensions": 2,
+      "delayMs": 0,
+      "baselineMs": 97.2999999821186,
+      "shortcutMs": 33.89999997615814,
+      "speedup": 2.8702064911666567,
+      "reductionPercent": 65.15930114862472,
+      "trials": {
+        "baseline": [
+          {
+            "ms": 107.40000000596046,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 97.80000001192093,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 92.7999999821186,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 95.09999999403954,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 97.2999999821186,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          }
+        ],
+        "shortcut": [
+          {
+            "ms": 33.69999998807907,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          },
+          {
+            "ms": 33.900000005960464,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          },
+          {
+            "ms": 34.30000001192093,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          },
+          {
+            "ms": 33.89999997615814,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          },
+          {
+            "ms": 33.400000005960464,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "1000 files, 20 unknown extensions",
+      "kind": "repeated",
+      "count": 1000,
+      "extensions": 20,
+      "delayMs": 0,
+      "baselineMs": 105,
+      "shortcutMs": 34.599999994039536,
+      "speedup": 3.034682081447633,
+      "reductionPercent": 67.04761905329568,
+      "trials": {
+        "baseline": [
+          {
+            "ms": 404.59999999403954,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 105,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 93.7000000178814,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 95.5,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 113.5,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          }
+        ],
+        "shortcut": [
+          {
+            "ms": 34.79999998211861,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 20,
+              "sampleBytes": 81920
+            }
+          },
+          {
+            "ms": 34.599999994039536,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 20,
+              "sampleBytes": 81920
+            }
+          },
+          {
+            "ms": 35.5,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 20,
+              "sampleBytes": 81920
+            }
+          },
+          {
+            "ms": 32.5,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 20,
+              "sampleBytes": 81920
+            }
+          },
+          {
+            "ms": 34,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 20,
+              "sampleBytes": 81920
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "1000 files, unique unknown extensions",
+      "kind": "unique",
+      "count": 1000,
+      "delayMs": 0,
+      "baselineMs": 108.40000000596046,
+      "shortcutMs": 110.89999997615814,
+      "speedup": 0.9774571688842638,
+      "reductionPercent": -2.306273035110906,
+      "trials": {
+        "baseline": [
+          {
+            "ms": 264.2000000178814,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 104.2000000178814,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 101.69999998807907,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 108.40000000596046,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 140.2999999821186,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          }
+        ],
+        "shortcut": [
+          {
+            "ms": 102.7000000178814,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 96.2999999821186,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 114.40000000596046,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 110.89999997615814,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 118.40000000596046,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "1000 files, no extensions",
+      "kind": "extensionless",
+      "count": 1000,
+      "delayMs": 0,
+      "baselineMs": 95.2999999821186,
+      "shortcutMs": 109.69999998807907,
+      "speedup": 0.8687329078621213,
+      "reductionPercent": -15.11017839313995,
+      "trials": {
+        "baseline": [
+          {
+            "ms": 94.5,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 107.59999999403954,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 99.5,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 95.2999999821186,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 91.40000000596046,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          }
+        ],
+        "shortcut": [
+          {
+            "ms": 109.69999998807907,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 95.7999999821186,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 113.2999999821186,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 287.80000001192093,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 107,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "1000 files, half known extensions",
+      "kind": "mixed",
+      "count": 1000,
+      "extensions": 2,
+      "delayMs": 0,
+      "baselineMs": 66.5,
+      "shortcutMs": 25,
+      "speedup": 2.66,
+      "reductionPercent": 62.40601503759399,
+      "trials": {
+        "baseline": [
+          {
+            "ms": 57.79999998211861,
+            "counts": {
+              "lists": 11,
+              "stats": 750,
+              "samples": 500,
+              "sampleBytes": 2048000
+            }
+          },
+          {
+            "ms": 66.5,
+            "counts": {
+              "lists": 11,
+              "stats": 750,
+              "samples": 500,
+              "sampleBytes": 2048000
+            }
+          },
+          {
+            "ms": 60,
+            "counts": {
+              "lists": 11,
+              "stats": 750,
+              "samples": 500,
+              "sampleBytes": 2048000
+            }
+          },
+          {
+            "ms": 72.59999999403954,
+            "counts": {
+              "lists": 11,
+              "stats": 750,
+              "samples": 500,
+              "sampleBytes": 2048000
+            }
+          },
+          {
+            "ms": 263.7999999821186,
+            "counts": {
+              "lists": 11,
+              "stats": 750,
+              "samples": 500,
+              "sampleBytes": 2048000
+            }
+          }
+        ],
+        "shortcut": [
+          {
+            "ms": 24,
+            "counts": {
+              "lists": 11,
+              "stats": 750,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          },
+          {
+            "ms": 24.19999998807907,
+            "counts": {
+              "lists": 11,
+              "stats": 750,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          },
+          {
+            "ms": 30,
+            "counts": {
+              "lists": 11,
+              "stats": 750,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          },
+          {
+            "ms": 27.899999976158142,
+            "counts": {
+              "lists": 11,
+              "stats": 750,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          },
+          {
+            "ms": 25,
+            "counts": {
+              "lists": 11,
+              "stats": 750,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "1000 files, 2 unknown extensions, simulated 5 ms operations",
+      "kind": "repeated",
+      "count": 1000,
+      "extensions": 2,
+      "delayMs": 5,
+      "baselineMs": 1673.2000000178814,
+      "shortcutMs": 819,
+      "speedup": 2.042979243001076,
+      "reductionPercent": 51.051876644080366,
+      "trials": {
+        "baseline": [
+          {
+            "ms": 1673.5999999940395,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 1685.4000000059605,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 1651.699999988079,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 1654.9000000059605,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 1673.2000000178814,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          }
+        ],
+        "shortcut": [
+          {
+            "ms": 814.3000000119209,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          },
+          {
+            "ms": 825.7000000178814,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          },
+          {
+            "ms": 831.8000000119209,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          },
+          {
+            "ms": 819,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          },
+          {
+            "ms": 812.7000000178814,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 2,
+              "sampleBytes": 8192
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "1000 files, unique extensions, simulated 5 ms operations",
+      "kind": "unique",
+      "count": 1000,
+      "delayMs": 5,
+      "baselineMs": 1671.199999988079,
+      "shortcutMs": 1670.4000000059605,
+      "speedup": 1.0004789271923586,
+      "reductionPercent": 0.04786979309024941,
+      "trials": {
+        "baseline": [
+          {
+            "ms": 1671.199999988079,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 1652.5999999940395,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 1674.199999988079,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 1676.300000011921,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 1652.5,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          }
+        ],
+        "shortcut": [
+          {
+            "ms": 1696.2000000178814,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 1670.4000000059605,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 1669.7999999821186,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 1661,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          },
+          {
+            "ms": 1680.800000011921,
+            "counts": {
+              "lists": 11,
+              "stats": 1000,
+              "samples": 1000,
+              "sampleBytes": 4096000
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

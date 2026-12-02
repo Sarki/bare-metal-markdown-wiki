@@ -3,7 +3,7 @@
 
 const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
-  'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'idleAfterMs', 'noteAction', 'idleIn', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
+  'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'focusScan', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText',
   'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
@@ -13,7 +13,7 @@ const factory = (0, eval)(`(function (env) {
   const imgExtRe = /\\.(png|svg)$/i, wikiName = 'W', dirKey = 'dir /w/';
   const IDB = { get: async function () { return env.remembered; }, set: async function (k) { env.savedKey = k; }, del: async function () { env.forgot = true; } };
   function loadBundled() { RAW = env.bundled || []; BUNDLED = Object.create(null); RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; }); IMAGES = {}; TEXTRAW = []; folderTexts = { folder: null, items: [] }; } // env.bundled is the stand-in for data.js's PAGES_BUNDLED
-  let RAW = [], BUNDLED = Object.create(null), PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], liveListed = null, liveUnread = {}, lastRefresh = 0, pollEvery = 5000, scanCache = {}, liveStamp = '', editing = null, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null, treeOpen = null;
+  let RAW = [], BUNDLED = Object.create(null), PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], liveListed = null, liveUnread = {}, lastRefresh = 0, pollEvery = 5000, scanCache = {}, extensionSamples = Object.create(null), liveStamp = '', editing = null, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null, treeOpen = null;
   const navigator = { clipboard: { writeText: async function (text) { env.clipboard = text; } } };
   const setTimeout = function (work) { if (env.timers) env.timers.push(work); return 0; }, clearTimeout = function () {}; // no timer really runs, so the toast's 2.5s auto-hide cannot keep the test process awake; with env.timers set a test fires them itself
   let landingPage = env.landingPage || '';
@@ -58,7 +58,7 @@ function page(text) { return { bytes: Buffer.isBuffer(text) ? text : Buffer.from
 function textOf(f) { return f.bytes.toString('utf8'); }
 function isFile(n) { return Buffer.isBuffer(n.bytes); }
 function fakeFolder(name, tree) {
-  const ctl = { hold: new Set(), pending: [], failOnce: new Set(), failAlways: new Set(), failStat: new Set(), holdWrite: new Set(), pendingWrites: [], reads: {}, samples: {}, holdSamples: false, heldSamples: [], failSampleOnce: new Set(), slowStat: null, slowList: null };
+  const ctl = { hold: new Set(), pending: [], failOnce: new Set(), failAlways: new Set(), failStat: new Set(), holdWrite: new Set(), pendingWrites: [], stats: {}, reads: {}, samples: {}, holdSamples: false, heldSamples: [], failSampleOnce: new Set(), slowStat: null, slowList: null };
   function dir(node, prefix) {
     return {
       kind: 'directory',
@@ -77,6 +77,7 @@ function fakeFolder(name, tree) {
     return {
       kind: 'file', name: n,
       async getFile() {
+        ctl.stats[p] = (ctl.stats[p] || 0) + 1;
         if (ctl.failStat.has(p)) throw new Error('NotReadableError');
         if (ctl.slowStat) await ctl.slowStat(p); // ctl.slowStat(path) makes one stat cost time: how a share round-trip behaves
         const snap = f.bytes;
@@ -1952,12 +1953,12 @@ t('a file whose retried sample turns out binary costs no redraw of the open page
 });
 
 t('a file listed late while another stops being text at the same time and count: the list follows', async function () {
-  const tree = { 'Home.md': page('home'), 'a.memo': page('late text'), 'b.memo': page('was text') }; const f = fakeFolder('A', tree);
+  const tree = { 'Home.md': page('home'), 'a.memo': page('late text'), 'BEFORE': page('was text') }; const f = fakeFolder('A', tree);
   f.ctl.failSampleOnce.add('a.memo');
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
   const bad = [];
-  check(bad, JSON.stringify(w.app.files) === '["/b.memo"]', 'setup: ' + JSON.stringify(w.app.files));
-  tree['b.memo'].bytes = Buffer.from([0, 1, 2, 3]);
+  check(bad, JSON.stringify(w.app.files) === '["/BEFORE"]', 'setup: ' + JSON.stringify(w.app.files));
+  tree['BEFORE'].bytes = Buffer.from([0, 1, 2, 3]);
   await w.app.forceRefresh(); await settle();
   check(bad, JSON.stringify(w.app.files) === '["/a.memo"]', 'the list did not follow: ' + JSON.stringify(w.app.files));
   return bad;
@@ -1987,14 +1988,14 @@ t('text files that answer in another order on the next scan are the same list: n
   return w.env.pageRenders === before ? [] : ['page renders went ' + before + ' -> ' + w.env.pageRenders];
 });
 
-t('a text file rewritten as binary at another size stops being listed', async function () {
-  const tree = { 'Home.md': page('home'), 'notes.memo': page('hello') }; const f = fakeFolder('A', tree);
+t('an extensionless text file rewritten as binary at another size stops being listed', async function () {
+  const tree = { 'Home.md': page('home'), 'NOTES': page('hello') }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
   const bad = [];
-  check(bad, w.app.files.indexOf('/notes.memo') !== -1, 'not listed at first: ' + JSON.stringify(w.app.files));
-  tree['notes.memo'] = page(Buffer.from([0, 1, 2, 3, 4, 5, 6, 7]));
+  check(bad, w.app.files.indexOf('/NOTES') !== -1, 'not listed at first: ' + JSON.stringify(w.app.files));
+  tree['NOTES'] = page(Buffer.from([0, 1, 2, 3, 4, 5, 6, 7]));
   await w.app.pollLive(); await settle();
-  check(bad, w.app.files.indexOf('/notes.memo') === -1, 'binary now, still listed: ' + JSON.stringify(w.app.files));
+  check(bad, w.app.files.indexOf('/NOTES') === -1, 'binary now, still listed: ' + JSON.stringify(w.app.files));
   return bad;
 });
 
@@ -3050,6 +3051,157 @@ t('load log: the copy button puts every row of the log on the clipboard, one per
   return bad;
 });
 
+t('known page and text names appear while metadata waits for idle, and opening a page still works', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'notes.txt': page('text'), Sub: { 'code.js': page('source') } });
+  const w = makeApp({ hash: '#Missing', showAllText: true }); w.env.pick = async function () { return f.root; }; w.env.timers = [];
+  w.app.act(); const opening = w.app.chooseFolder(); await settle();
+  w.app.showLoadLog();
+  const bad = [];
+  check(bad, pagesOf(w) === 'Home' && w.app.files.slice().sort().join() === '/Sub/code.js,/notes.txt', 'names unavailable before metadata: ' + pagesOf(w) + ' ' + w.app.files);
+  check(bad, rowsOf(w, 'stat file').length === 0 && !w.app.stamp, 'metadata started while active');
+  check(bad, Object.keys(f.ctl.stats).length === 0 && Object.keys(f.ctl.reads).length === 0, 'background search read files while active: ' + JSON.stringify(f.ctl.stats));
+  await w.go('#Home'); await settle();
+  check(bad, /home/.test(w.screen()), 'opening a page waited for idle: ' + w.screen());
+  await w.go('#/notes.txt'); await settle();
+  check(bad, /text/.test(w.screen()) && !f.ctl.stats['Sub/code.js'], 'opening selected text waited for idle or read sibling metadata');
+  w.app.pause(); await opening; await settle();
+  check(bad, !!w.app.stamp && rowsOf(w, 'stat file').length === 3, 'idle metadata did not finish');
+  return bad;
+});
+
+t('refreshes and polls defer metadata while active and detect external changes after idle', async function () {
+  const tree = { 'Home.md': page('before'), 'notes.txt': page('text') }, f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home', showAllText: true }); w.env.timers = []; await w.app.start(f.root); await settle();
+  const before = { ...f.ctl.stats };
+  tree['Home.md'] = page('after');
+  w.app.act(); let finished = false;
+  const refresh = Promise.resolve(w.app.forceRefresh()).then(function () { finished = true; }); await settle();
+  const bad = [];
+  check(bad, !finished && JSON.stringify(f.ctl.stats) === JSON.stringify(before), 'refresh checked metadata while active: ' + JSON.stringify(f.ctl.stats));
+  w.app.pause(); await refresh; await settle();
+  check(bad, /after/.test(w.screen()), 'idle refresh missed external edit: ' + w.screen());
+  tree['Home.md'] = page('latest');
+  const next = JSON.stringify(f.ctl.stats);
+  w.app.act(); await w.app.pollLive(); await settle();
+  check(bad, JSON.stringify(f.ctl.stats) === next && /after/.test(w.screen()), 'poll checked metadata while active');
+  w.app.pause(); await w.app.pollLive(); await settle();
+  check(bad, /latest/.test(w.screen()), 'idle poll missed external edit: ' + w.screen());
+  return bad;
+});
+
+t('a poll already running stops starting metadata requests when activity resumes', async function () {
+  const tree = { 'Home.md': page('home') };
+  for (let i = 0; i < 20; i++) tree['page' + i + '.md'] = page('text');
+  const f = fakeFolder('A', tree), w = makeApp({ hash: '#Home' }); w.env.timers = [];
+  await w.app.start(f.root); await settle();
+  const held = []; f.ctl.slowStat = function () { return new Promise(function (done) { held.push(done); }); };
+  const polling = w.app.pollLive(); await settle();
+  const count = function () { return Object.values(f.ctl.stats).reduce(function (sum, n) { return sum + n; }, 0); };
+  const before = count(), bad = [];
+  check(bad, held.length === 8, 'setup: metadata calls in flight ' + held.length);
+  w.app.act(); f.ctl.slowStat = null; held.splice(0).forEach(function (done) { done(); }); await settle();
+  check(bad, count() === before, 'poll started more metadata requests during activity: ' + before + ' -> ' + count());
+  await w.go('#page0'); await settle();
+  check(bad, /text/.test(w.screen()), 'background metadata blocked an explicit page read');
+  const afterUserRead = count();
+  w.app.pause(); await polling; await settle();
+  check(bad, count() > afterUserRead, 'poll did not resume on idle');
+  return bad;
+});
+
+t('editor background polls wait for idle but opening and saving remain immediate', async function () {
+  const tree = { 'Home.md': page('before') }, f = fakeFolder('A', tree), w = makeApp({ hash: '#Home' });
+  w.env.timers = []; await w.app.start(f.root); await settle();
+  w.app.act(); await w.app.openEditor();
+  const before = f.ctl.stats['Home.md'], bad = [];
+  check(bad, !!w.app.editing, 'opening editor waited for idle');
+  await w.app.pollLive();
+  check(bad, f.ctl.stats['Home.md'] === before, 'editor background poll checked metadata while typing');
+  w.app.pause(); await w.app.pollLive();
+  check(bad, f.ctl.stats['Home.md'] > before, 'editor poll did not resume when idle');
+  w.app.act(); w.editor().value = 'saved while active'; await w.app.saveEditor();
+  check(bad, textOf(tree['Home.md']) === 'saved while active', 'save waited for idle');
+  return bad;
+});
+
+t('leaving live mode cancels search and metadata work waiting for idle', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'notes.txt': page('text') });
+  const w = makeApp({ hash: '#Missing', showAllText: true }); w.env.timers = []; w.env.pick = async function () { return f.root; };
+  w.app.act(); const opening = w.app.chooseFolder(); await settle();
+  const bad = [];
+  check(bad, w.app.files.indexOf('/notes.txt') !== -1, 'setup: known file not listed');
+  w.app.leaveLive(); w.app.pause(); await opening; await settle();
+  check(bad, w.app.mode === 'bundled' && Object.keys(f.ctl.stats).length === 0 && Object.keys(f.ctl.reads).length === 0, 'cancelled work read old files: ' + JSON.stringify(f.ctl.stats));
+  return bad;
+});
+
+t('unknown extensions share one in-flight content verdict across case and folders', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'first.memo': page('text'), Sub: { 'second.MEMO': page(Buffer.from([0, 1])) }, 'first.dat': page(Buffer.from([0, 1])), 'second.DAT': page('text'), README: page('text'), LICENSE: page(Buffer.from([0, 1])), 'trailing.': page('text'), 'another.': page(Buffer.from([0, 1])) });
+  f.ctl.holdSamples = true;
+  const w = makeApp({ hash: '#Home', showAllText: true }); w.env.pick = async function () { return f.root; };
+  const opening = w.app.chooseFolder(); await settle();
+  const bad = [];
+  check(bad, f.ctl.heldSamples.length === 6, 'expected one read per extension plus four extensionless files, got ' + f.ctl.heldSamples.length);
+  f.ctl.holdSamples = false; f.ctl.heldSamples.splice(0).forEach(function (done) { done(); }); await opening; await settle();
+  check(bad, w.app.files.slice().sort().join() === '/README,/Sub/second.MEMO,/first.memo,/trailing.', 'shared verdicts or extensionless results: ' + w.app.files.slice().sort().join());
+  check(bad, !f.ctl.samples['Sub/second.MEMO'] && !f.ctl.samples['second.DAT'], 'duplicate extension reads: ' + JSON.stringify(f.ctl.samples));
+  return bad;
+});
+
+t('extension verdicts survive refreshes and additions but reset when the same folder is picked again', async function () {
+  const tree = { 'Home.md': page('home'), 'first.memo': page('text') }, f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home', showAllText: true }); w.env.pick = async function () { return f.root; };
+  await w.app.chooseFolder(); await settle();
+  tree['first.memo'] = page(Buffer.from([0, 1])); tree['new.MEMO'] = page(Buffer.from([0, 1]));
+  await w.app.forceRefresh(); await settle();
+  const bad = [];
+  check(bad, w.app.files.slice().sort().join() === '/first.memo,/new.MEMO', 'refresh lost the extension verdict: ' + w.app.files);
+  check(bad, f.ctl.samples['first.memo'] === 1 && !f.ctl.samples['new.MEMO'], 'refresh read content again: ' + JSON.stringify(f.ctl.samples));
+  await w.app.chooseFolder(); await settle();
+  check(bad, w.app.files.length === 0 && f.ctl.samples['first.memo'] === 2, 'reopening the same handle kept its old verdict: ' + w.app.files + ' ' + JSON.stringify(f.ctl.samples));
+  tree['first.memo'] = page('text again');
+  w.app.leaveLive(); await w.app.chooseFolder(); await settle();
+  check(bad, w.app.files.slice().sort().join() === '/first.memo,/new.MEMO' && f.ctl.samples['first.memo'] === 3, 'leaving and reopening retained the binary verdict: ' + w.app.files);
+  const other = fakeFolder('B', { 'Home.md': page('other'), 'other.memo': page(Buffer.from([0, 1])) });
+  w.env.pick = async function () { return other.root; }; await w.app.chooseFolder(); await settle();
+  check(bad, w.app.files.length === 0 && other.ctl.samples['other.memo'] === 1, 'another folder inherited the verdict: ' + w.app.files);
+  return bad;
+});
+
+t('reopening an unchanged folder keeps its new per-file cache for later refreshes', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), README: page('text'), 'one.memo': page('text') });
+  const w = makeApp({ hash: '#Home', showAllText: true }); w.env.pick = async function () { return f.root; };
+  await w.app.chooseFolder(); await settle();
+  await w.app.chooseFolder(); await settle();
+  const before = f.ctl.samples.README;
+  await w.app.forceRefresh(); await settle();
+  const bad = [];
+  check(bad, before === 2 && f.ctl.samples.README === before, 'refresh lost the reopened folder cache: ' + JSON.stringify(f.ctl.samples));
+  return bad;
+});
+
+t('a failed shared sample is retried without caching a binary verdict', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'first.memo': page('text'), 'second.memo': page('text') });
+  f.ctl.failSampleOnce.add('first.memo');
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  check(bad, w.app.files.length === 0 && f.ctl.samples['first.memo'] === 1 && !f.ctl.samples['second.memo'], 'a failed first sample was treated as a verdict');
+  await w.app.forceRefresh(); await settle();
+  check(bad, w.app.files.slice().sort().join() === '/first.memo,/second.memo' && f.ctl.samples['first.memo'] === 2 && !f.ctl.samples['second.memo'], 'shared sample did not retry: ' + w.app.files + ' ' + JSON.stringify(f.ctl.samples));
+  return bad;
+});
+
+t('one hundred files of one unknown extension cost one sample read', async function () {
+  const tree = { 'Home.md': page('home') };
+  for (let i = 0; i < 100; i++) tree['file' + i + '.memo'] = page('text');
+  const f = fakeFolder('A', tree), w = makeApp({ hash: '#Home', showAllText: true });
+  await w.app.start(f.root); await settle();
+  const bad = [];
+  check(bad, w.app.files.length === 100, 'files listed: ' + w.app.files.length);
+  check(bad, Object.values(f.ctl.samples).reduce(function (sum, count) { return sum + count; }, 0) === 1, 'content reads: ' + JSON.stringify(f.ctl.samples));
+  return bad;
+});
+
 t('with All text files on, the file name decides first: images and known binary files cost nothing, known text files cost one stat, and only a file whose extension says nothing is sampled', async function () {
   const binary = page(Buffer.from([0, 1, 2]));
   const f = fakeFolder('A', { 'Home.md': page('home'), 'pic.png': binary, 'pack.zip': binary, 'manual.pdf': binary, 'notes.txt': page('n'), 'query.sql': page('select 1'), 'data.csv': page('a,b'), 'memo.xyz': page('plain words'), 'blob.dat': binary, 'README': page('read me') });
@@ -3074,7 +3226,7 @@ t('with All text files on, no file is sampled before every folder is listed and 
   w.app.showLoadLog();
   const bad = [], kinds = w.logLines().map(function (l) { return l.split('  ')[0]; });
   const firstSample = kinds.indexOf('read first 4 KB'), lastWalk = Math.max(kinds.lastIndexOf('list folder'), kinds.lastIndexOf('stat file'));
-  check(bad, f.ctl.heldSamples.length === 3, 'setup: samples in flight: ' + f.ctl.heldSamples.length);
+  check(bad, f.ctl.heldSamples.length === 1, 'setup: samples in flight: ' + f.ctl.heldSamples.length);
   check(bad, rowsOf(w, 'list folder').length === 3 && rowsOf(w, 'stat file').length === 6, 'listings ' + rowsOf(w, 'list folder').length + ', stats ' + rowsOf(w, 'stat file').length + ' before the first sample landed');
   check(bad, firstSample > lastWalk, 'a sample started at row ' + firstSample + ', before the last listing or stat at row ' + lastWalk);
   check(bad, Object.keys(w.app.pages).sort().join() === 'Home,Sub/Deep/d,Sub/c', 'pages on screen while the samples hang: ' + Object.keys(w.app.pages).sort().join());
@@ -3262,24 +3414,26 @@ t('while you are busy a folder unfolded in the sidebar is read at once', async f
   return bad;
 });
 
-t('a re-read of a folder already open does not wait for you to pause', async function () {
+t('a re-read of a folder already open waits for idle before applying metadata changes', async function () {
   const tree = nestedTree(), f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#Home' }); w.env.timers = []; await w.app.start(f.root);
   tree.A.A2.A3['new.md'] = page('n');
-  w.app.act(); w.app.forceRefresh(); await settle();
+  w.app.act(); const refreshing = w.app.forceRefresh(); await settle();
   const bad = [];
+  check(bad, !w.app.pages['A/A2/A3/new'], 'refresh applied before idle');
+  w.app.pause(); await refreshing; await settle();
   check(bad, !!w.app.pages['A/A2/A3/new'], 'pages after the re-read, with no pause: ' + pagesOf(w));
   return bad;
 });
 
 t('a folder is marked not read yet until its own files are in, whatever the state of the folders inside it', async function () {
   const o = await openWhileBusy(nestedTree()), w = o.w, bad = [];
-  check(bad, w.app.unread === 'A/A2,B/B2', 'while busy, top folders read: not read yet ' + w.app.unread);
+  check(bad, w.app.unread === 'A,A/A2,B,B/B2', 'while busy, top folders read: not read yet ' + w.app.unread);
   const releaseA2 = holdStat(o.f, 'A/A2/a2.md');
   w.app.act(); w.app.clickFolderRow('A/A2', false); await settle();
-  check(bad, w.app.unread === 'A/A2,B/B2' && !!w.app.pages['A/A2/a2'], 'A/A2 listed, one of its files still being statted: not read yet ' + w.app.unread + ', pages ' + pagesOf(w));
+  check(bad, w.app.unread === 'A,A/A2,A/A2/A3,B,B/B2' && !!w.app.pages['A/A2/a2'], 'A/A2 listed, one of its files still being statted: not read yet ' + w.app.unread + ', pages ' + pagesOf(w));
   releaseA2(); await settle();
-  check(bad, w.app.unread === 'B/B2', 'A/A2 and the folder in it read: not read yet ' + w.app.unread);
+  check(bad, w.app.unread === 'A,A/A2,A/A2/A3,B,B/B2', 'A/A2 and the folder in it read: not read yet ' + w.app.unread);
   w.app.pause(); await o.opening; await settle();
   check(bad, w.app.unread === '' && !!w.app.stamp, 'after the walk: not read yet ' + JSON.stringify(w.app.unread) + ', stamp ' + !!w.app.stamp);
   w.app.leaveLive();
@@ -3291,7 +3445,7 @@ t('a folder deleted before it was read leaves no not-read-yet mark behind', asyn
   const o = await openWhileBusy(nestedTree()), w = o.w, bad = [];
   await w.app.deleteEntry(o.f.root, 'folder', 'B/B2');
   await w.app.showChange(['B']); await settle();
-  check(bad, w.app.unread === 'A/A2' && w.app.dirs.join() === 'A,A/A2,B', 'after the delete: not read yet ' + w.app.unread + ', folders ' + w.app.dirs.join());
+  check(bad, w.app.unread === 'A,A/A2,B' && w.app.dirs.join() === 'A,A/A2,B', 'after the delete: not read yet ' + w.app.unread + ', folders ' + w.app.dirs.join());
   w.app.pause(); await o.opening; await settle();
   return bad;
 });
@@ -3355,14 +3509,15 @@ t('a page created in a folder is listed as soon as that folder is listed again, 
   return bad;
 });
 
-t('a folder inside the one you unfolded loses its not-read-yet mark as soon as it is read, even in a big walk', async function () {
+t('a folder inside the one you unfolded keeps its pending mark until idle metadata finishes, even in a big walk', async function () {
   const tree = { 'Home.md': page('home') };
   for (let i = 100; i < 140; i++) tree['F' + i] = { 'p.md': page('p'), S: { 's.md': page('s'), T: { 't.md': page('t') } } };
   const o = await openWhileBusy(tree), w = o.w, bad = [];
   w.app.act(); w.app.clickFolderRow('F100', false); await settle();
-  check(bad, !!w.app.pages['F100/S/s'] && w.app.unread.split(',').indexOf('F100/S') === -1, 'F100/S read: its page listed ' + !!w.app.pages['F100/S/s'] + ', still marked ' + (w.app.unread.split(',').indexOf('F100/S') !== -1));
+  check(bad, !!w.app.pages['F100/S/s'] && w.app.unread.split(',').indexOf('F100/S') !== -1, 'F100/S read: its page listed ' + !!w.app.pages['F100/S/s'] + ', still marked ' + (w.app.unread.split(',').indexOf('F100/S') !== -1));
   check(bad, w.app.unread.split(',').indexOf('F100/S/T') !== -1, 'F100/S/T, two folders below the one unfolded, should still be marked: ' + w.app.unread.split(',').slice(0, 6).join());
   w.app.pause(); await o.opening; await settle();
+  check(bad, w.app.unread === '', 'metadata pending after idle: ' + w.app.unread);
   return bad;
 });
 
@@ -3496,7 +3651,7 @@ t('a folder renamed while you work elsewhere keeps showing its pages, without wa
   w.app.act();
   await w.app.moveEntry(f.root, 'folder', 'P/X', 'P', 'Y');
   await w.app.showChange(['P'], 'P/Y'); await settle();
-  check(bad, pagesOf(w) === 'Home,P/Y/In/b,P/Y/a,Z/z' && w.app.unread === 'Far' && !w.app.stamp, 'after the rename, still working: pages ' + pagesOf(w) + ', not read yet ' + w.app.unread + ', stamp ' + !!w.app.stamp);
+  check(bad, pagesOf(w) === 'Home,P/Y/In/b,P/Y/a,Z/z' && w.app.unread === 'Far,P/Y,P/Y/In,Z' && !w.app.stamp, 'after the rename, still working: pages ' + pagesOf(w) + ', not read yet ' + w.app.unread + ', stamp ' + !!w.app.stamp);
   w.app.pause(); await opening; await settle();
   check(bad, pagesOf(w) === 'Far/F1/F2/f,Home,P/Y/In/b,P/Y/a,Z/z' && !!w.app.stamp, 'after the walk: pages ' + pagesOf(w) + ', stamp ' + !!w.app.stamp);
   return bad;
@@ -3563,6 +3718,7 @@ t('a folder unfolded while the big folder above it is still being statted shows 
   w.app.act(); w.app.clickFolderRow('Top/X', false); await settle();
   w.app.showLoadLog();
   const listedC = rowsOf(w, 'list folder').some(function (l) { return /  Top\/X\/C  \d+ ms/.test(l); });
+  w.app.pause(); await settle(); w.app.act();
   check(bad, held.length === 8 && listedC && w.app.dirs.indexOf('Top/X/C') !== -1, 'setup: 8 stats of Top/X out (' + held.length + '), Top/X/C listed (' + listedC + ') and its row in the sidebar');
   w.app.act(); w.app.clickFolderRow('Top/X/C', false); await settle();
   check(bad, !!w.app.pages['Top/X/C/c'], 'right after unfolding Top/X/C, its page (already listed) is not in the sidebar');
@@ -3811,6 +3967,7 @@ t('a renamed folder is read again while the folder you are in still has stats wa
   check(bad, !!w.app.pages['P/X/a'], 'setup: P/X/a listed: ' + pagesOf(w));
   f.ctl.slowStat = function (p) { return /^Deep\/Here\//.test(p) ? new Promise(function (r) { held.push(r); }) : null; };
   w.app.act(); w.app.clickFolderRow('Deep', false); await settle();
+  w.app.pause(); await settle(); w.app.act();
   check(bad, held.length === 8, 'setup: stats of Here out: ' + held.length);
   w.app.act();
   await w.app.moveEntry(f.root, 'folder', 'P/X', 'P', 'Y');
@@ -3891,6 +4048,7 @@ t('in a big tree a renamed folder\'s page is on screen as soon as its listing is
   check(bad, !!w.app.pages['P/X/a'] && !!w.app.pages['F249/p'], 'setup: P/X/a and the F folders listed: ' + Object.keys(w.app.pages).length + ' pages');
   f.ctl.slowStat = function (p) { return /^Deep\/Here\//.test(p) ? new Promise(function (r) { held.push(r); }) : null; };
   w.app.act(); w.app.clickFolderRow('Deep', false); await settle();
+  w.app.pause(); await settle(); w.app.act();
   check(bad, held.length === 8, 'setup: stats of Here out: ' + held.length);
   w.app.act();
   await w.app.moveEntry(f.root, 'folder', 'P/X', 'P', 'Y');

@@ -212,10 +212,10 @@ for (const [name, ok] of pageCases) {
   if (!ok) { bad++; console.log('FAIL: page ' + name + ':\n  ' + cutPage.replace(/<svg[\s\S]*?<\/svg>/g, '') + '\n  ' + wholePage.replace(/<svg[\s\S]*?<\/svg>/g, '')); }
 }
 const searchFactory = (0, eval)('(function (env) {\n' +
-  'let PAGES = env.pages, FILES = env.files, liveHandle = env.root, folderTexts = { folder: null, items: [] };\n' +
+  'let PAGES = env.pages, FILES = env.files, liveHandle = env.root, folderTexts = { folder: null, items: [] }, lastAction = 0;\n' +
   'const WIKI = {}; const els = { searchResults: { innerHTML: "", classList: { add() {}, remove() {} } }, clearSearch: { classList: { toggle() {} } } }; function el(id) { return els[id]; }\n' +
   'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null;\n' + ['looseStepsMax', 'logStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '\n' +
-  [grab('escapeHtml'), grab('markHits'), grab('snippet'), grab('intSetting'), grab('heavyTextBytes'), grab('fileAt'), grab('loadFolderTexts'), grab('doSearch')].join('\n') +
+  [grab('escapeHtml'), grab('markHits'), grab('snippet'), grab('intSetting'), grab('heavyTextBytes'), grab('fileAt'), grab('idleAfterMs'), grab('idleIn'), grab('idleWork'), grab('loadFolderTexts'), grab('doSearch')].join('\n') +
   '\nreturn async function (folder, q) { await loadFolderTexts(folder); doSearch(q); return els.searchResults.innerHTML; }; })');
 function fakeDir(node) {
   return {
