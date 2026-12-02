@@ -68,6 +68,7 @@
   let lastAction = 0;
   let liveUnread = Object.create(null);
   let liveDirs = [];           // every folder the live scan saw, empty ones included: the sidebar seeds its folder rows from here
+  let liveListed = null;       // prefixes the walk has listed itself: a seeded folder missing from here is still waiting, not empty; null while no live scan is on screen
   let lastRefresh = 0;         // debounce for focus auto-refresh
   let pollEvery = 5000;        // wait before the next live poll, in ms — pollLive grows it when a stamp walk cannot finish in 5 s
   let nextPoll = 0;            // when the 1 s heartbeat is next allowed to poll
@@ -112,7 +113,7 @@
         resizer: 'Drag to resize the sidebar',
         linkedFrom: 'Linked from', notFound: 'Not found', noPageAt: 'No page at',
         home: 'Home', recent: 'Recent', allPages: 'All pages', tagPrefix: 'Tagged: ', noPages: 'No pages yet. Add <code>.md</code> files to <code>articles/</code> and run the build, or use',
-        emptyTree: 'No pages.', folderUnread: 'Not read yet', loadingFolder: 'Reading your folder\u2026 this can take a while on a network drive.', liveWarning: 'Pages are read straight from the folder when you open them: expect a moment of delay on a slow drive. Titles, tags and search answer from the last build \u2014 run the build script (or open the page) to refresh them.',
+        emptyTree: 'No pages.', folderUnread: 'Not read yet', notScanned: 'not scanned yet', loadingFolder: 'Reading your folder\u2026 this can take a while on a network drive.', liveWarning: 'Pages are read straight from the folder when you open them: expect a moment of delay on a slow drive. Titles, tags and search answer from the last build \u2014 run the build script (or open the page) to refresh them.',
         copyCode: 'Copy code snippet', noResults: '\u2014 no results \u2014',
         matchesNote: '%1 matches &mdash; showing the first %2. Edit <code>maxResults</code> in config.js to see more.',
         edit: 'Edit', newPage: 'New page', newFolder: 'New folder',
@@ -150,8 +151,7 @@
         conflictsIntro: 'Your edit and theirs changed the same lines. For each place below, choose what to keep; the text box unlocks once every one is decided.',
         theirs: 'Theirs', yours: 'Yours', keepMine: 'Keep mine', keepTheirs: 'Keep theirs', keepBoth: 'Keep both',
         mergedMsg: 'Their changes are merged into your text. Check it, then Save.',
-        promptLink: 'Type link text', promptUrl: 'Enter the link URL',
-        tbBold: 'Bold', tbItalic: 'Italic', tbStrike: 'Strikethrough', tbHeading: 'Heading', tbLink: 'Link', tbQuote: 'Quote', tbCode: 'Code',
+        tbBold: 'Bold', tbItalic: 'Italic', tbStrike: 'Strikethrough', tbHeading: 'Heading', tbQuote: 'Quote', tbCode: 'Code',
         tbUL: 'Generic List', tbOL: 'Numbered List', tbTable: 'Insert Table', tbUndo: 'Undo', tbRedo: 'Redo'
       },
       fr: {
@@ -165,7 +165,7 @@
         resizer: 'Faire glisser pour redimensionner la barre lat\u00e9rale',
         linkedFrom: 'Li\u00e9 depuis', notFound: 'Introuvable', noPageAt: 'Aucune page \u00e0',
         home: 'Accueil', recent: 'R\u00e9cents', allPages: 'Toutes les pages', tagPrefix: 'Tag\u00e9 : ', noPages: 'Aucune page pour l\u2019instant. Ajoutez des fichiers <code>.md</code> dans <code>articles/</code> et lancez le build, ou utilisez',
-        emptyTree: 'Aucune page.', folderUnread: 'Pas encore lu', loadingFolder: 'Lecture de votre dossier\u2026 cela peut \u00eatre long sur un lecteur r\u00e9seau.', liveWarning: 'Les pages sont lues sur le disque quand vous les ouvrez : comptez un court d\u00e9lai sur un lecteur lent. Titres, tags et recherche r\u00e9pondent avec la derni\u00e8re compilation \u2014 lancez le script de build (ou ouvrez la page) pour les rafra\u00eechir.',
+        emptyTree: 'Aucune page.', folderUnread: 'Pas encore lu', notScanned: 'pas encore explor\u00e9', loadingFolder: 'Lecture de votre dossier\u2026 cela peut \u00eatre long sur un lecteur r\u00e9seau.', liveWarning: 'Les pages sont lues sur le disque quand vous les ouvrez : comptez un court d\u00e9lai sur un lecteur lent. Titres, tags et recherche r\u00e9pondent avec la derni\u00e8re compilation \u2014 lancez le script de build (ou ouvrez la page) pour les rafra\u00eechir.',
         copyCode: 'Copier le code', noResults: '\u2014 aucun r\u00e9sultat \u2014',
         matchesNote: '%1 r\u00e9sultats \u2014 voici les %2 premiers. Modifiez <code>maxResults</code> dans config.js pour en voir plus.',
         edit: 'Modifier', newPage: 'Nouvelle page', newFolder: 'Nouveau dossier',
@@ -203,8 +203,7 @@
         conflictsIntro: 'Votre \u00e9dition et la sienne ont modifi\u00e9 les m\u00eames lignes. Pour chaque endroit ci-dessous, choisissez quoi garder ; la zone de texte se d\u00e9verrouille une fois tous les choix faits.',
         theirs: 'La sienne', yours: 'La v\u00f4tre', keepMine: 'Garder la mienne', keepTheirs: 'Garder la sienne', keepBoth: 'Garder les deux',
         mergedMsg: 'Ses changements sont fusionn\u00e9s dans votre texte. V\u00e9rifiez-le, puis enregistrez.',
-        promptLink: 'Texte du lien', promptUrl: 'Adresse du lien',
-        tbBold: 'Gras', tbItalic: 'Italique', tbStrike: 'Barr\u00e9', tbHeading: 'Titre', tbLink: 'Lien', tbQuote: 'Citation', tbCode: 'Code',
+        tbBold: 'Gras', tbItalic: 'Italique', tbStrike: 'Barr\u00e9', tbHeading: 'Titre', tbQuote: 'Citation', tbCode: 'Code',
         tbUL: 'Liste \u00e0 puces', tbOL: 'Liste num\u00e9rot\u00e9e', tbTable: 'Ins\u00e9rer un tableau', tbUndo: 'Annuler', tbRedo: '\u00c9tablir'
       }
     };
@@ -225,7 +224,7 @@
     return k in d ? d[k] : tr.d.en[k];
   }
   function translateToolbar(cm) { // EasyMDE gives its built-in toolbar buttons their name as a CSS class: swap its English hover titles for ours (the wiki's own buttons already carry their titles)
-    var T = { bold: 'tbBold', italic: 'tbItalic', strikethrough: 'tbStrike', heading: 'tbHeading', link: 'tbLink', quote: 'tbQuote', code: 'tbCode', 'unordered-list': 'tbUL', 'ordered-list': 'tbOL', table: 'tbTable', undo: 'tbUndo', redo: 'tbRedo' };
+    var T = { bold: 'tbBold', italic: 'tbItalic', strikethrough: 'tbStrike', heading: 'tbHeading', quote: 'tbQuote', code: 'tbCode', 'unordered-list': 'tbUL', 'ordered-list': 'tbOL', table: 'tbTable', undo: 'tbUndo', redo: 'tbRedo' };
     if (!cm.gui) return; // the test stubs hand back a bare object
     cm.gui.toolbar.querySelectorAll('button').forEach(function (b) {
       if (!b.classList) return; // the test stubs hand back bare {disabled} objects
@@ -658,8 +657,9 @@
     };
     const renderNode = function (name, node, path) { // one <details> per folder, nested for subfolders
       const p = path ? path + '/' + name : name;
+      const pending = !!liveListed && !(p + '/' in liveListed);
       const unreadDot = liveUnread[p] ? '<span class="unread-dot" role="img" aria-label="' + escapeHtml(tr('folderUnread')) + '" title="' + escapeHtml(tr('folderUnread')) + '"></span>' : '';
-      let h = '<details class="grp' + (liveUnread[p] ? ' unread' : '') + '" data-path="' + escapeHtml(p) + '"' + (isOpen(p) ? ' open' : '') + '><summary' + (canCreate ? ' draggable="true" data-move="folder" data-path="' + escapeHtml(p) + '"' : '') + '>' + escapeHtml(name) + unreadDot + (canCreate ? '<span class="grp-new">' + newBtns(p) + renBtn('folder', p) + delBtn('folder', p) + '</span>' : '') + '</summary><div class="grp-body">';
+      let h = '<details class="grp' + (liveUnread[p] ? ' unread' : '') + (pending ? ' pending' : '') + '" data-path="' + escapeHtml(p) + '"' + (isOpen(p) ? ' open' : '') + '><summary' + (pending ? ' title="' + escapeHtml(tr('notScanned')) + '"' : '') + (canCreate ? ' draggable="true" data-move="folder" data-path="' + escapeHtml(p) + '"' : '') + '>' + escapeHtml(name) + unreadDot + (canCreate ? '<span class="grp-new">' + newBtns(p) + renBtn('folder', p) + delBtn('folder', p) + '</span>' : '') + '</summary><div class="grp-body">';
       h += orderedItems(node, p).map(function (i) { return i[1]; }).join('');
       return h + '</div></details>';
     };
@@ -877,7 +877,7 @@
   async function loadLive(handle, scan, walk) {
     const header = stampHeader();
     walk = walk || Object.assign({}, wholeWalk);
-    const live = { pages: Object.create(null), images: Object.create(null), folders: Object.create(null), read: Object.create(null), cache: Object.create(null), unsampled: [], load: walk.load, prev: handle === liveHandle ? scanCache : Object.create(null), prevImg: handle === liveHandle ? IMAGES : Object.create(null) }; // prev is the last scan's record of every md file; prevImg keeps the image entries' already-read bytes across a rescan
+    const live = { pages: Object.create(null), images: Object.create(null), folders: Object.create(null), read: Object.create(null), listed: Object.create(null), cache: Object.create(null), unsampled: [], load: walk.load, prev: handle === liveHandle ? scanCache : Object.create(null), prevImg: handle === liveHandle ? IMAGES : Object.create(null) }; // prev is the last scan's record of every md file; prevImg keeps the image entries' already-read bytes across a rescan
     await walkFolders(handle, live, scan, walk);
     const whole = landedOf(live);
     whole.stamp = header + stampOf(whole.dirs, live.cache);
@@ -889,6 +889,7 @@
     return {
       stamp: '',
       unread: unread,
+      listed: live.listed,
       raw: Object.keys(live.pages).map(function (path) { return live.pages[path]; }).sort(function (a, b) { return a.slug < b.slug ? -1 : 1; }), // a concurrent walk finishes files in whatever order the share answers, so the index is put back in slug order: search order and ambiguous wikilinks stay the same from one scan to the next
       images: live.images,
       texts: Object.keys(live.cache).filter(function (path) { return live.cache[path].isText; }).sort().map(function (path) { return { path: path, mtime: Math.floor(live.cache[path].ms / 1000) }; }),
@@ -896,7 +897,7 @@
       cache: live.cache
     };
   }
-  function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; TEXTRAW = live.texts; folderTexts = { folder: null, items: [] }; liveDirs = live.dirs; liveUnread = live.unread; scanCache = live.cache; if (!liveWarned) { liveWarned = true; toast(tr('liveWarning')); } }
+  function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; TEXTRAW = live.texts; folderTexts = { folder: null, items: [] }; liveDirs = live.dirs; liveUnread = live.unread; liveListed = live.listed || null; scanCache = live.cache; if (!liveWarned) { liveWarned = true; toast(tr('liveWarning')); } }
   function sameTextFiles(a, b) { return a.length === b.length && a.every(function (t, i) { return t.path === b[i].path; }); }
   function stampHeader() { return 'all text files: ' + showAllText + '\n'; }
   async function folderStamp(dir) {
@@ -1091,6 +1092,7 @@
       const below = path.slice(dir.prefix.length), cut = below.indexOf('/');
       return !here[dir.prefix + (cut < 0 ? below : below.slice(0, cut))];
     });
+    live.listed[dir.prefix] = true;
     return { subs: subs, files: files };
   }
   function forgotten(live, folder) { return !!folder && !live.folders[folder]; }
@@ -1476,7 +1478,7 @@
     showBundled();
   }
   function showBundled() {
-    liveHandle = null; liveDirs = []; liveUnread = Object.create(null); liveStamp = ''; scanCache = Object.create(null); mode = 'bundled'; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
+    liveHandle = null; liveDirs = []; liveListed = null; liveUnread = Object.create(null); liveStamp = ''; scanCache = Object.create(null); mode = 'bundled'; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
     loadBundled();
     buildIndex(); renderTags(); renderSidebar(); setMode('bundled');
     route(); // the live page on screen may not exist in the snapshot
@@ -1564,6 +1566,12 @@
   function wikiSnippets() { // what the wiki-only toolbar buttons insert: b + caret + a. The leading blank lines break out of the current block so the syntax renders even mid-paragraph; test-render.js checks each one really renders (the "then" marker)
     var bcols = window.MditExtras ? window.MditExtras.badgeColors() : {}; // one item per colour the renderer applies right now, config.js badgeColors included
     return [
+      { name: 'ins-link', title: 'Insert link', items: [ // the caret lands before the ]( the wiki's page/image autocomplete triggers on — same shape as button-plain below
+        { name: 'ins-link', title: 'Insert link', b: '[', a: '](url)', then: '<a href="url">' },
+      ] },
+      { name: 'ins-image', title: 'Insert image', items: [
+        { name: 'ins-image', title: 'Insert image', b: '![', a: '](url)', then: 'src="url"' },
+      ] },
       { name: 'alert', title: 'Callout box', items: [
         { name: 'note', title: 'note', b: '\n\n> [!NOTE]\n> ', a: '\n', then: 'markdown-alert-note' },
         { name: 'tip', title: 'tip', b: '\n\n> [!TIP]\n> ', a: '\n', then: 'markdown-alert-tip' },
@@ -1673,8 +1681,8 @@
     if (!window.EasyMDE) return null; // vendor/easymde.min.js missing: the plain textarea still edits
     const cm = new window.EasyMDE({
       element: ta, spellChecker: false, status: false, lineWrapping: true, minHeight: '50vh', autofocus: true,
-      autoDownloadFontAwesome: false, promptTexts: { link: tr('promptLink'), url: tr('promptUrl') }, // the link dialog's prompts, which ship in English
-      toolbar: ['bold', 'italic', 'strikethrough', 'heading', '|', 'link', 'quote', 'code', '|', 'unordered-list', 'ordered-list', 'table', '|', 'undo', 'redo',
+      autoDownloadFontAwesome: false, // EasyMDE's own link/image buttons are left out: they prompt for a URL in English and skip the wiki's page and image lists; ins-link/ins-image in wikiSnippets() replace them
+      toolbar: ['bold', 'italic', 'strikethrough', 'heading', '|', 'quote', 'code', '|', 'unordered-list', 'ordered-list', 'table', '|', 'undo', 'redo',
         { name: 'wiki-break', title: '', action: function () {} }].concat(wikiButtons()) // the invisible break: the wiki buttons always start on their own row, so they never get cut in half by the wrap (and no separator dangles at the row end)
     });
     translateToolbar(cm);
