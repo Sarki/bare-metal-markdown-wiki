@@ -44,6 +44,15 @@ function installFolder() {
   window.showDirectoryPicker = async function () { return directory(files, 'Test folder'); };
 }
 
+async function assertExpander(page, open) {
+  const shape = await page.locator('[data-folder="Folder0000"] .wb-expander').evaluate(function (e) {
+    const style = getComputedStyle(e, '::before');
+    const matrix = new DOMMatrix(style.transform === 'none' ? undefined : style.transform);
+    return { solid: parseFloat(style.borderLeftWidth) > 0 && style.borderLeftStyle === 'solid', x: matrix.a, y: matrix.b };
+  });
+  assert(shape.solid && Math.abs(shape.x - (open ? 0 : 1)) < 0.01 && Math.abs(shape.y - (open ? 1 : 0)) < 0.01, open ? 'open folder triangle must point down' : 'closed folder triangle must point right');
+}
+
 async function main() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wiki-sidebar-'));
   const browser = await chromium.launch({ args: ['--allow-file-access-from-files'] });
@@ -67,7 +76,9 @@ async function main() {
     await page.waitForSelector("#tree .wb-node-list .wb-row", { timeout: 5000 });
     assert(await page.locator('.folder-label').first().evaluate(function (label) { const row = label.closest('.wb-row').getBoundingClientRect(), text = label.getBoundingClientRect(); return text.width > 0 && text.top >= row.top && text.bottom <= row.bottom; }), 'row labels must fit inside their painted row');
     assert(await page.locator("#tree .wb-node-list .wb-row").count() < 60, "a large sidebar must render only viewport rows");
+    await assertExpander(page, false);
     await page.locator('[data-folder="Folder0000"] .folder-label').click();
+    await assertExpander(page, true);
     await page.locator('a[data-slug="Folder0000/Page000000"]').click();
     await page.waitForFunction(function () { return document.querySelector('#page h1').textContent === 'Page000000'; });
     await page.waitForSelector('#tree .toclink');

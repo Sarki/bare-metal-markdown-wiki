@@ -444,8 +444,9 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
 #treeRows .pending .wb-title { font-style: italic; }
 #treeRows .unread .wb-title { color: color-mix(in srgb, var(--muted) 55%, transparent); }
 .tree .unread-dot { flex: none; width: 6px; height: 6px; margin: 0 6px; border-radius: 50%; background: currentColor; }
-.tree-closed::before { content: '▸'; }
-.tree-open::before { content: '▾'; }
+#treeRows .wb-expander { position: relative; vertical-align: top; font-style: normal; color: var(--muted); }
+.tree-closed::before, .tree-open::before { content: ''; position: absolute; top: 50%; left: 50%; width: 0; height: 0; border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 6px solid currentColor; transform: translate(-50%, -50%); }
+.tree-open::before { transform: translate(-50%, -50%) rotate(90deg); }
 #treeRows .page-toc { margin: 0; padding: 0; border: 0; }
 #treeRows .page-toc a { padding-top: 4px; padding-bottom: 4px; font-size: 12px; }
 .tree a {
