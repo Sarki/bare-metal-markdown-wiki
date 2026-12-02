@@ -632,6 +632,7 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
 .tree details { margin: 4px 0; }
 .tree .grp-body { margin-left: 12px; padding-left: 4px; border-left: 1px solid var(--border); }
 .tree .grp-body > details { margin: 2px 0; }
+.tree details.pending > summary { color: var(--muted); font-style: italic; } /* a folder a first walk named but has not listed yet: waiting, not empty (app.js marks the row, the tooltip carries the words) */
 .tree details > summary {
   display: flex;
   align-items: flex-start;
@@ -1230,13 +1231,17 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
 .editor-toolbar button.italic::before { content: "I"; font-style: italic; }
 .editor-toolbar button.heading::before { content: "H"; }
 .editor-toolbar button.strikethrough::before { content: ""; display: inline-block; vertical-align: -5px; width: 15px; height: 15px; background: currentColor; /* -5px: the glyph's own baseline sits 5px above the 15px mask box, so this puts it on the other labels' baseline */ -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext x='2.6' y='12' font-family='system-ui,sans-serif' font-size='13' font-weight='700' fill='%23fff'%3ES%3C/text%3E%3Crect x='1' y='6.9' width='14' height='1.6' fill='%23fff'/%3E%3C/svg%3E") center / 15px 15px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext x='2.6' y='12' font-family='system-ui,sans-serif' font-size='13' font-weight='700' fill='%23fff'%3ES%3C/text%3E%3Crect x='1' y='6.9' width='14' height='1.6' fill='%23fff'/%3E%3C/svg%3E") center / 15px 15px no-repeat; } /* SVG "S with a rule" as a mask so it paints itself in the theme colour; a data-URI image would hardcode one */
-.editor-toolbar button.ins-link::before { content: "link"; }
-.editor-toolbar button.ins-image::before { content: "image"; }
-.editor-toolbar button.quote::before { content: "quote"; }
-.editor-toolbar button.code::before { content: "code"; }
-.editor-toolbar button.unordered-list::before { content: "list"; }
-.editor-toolbar button.ordered-list::before { content: "1."; }
-.editor-toolbar button.table::before { content: "table"; }
+/* word labels become icons: the strikethrough's trick above — a data-URI SVG as a mask, so each glyph paints itself in the theme colour. Only the word labels change: B, I, S, H and the ↶↷ arrows already read as icons, and the dropdown groups (alert ▾, fold ▾, badge ▾…) keep their words — no glyph says "fold", and ▾ only reads as a menu on a word. Hover titles (translateToolbar) still name every icon. */
+.editor-toolbar button.ins-link::before, .editor-toolbar button.ins-image::before, .editor-toolbar button.quote::before, .editor-toolbar button.code::before, .editor-toolbar button.unordered-list::before, .editor-toolbar button.ordered-list::before, .editor-toolbar button.table::before {
+  content: ""; display: inline-block; vertical-align: -3px; width: 15px; height: 15px; background: currentColor;
+}
+.editor-toolbar button.ins-link::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M10 4.7a3.3 3.3 0 0 0-4.7 0L2.5 7.5a3.3 3.3 0 1 0 4.7 4.7l.9-.9M6 11.3a3.3 3.3 0 0 0 4.7 0l2.8-2.8a3.3 3.3 0 1 0-4.7-4.7l-.9.9' fill='none' stroke='%23fff' stroke-width='1.6'/%3E%3C/svg%3E") center / 15px 15px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M10 4.7a3.3 3.3 0 0 0-4.7 0L2.5 7.5a3.3 3.3 0 1 0 4.7 4.7l.9-.9M6 11.3a3.3 3.3 0 0 0 4.7 0l2.8-2.8a3.3 3.3 0 1 0-4.7-4.7l-.9.9' fill='none' stroke='%23fff' stroke-width='1.6'/%3E%3C/svg%3E") center / 15px 15px no-repeat; }
+.editor-toolbar button.ins-image::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='3.5' width='12' height='9' rx='1.5' fill='none' stroke='%23fff' stroke-width='1.5'/%3E%3Ccircle cx='5.8' cy='6.8' r='1.1' fill='%23fff'/%3E%3Cpath d='M2.8 11.2l3.2-2.8 2.7 2.3 2.2-1.7 3.3 2.6' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") center / 15px 15px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='3.5' width='12' height='9' rx='1.5' fill='none' stroke='%23fff' stroke-width='1.5'/%3E%3Ccircle cx='5.8' cy='6.8' r='1.1' fill='%23fff'/%3E%3Cpath d='M2.8 11.2l3.2-2.8 2.7 2.3 2.2-1.7 3.3 2.6' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") center / 15px 15px no-repeat; }
+.editor-toolbar button.quote::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 3.5v9M6.8 4.8h6.4M6.8 8h6.4M6.8 11.2h4' stroke='%23fff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") center / 15px 15px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 3.5v9M6.8 4.8h6.4M6.8 8h6.4M6.8 11.2h4' stroke='%23fff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") center / 15px 15px no-repeat; }
+.editor-toolbar button.code::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5.5 5L2.6 8l2.9 3M10.5 5l2.9 3-2.9 3' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 15px 15px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5.5 5L2.6 8l2.9 3M10.5 5l2.9 3-2.9 3' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 15px 15px no-repeat; }
+.editor-toolbar button.unordered-list::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='2.8' cy='4.5' r='1.1' fill='%23fff'/%3E%3Ccircle cx='2.8' cy='8' r='1.1' fill='%23fff'/%3E%3Ccircle cx='2.8' cy='11.5' r='1.1' fill='%23fff'/%3E%3Cpath d='M6.3 4.5h7.4M6.3 8h7.4M6.3 11.5h7.4' stroke='%23fff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") center / 15px 15px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='2.8' cy='4.5' r='1.1' fill='%23fff'/%3E%3Ccircle cx='2.8' cy='8' r='1.1' fill='%23fff'/%3E%3Ccircle cx='2.8' cy='11.5' r='1.1' fill='%23fff'/%3E%3Cpath d='M6.3 4.5h7.4M6.3 8h7.4M6.3 11.5h7.4' stroke='%23fff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") center / 15px 15px no-repeat; }
+.editor-toolbar button.ordered-list::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext x='.6' y='6.3' font-family='system-ui,sans-serif' font-size='5.5' font-weight='700' fill='%23fff'%3E1%3C/text%3E%3Ctext x='.6' y='9.9' font-family='system-ui,sans-serif' font-size='5.5' font-weight='700' fill='%23fff'%3E2%3C/text%3E%3Ctext x='.6' y='13.5' font-family='system-ui,sans-serif' font-size='5.5' font-weight='700' fill='%23fff'%3E3%3C/text%3E%3Cpath d='M6.3 4.5h7.4M6.3 8h7.4M6.3 11.5h7.4' stroke='%23fff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") center / 15px 15px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext x='.6' y='6.3' font-family='system-ui,sans-serif' font-size='5.5' font-weight='700' fill='%23fff'%3E1%3C/text%3E%3Ctext x='.6' y='9.9' font-family='system-ui,sans-serif' font-size='5.5' font-weight='700' fill='%23fff'%3E2%3C/text%3E%3Ctext x='.6' y='13.5' font-family='system-ui,sans-serif' font-size='5.5' font-weight='700' fill='%23fff'%3E3%3C/text%3E%3Cpath d='M6.3 4.5h7.4M6.3 8h7.4M6.3 11.5h7.4' stroke='%23fff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") center / 15px 15px no-repeat; }
+.editor-toolbar button.table::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='3.5' width='12' height='9' rx='1' fill='none' stroke='%23fff' stroke-width='1.5'/%3E%3Cpath d='M2 7h12M6.7 3.5v9' stroke='%23fff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") center / 15px 15px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='3.5' width='12' height='9' rx='1' fill='none' stroke='%23fff' stroke-width='1.5'/%3E%3Cpath d='M2 7h12M6.7 3.5v9' stroke='%23fff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") center / 15px 15px no-repeat; }
 .editor-toolbar button.undo::before { content: "\21b6"; }
 .editor-toolbar button.redo::before { content: "\21b7"; }
 .editor-toolbar button.alert::before { content: "alert \25be"; }
@@ -5016,6 +5021,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
   let folderFocus = '';        // the folder of the page or sidebar row last opened: a first walk still in flight reads it, and the path down to it, before the folders waiting their turn
   let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null;
   let liveDirs = [];           // every folder the live scan saw, empty ones included: the sidebar seeds its folder rows from here
+  let liveListed = null;       // prefixes the walk has listed itself: a seeded folder missing from here is still waiting, not empty; null while no live scan is on screen
   let lastRefresh = 0;         // debounce for focus auto-refresh
   let pollEvery = 5000;        // wait before the next live poll, in ms — pollLive grows it when a stamp walk cannot finish in 5 s
   let nextPoll = 0;            // when the 1 s heartbeat is next allowed to poll
@@ -5060,7 +5066,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
         resizer: 'Drag to resize the sidebar',
         linkedFrom: 'Linked from', notFound: 'Not found', noPageAt: 'No page at',
         home: 'Home', recent: 'Recent', allPages: 'All pages', tagPrefix: 'Tagged: ', noPages: 'No pages yet. Add <code>.md</code> files to <code>articles/</code> and run the build, or use',
-        emptyTree: 'No pages.', loadingFolder: 'Reading your folder\u2026 this can take a while on a network drive.', liveWarning: 'Pages are read straight from the folder when you open them: expect a moment of delay on a slow drive. Titles, tags and search answer from the last build \u2014 run the build script (or open the page) to refresh them.',
+        emptyTree: 'No pages.', loadingFolder: 'Reading your folder\u2026 this can take a while on a network drive.', notScanned: 'not scanned yet', liveWarning: 'Pages are read straight from the folder when you open them: expect a moment of delay on a slow drive. Titles, tags and search answer from the last build \u2014 run the build script (or open the page) to refresh them.',
         copyCode: 'Copy code snippet', noResults: '\u2014 no results \u2014',
         matchesNote: '%1 matches &mdash; showing the first %2. Edit <code>maxResults</code> in config.js to see more.',
         edit: 'Edit', newPage: 'New page', newFolder: 'New folder',
@@ -5112,7 +5118,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
         resizer: 'Faire glisser pour redimensionner la barre lat\u00e9rale',
         linkedFrom: 'Li\u00e9 depuis', notFound: 'Introuvable', noPageAt: 'Aucune page \u00e0',
         home: 'Accueil', recent: 'R\u00e9cents', allPages: 'Toutes les pages', tagPrefix: 'Tag\u00e9 : ', noPages: 'Aucune page pour l\u2019instant. Ajoutez des fichiers <code>.md</code> dans <code>articles/</code> et lancez le build, ou utilisez',
-        emptyTree: 'Aucune page.', loadingFolder: 'Lecture de votre dossier\u2026 cela peut \u00eatre long sur un lecteur r\u00e9seau.', liveWarning: 'Les pages sont lues sur le disque quand vous les ouvrez : comptez un court d\u00e9lai sur un lecteur lent. Titres, tags et recherche r\u00e9pondent avec la derni\u00e8re compilation \u2014 lancez le script de build (ou ouvrez la page) pour les rafra\u00eechir.',
+        emptyTree: 'Aucune page.', loadingFolder: 'Lecture de votre dossier\u2026 cela peut \u00eatre long sur un lecteur r\u00e9seau.', notScanned: 'pas encore explor\u00e9', liveWarning: 'Les pages sont lues sur le disque quand vous les ouvrez : comptez un court d\u00e9lai sur un lecteur lent. Titres, tags et recherche r\u00e9pondent avec la derni\u00e8re compilation \u2014 lancez le script de build (ou ouvrez la page) pour les rafra\u00eechir.',
         copyCode: 'Copier le code', noResults: '\u2014 aucun r\u00e9sultat \u2014',
         matchesNote: '%1 r\u00e9sultats \u2014 voici les %2 premiers. Modifiez <code>maxResults</code> dans config.js pour en voir plus.',
         edit: 'Modifier', newPage: 'Nouvelle page', newFolder: 'Nouveau dossier',
@@ -5604,7 +5610,8 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     };
     const renderNode = function (name, node, path) { // one <details> per folder, nested for subfolders
       const p = path ? path + '/' + name : name;
-      let h = '<details class="grp" data-path="' + escapeHtml(p) + '"' + (isOpen(p) ? ' open' : '') + '><summary' + (canCreate ? ' draggable="true" data-move="folder" data-path="' + escapeHtml(p) + '"' : '') + '>' + escapeHtml(name) + (canCreate ? '<span class="grp-new">' + newBtns(p) + renBtn('folder', p) + delBtn('folder', p) + '</span>' : '') + '</summary><div class="grp-body">';
+      const pending = !!liveListed && !(p + '/' in liveListed); // named by its parent's listing, waiting for its own: a mid-walk row must not pass itself as empty — grey italic and a tooltip say "still to come"
+      let h = '<details class="grp' + (pending ? ' pending' : '') + '" data-path="' + escapeHtml(p) + '"' + (isOpen(p) ? ' open' : '') + '><summary' + (pending ? ' title="' + escapeHtml(tr('notScanned')) + '"' : '') + (canCreate ? ' draggable="true" data-move="folder" data-path="' + escapeHtml(p) + '"' : '') + '>' + escapeHtml(name) + (canCreate ? '<span class="grp-new">' + newBtns(p) + renBtn('folder', p) + delBtn('folder', p) + '</span>' : '') + '</summary><div class="grp-body">';
       h += orderedItems(node, p).map(function (i) { return i[1]; }).join('');
       return h + '</div></details>';
     };
@@ -5813,7 +5820,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
   }
   async function loadLive(handle, scan, walk) {
     const header = stampHeader();
-    const live = { stamp: '', raw: [], images: Object.create(null), texts: [], unsampled: [], dirs: [], cache: Object.create(null), pageAt: Object.create(null), load: (walk || wholeWalk).load, prev: handle === liveHandle ? scanCache : Object.create(null), prevImg: handle === liveHandle ? IMAGES : Object.create(null) }; // prev is the last scan's record of every md file; prevImg keeps the image entries' already-read bytes across a rescan
+    const live = { stamp: '', raw: [], images: Object.create(null), texts: [], unsampled: [], dirs: [], cache: Object.create(null), pageAt: Object.create(null), listed: Object.create(null), load: (walk || wholeWalk).load, prev: handle === liveHandle ? scanCache : Object.create(null), prevImg: handle === liveHandle ? IMAGES : Object.create(null) }; // prev is the last scan's record of every md file; prevImg keeps the image entries' already-read bytes across a rescan
     await walkLayers(handle, live, scan, walk || wholeWalk);
     live.dirs.sort();
     live.raw.sort(function (a, b) { return a.slug < b.slug ? -1 : 1; }); // a concurrent walk finishes files in whatever order the share answers, so the index is put back in slug order: search order and ambiguous wikilinks stay the same from one scan to the next
@@ -5821,7 +5828,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     live.stamp = header + stampOf(live.dirs, live.cache);
     return live;
   }
-  function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; TEXTRAW = live.texts; folderTexts = { folder: null, items: [] }; liveDirs = live.dirs; scanCache = live.cache; if (!liveWarned) { liveWarned = true; toast(tr('liveWarning')); } }
+  function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; TEXTRAW = live.texts; folderTexts = { folder: null, items: [] }; liveDirs = live.dirs; liveListed = live.listed || null; scanCache = live.cache; if (!liveWarned) { liveWarned = true; toast(tr('liveWarning')); } }
   function sameTextFiles(a, b) { return a.length === b.length && a.every(function (t, i) { return t.path === b[i].path; }); }
   function stampHeader() { return 'all text files: ' + showAllText + '\n'; }
   async function folderStamp(dir) {
@@ -6011,6 +6018,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       listed.files.push({ handle: e, path: path });
       if (/\.md$/i.test(path)) live.pageAt[path] = live.raw.push(live.prev[path] ? live.prev[path].page : pageNamed(path, 0)) - 1;
     });
+    live.listed[dir.prefix] = true; // this folder's contents are now known: the sidebar may call its row complete
     return listed;
   }
   function pageNamed(path, ms) { return { slug: path.replace(/\.md$/i, ''), path: path, mtime: Math.floor(ms / 1000) }; } // no src until pageText brings one: the whole-KB scan costs one stat per page, never a read
@@ -6136,7 +6144,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     const arriving = liveHandle !== h, fromAnotherFolder = arriving && !!liveHandle, key = shownPage || landingPage, pageWas = arriving ? undefined : PAGES[key], fileWas = !arriving && !!FILES[key];
     liveHandle = h; mode = 'live';
     loggedNow('show folder list', soFar.raw.length + ' pages, ' + soFar.dirs.length + ' folders', function () {
-    applyLive({ stamp: '', raw: soFar.raw.slice().sort(function (a, b) { return a.slug < b.slug ? -1 : 1; }), images: soFar.images, texts: soFar.texts.slice().sort(function (a, b) { return a.path < b.path ? -1 : 1; }), dirs: soFar.dirs.slice().sort(), cache: soFar.cache });
+    applyLive({ stamp: '', raw: soFar.raw.slice().sort(function (a, b) { return a.slug < b.slug ? -1 : 1; }), images: soFar.images, texts: soFar.texts.slice().sort(function (a, b) { return a.path < b.path ? -1 : 1; }), dirs: soFar.dirs.slice().sort(), listed: soFar.listed, cache: soFar.cache });
     buildIndex(); renderTags(); renderSidebar();
     if (arriving) setMode('live');
     const reached = !key || !!PAGES[key] || !!FILES[key];
@@ -6211,7 +6219,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     showBundled();
   }
   function showBundled() {
-    liveHandle = null; liveDirs = []; liveStamp = ''; scanCache = Object.create(null); mode = 'bundled'; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
+    liveHandle = null; liveDirs = []; liveListed = null; liveStamp = ''; scanCache = Object.create(null); mode = 'bundled'; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
     loadBundled();
     buildIndex(); renderTags(); renderSidebar(); setMode('bundled');
     route(); // the live page on screen may not exist in the snapshot
