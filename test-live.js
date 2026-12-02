@@ -1290,7 +1290,7 @@ t('a save of A/Home that lands after a switch to B does not put A\'s text into B
 
 function sidebarHtml(shown, hash, treeOpen, live, folders) {
   const tree = { innerHTML: '' };
-  const fn = grab('taggedSlugs') + grab('sidebarOrderSpecs') + grab('offeredOrders') + grab('shownOrder') + grab('renderSidebar');
+  const fn = grab('taggedSlugs') + grab('sidebarOrderSpecs') + grab('offeredOrders') + grab('shownOrder') + grab('kindKey') + grab('renderSidebar');
   const f = (0, eval)('(function (tree, location, shownPage) { const PAGES = { "guides/setup": { folder: "guides", tags: [], title: "Setup" }, Home: { folder: "", tags: [], title: "Home" } }; const activeTag = "", landingPage = "", foldersOpen = false, sidebarOrder = "files", FILES = {}, mode = "bundled", showAllText = false, sidebarSort = "title"; let treeOpen = arguments[3]; let liveHandle = arguments[4] ? { name: "A" } : null; let liveDirs = arguments[5] || []; const editButton = true; function tr(k) { return k; } function el() { return tree; } function escapeHtml(s) { return s; } function titleOf(s) { return PAGES[s].title; } function markActive() {} ' + fn + ' renderSidebar(); })');
   f(tree, { hash: hash }, shown, treeOpen || null, live, folders || []);
   return tree.innerHTML;
@@ -2016,17 +2016,19 @@ t('live mode creates empty pages and folders from the sidebar buttons: no overwr
 });
 
 t('live mode deletes pages and whole folders: gone from disk, index and scan', async function () {
-  const tree = { 'Home.md': page('v1'), 'Guides': { 'Basics.md': page('b1'), 'Deep': { 'In.md': page('d1') } }, 'Empty': {} }; const f = fakeFolder('A', tree);
+  const tree = { 'Home.md': page('v1'), 'notes.txt': page('raw'), 'Guides': { 'Basics.md': page('b1'), 'Deep': { 'In.md': page('d1') } }, 'Empty': {} }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
   const bad = [];
   check(bad, w.app.dirs.indexOf('Guides') !== -1 && w.app.dirs.indexOf('Guides/Deep') !== -1 && w.app.dirs.indexOf('Empty') !== -1, 'the scan missed a folder, empty ones included: ' + w.app.dirs.join(','));
-  check(bad, /Could not delete/.test((await w.app.deleteEntry(f.root, true, 'Nope')).error || ''), 'deleting a missing page was reported as success');
-  check(bad, /Invalid name/.test((await w.app.deleteEntry(f.root, true, 'a:b')).error || ''), 'an invalid name was accepted for deletion');
-  let r = await w.app.deleteEntry(f.root, true, 'Home');
+  check(bad, /Could not delete/.test((await w.app.deleteEntry(f.root, 'page', 'Nope')).error || ''), 'deleting a missing page was reported as success');
+  check(bad, /Invalid name/.test((await w.app.deleteEntry(f.root, 'page', 'a:b')).error || ''), 'an invalid name was accepted for deletion');
+  let r = await w.app.deleteEntry(f.root, 'file', 'notes.txt');
+  check(bad, r.ok === true && !tree['notes.txt'] && textOf(tree['Home.md']) === 'v1', 'text file: ' + JSON.stringify(r));
+  r = await w.app.deleteEntry(f.root, 'page', 'Home');
   check(bad, r.ok === true && !tree['Home.md'], 'page: ' + JSON.stringify(r));
-  r = await w.app.deleteEntry(f.root, false, 'Guides'); // with Basics.md and Deep/In.md inside
+  r = await w.app.deleteEntry(f.root, 'folder', 'Guides'); // with Basics.md and Deep/In.md inside
   check(bad, r.ok === true && !tree.Guides, 'folder with contents: ' + JSON.stringify(r));
-  r = await w.app.deleteEntry(f.root, false, 'Empty');
+  r = await w.app.deleteEntry(f.root, 'folder', 'Empty');
   check(bad, r.ok === true && !tree.Empty, 'empty folder: ' + JSON.stringify(r));
   await w.app.forceRefresh();
   check(bad, Object.keys(w.app.pages).length === 0 && w.app.dirs.length === 0, 'deleted entries still around: pages=' + Object.keys(w.app.pages).join(',') + ' dirs=' + w.app.dirs.join(','));
@@ -2034,7 +2036,7 @@ t('live mode deletes pages and whole folders: gone from disk, index and scan', a
 });
 
 t('live mode moves pages and whole folders between folders: copy then delete, nothing lost', async function () {
-  const tree = { 'Home.md': page('v1'), 'Guides': { 'Basics.md': page('b1'), 'notes.txt': page('raw'), 'Deep': {} }, 'Other': { 'Keep.md': page('k') } };
+  const tree = { 'Home.md': page('v1'), 'Guides': { 'Basics.md': page('b1'), 'notes.txt': page('raw'), 'data.csv': page('1,2'), 'Deep': {} }, 'Other': { 'Keep.md': page('k') } };
   const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
   const bad = [];
@@ -2042,6 +2044,8 @@ t('live mode moves pages and whole folders between folders: copy then delete, no
   check(bad, r.ok === true && !tree['Home.md'] && textOf(tree.Other['Home.md']) === 'v1', 'page into a folder: ' + JSON.stringify(r));
   r = await w.app.moveEntry(f.root, 'page', 'Other/Home', '');
   check(bad, r.ok === true && !tree.Other['Home.md'] && textOf(tree['Home.md']) === 'v1', 'page back to the top level: ' + JSON.stringify(r));
+  r = await w.app.moveEntry(f.root, 'file', 'Guides/data.csv', 'Other');
+  check(bad, r.ok === true && !tree.Guides['data.csv'] && textOf(tree.Other['data.csv']) === '1,2', 'text file into a folder: ' + JSON.stringify(r));
   r = await w.app.moveEntry(f.root, 'page', 'Guides/Basics', 'Guides');
   check(bad, /already exists/.test(r.error || ''), 'name clash at the destination was accepted: ' + JSON.stringify(r));
   r = await w.app.moveEntry(f.root, 'folder', 'Guides', 'Guides/Deep');
@@ -2059,12 +2063,16 @@ t('live mode moves pages and whole folders between folders: copy then delete, no
 });
 
 t('renames ride the same move: new name in place, contents intact, clashes and bad names refused', async function () {
-  const tree = { 'Home.md': page('v1'), 'Other.md': page('o'), 'Guides': { 'Basics.md': page('b1'), 'img.png': page('idata') } };
+  const tree = { 'Home.md': page('v1'), 'Other.md': page('o'), 'notes.txt': page('raw'), 'Guides': { 'Basics.md': page('b1'), 'img.png': page('idata') } };
   const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
   const bad = [];
   let r = await w.app.moveEntry(f.root, 'page', 'Home', '', 'Renamed');
   check(bad, r.ok === true && !tree['Home.md'] && textOf(tree['Renamed.md']) === 'v1', 'page rename: ' + JSON.stringify(r));
+  r = await w.app.moveEntry(f.root, 'file', 'notes.txt', '', 'todo.txt');
+  check(bad, r.ok === true && !tree['notes.txt'] && textOf(tree['todo.txt']) === 'raw', 'text file rename: ' + JSON.stringify(r));
+  r = await w.app.moveEntry(f.root, 'file', 'todo.txt', '', 'Other.md');
+  check(bad, /already exists/.test(r.error || '') && textOf(tree['todo.txt']) === 'raw' && textOf(tree['Other.md']) === 'o', 'text file rename onto a taken name: ' + JSON.stringify(r));
   r = await w.app.moveEntry(f.root, 'folder', 'Guides', '', 'Docs');
   check(bad, r.ok === true && !tree.Guides && textOf(tree.Docs['Basics.md']) === 'b1' && textOf(tree.Docs['img.png']) === 'idata', 'folder rename keeps every file: ' + JSON.stringify(r));
   r = await w.app.moveEntry(f.root, 'page', 'Renamed', '', 'Other');

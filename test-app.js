@@ -125,7 +125,7 @@ for (const [from, want] of themeCases) {
 const sidebarFactory = (0, eval)('(function (env) {\n' +
   'let PAGES = env.pages, FILES = env.files, mode = env.mode, showAllText = env.showAllText, sidebarSort = env.sort, activeTag = "", treeOpen = null, shownPage = env.shown || "", landingPage = "", foldersOpen = false, sidebarOrder = env.order;\n' +
   'const liveDirs = env.dirs || [], liveHandle = env.handle || null, editButton = true; const out = {}; function el() { return out; } function markActive() {} function tr(k) { return k; }\n' +
-  [grab('escapeHtml'), grab('titleOf'), grab('taggedSlugs'), grab('sidebarOrderSpecs'), grab('offeredOrders'), grab('shownOrder'), grab('renderSidebar')].join('\n') +
+  [grab('escapeHtml'), grab('titleOf'), grab('taggedSlugs'), grab('sidebarOrderSpecs'), grab('offeredOrders'), grab('shownOrder'), grab('kindKey'), grab('renderSidebar')].join('\n') +
   '\nrenderSidebar(); return out.innerHTML; })');
 function sidebarFor(sort, opts) {
   opts = opts || {};
@@ -171,7 +171,7 @@ function bareSidebar(dirs) { return sidebarFactory({ pages: {}, files: {}, mode:
 const foldersOnly = bareSidebar(['Guides', 'Notes']), nothingAtAll = bareSidebar([]);
 const liveSidebarCases = [
   ['a page row can be renamed, deleted and dragged', /<span class="trow"><a draggable="true" data-move="page" data-path="Guides\/Basics"[^>]*>Basics\.md<\/a><button[^>]*data-ren="page"[^>]*data-path="Guides\/Basics"/.test(inFolders) && /data-del="page" data-path="Guides\/Basics"/.test(inFolders)],
-  ['a text file row is a plain link', /<\/div><a href="#%2FGuides%2Fdata\.csv" data-slug="\/Guides\/data\.csv">data\.csv<\/a>|<\/span><a href="#%2FGuides%2Fdata\.csv" data-slug="\/Guides\/data\.csv">data\.csv<\/a>/.test(inFolders) && !/data-path="\/Guides\/data\.csv"/.test(inFolders)],
+  ['a text file row can be renamed, deleted and dragged', /<span class="trow"><a draggable="true" data-move="file" data-path="Guides\/data\.csv" href="#%2FGuides%2Fdata\.csv" data-slug="\/Guides\/data\.csv">data\.csv<\/a><button[^>]*data-ren="file" data-path="Guides\/data\.csv" title="renameFile"/.test(inFolders) && /data-del="file" data-path="Guides\/data\.csv" title="delFile"/.test(inFolders)],
   ['an empty folder gets a row with its own buttons', /<details class="grp" data-path="Empty">/.test(inFolders) && /data-new="page" data-path="Empty"/.test(inFolders)],
   ['grouped by type lists both files', /data-slug="Guides\/Basics"/.test(byType) && /data-slug="\/Guides\/data\.csv"/.test(byType)],
   ['grouped by type offers nothing to create, rename, delete or drag', !/data-new|data-ren|data-del|data-move|draggable/.test(byType)],
@@ -268,9 +268,10 @@ const i18nCases = [ // the interface dictionary: language choice, fallbacks, con
   ['a pack in config.js languages works, missing keys fall back to en', function () { global.WIKI = { language: 'de', languages: { de: { save: 'Speichern' } } }; Object.defineProperty(global, 'navigator', { value: { language: 'de' }, configurable: true }); delete tr.lang; return tr('save') === 'Speichern' && tr.lang === 'de' && tr('cancel') === 'Cancel'; }],
   ['owner pack beats the built-in one', function () { global.WIKI = { language: 'fr', languages: { fr: { save: 'Sauver' } } }; delete tr.lang; return tr('save') === 'Sauver' && tr('cancel') === 'Annuler'; }],
   ['config ui override wins', function () { global.WIKI = { language: 'fr', ui: { save: 'Stocker' } }; delete tr.lang; return tr('save') === 'Stocker' && tr('cancel') === 'Annuler'; }],
-  ['a page rename lists its name as text, never as markup', function () { global.WIKI = { language: 'en' }; delete tr.lang; const risks = renameRisks(true, '<img src=x onerror=alert(1)>'); return risks.length === 1 && risks[0].indexOf('[[&lt;img src=x onerror=alert(1)&gt;]]') !== -1 && risks[0].indexOf('<') === -1; }],
-  ['a folder rename lists the folder and open-tab risks', function () { global.WIKI = { language: 'en' }; delete tr.lang; const risks = renameRisks(false, 'Guides'); return risks.length === 2 && risks[0] === tr('riskRenameFolder') && risks[1] === tr('riskTab'); }],
-  ['a page rename shows a name holding $$, $& or $\' as it is written', function () { global.WIKI = { language: 'en' }; delete tr.lang; return ['Budget$$', 'Q$&A', "it$'s"].every(function (name) { return renameRisks(true, name)[0].indexOf('[[' + escapeHtml(name) + ']]') !== -1; }); }],
+  ['a page rename lists its name as text, never as markup', function () { global.WIKI = { language: 'en' }; delete tr.lang; const risks = renameRisks('page', '<img src=x onerror=alert(1)>'); return risks.length === 1 && risks[0].indexOf('[[&lt;img src=x onerror=alert(1)&gt;]]') !== -1 && risks[0].indexOf('<') === -1; }],
+  ['a folder rename lists the folder and open-tab risks', function () { global.WIKI = { language: 'en' }; delete tr.lang; const risks = renameRisks('folder', 'Guides'); return risks.length === 2 && risks[0] === tr('riskRenameFolder') && risks[1] === tr('riskTab'); }],
+  ['a text file rename warns that links to the file are not rewritten', function () { global.WIKI = { language: 'en' }; delete tr.lang; const risks = renameRisks('file', 'data.csv'); return risks.length === 1 && risks[0] === 'Links pointing at this file are NOT rewritten and may break.'; }],
+  ['a page rename shows a name holding $$, $& or $\' as it is written', function () { global.WIKI = { language: 'en' }; delete tr.lang; return ['Budget$$', 'Q$&A', "it$'s"].every(function (name) { return renameRisks('page', name)[0].indexOf('[[' + escapeHtml(name) + ']]') !== -1; }); }],
   ['the badge menu entries follow the interface language, like their tooltips', function () {
     const els = {}; const el = function (id) { return els[id] || (els[id] = { textContent: '', innerHTML: '', classList: { toggle: function () {}, contains: function () { return false; } } }); };
     const make = (0, eval)('(function (window, el, showDirectoryPicker) { let liveHandle = null, mode = "bundled", editing = null, showAllText = false, sidebarSort = "title";\n' + [grab('syncLeave'), grab('uiDict'), grab('tr'), grab('sidebarOrderSpecs'), grab('offeredOrders'), grab('shownOrder'), grab('fillSortBy'), grab('setMode')].join('\n') + '\nreturn function (m) { liveHandle = m === "live" ? { name: "A" } : null; mode = m; setMode(m); }; })');
