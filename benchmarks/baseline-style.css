@@ -1,0 +1,1081 @@
+/* ═══════════════════════════════════════════════════════════
+   Bare-metal Markdown Wiki — style.css
+   Sections follow the structure of index.html:
+     1. Base & reset            5. Table of contents
+     2. Top bar                 6. Home page & markdown extras
+     3. Layout & sidebar        7. Search results
+     4. Article content         8. Small screens / 9. Print
+   ═══════════════════════════════════════════════════════════ */
+
+/* ── 1. Base & reset ─────────────────────────────────────── */
+
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #0f0f10);
+  --panel: light-dark(#f6f6f7, #161618);
+  --field: light-dark(#ffffff, #1c1c1f);
+  --hover: light-dark(#ececee, #232327);
+  --border: light-dark(#e2e2e5, #2a2a2f);
+  --border-strong: light-dark(#cfcfd4, #3b3b42);
+  --text: light-dark(#111111, #ececee);
+  --muted: light-dark(#5d5e66, #a1a1aa);
+  --accent: light-dark(#1a4be0, #85a3ff);
+  --accent-hover: light-dark(#1239b0, #adc0ff);
+  --accent-soft: light-dark(#eaf0ff, rgba(133, 163, 255, 0.14));
+  --on-accent: light-dark(#ffffff, #0f0f10);
+  --code-bg: light-dark(#f6f6f7, #161618);
+  --ok: light-dark(#1a7f37, #56d364);
+  --ok-soft: light-dark(#eafbef, rgba(86, 211, 100, 0.12));
+  --warn: light-dark(#9a6700, #e3b341);
+  --danger: light-dark(#cf222e, #ff7b72);
+  --danger-soft: light-dark(#ffebe9, rgba(255, 123, 114, 0.12));
+  --purple: light-dark(#8250df, #bc8cff);
+  --mark: light-dark(#ffef9e, rgba(255, 214, 10, 0.32));
+  --shadow: 0 12px 32px light-dark(rgba(17, 17, 17, 0.12), rgba(0, 0, 0, 0.5)), 0 1px 3px light-dark(rgba(17, 17, 17, 0.08), rgba(255, 255, 255, 0.04));
+  --hl-text: light-dark(#24292e, #c9d1d9);
+  --hl-keyword: light-dark(#d73a49, #ff7b72);
+  --hl-title: light-dark(#6f42c1, #d2a8ff);
+  --hl-constant: light-dark(#005cc5, #79c0ff);
+  --hl-string: light-dark(#032f62, #a5d6ff);
+  --hl-builtin: light-dark(#e36209, #ffa657);
+  --hl-comment: light-dark(#6a737d, #8b949e);
+  --hl-tag: light-dark(#22863a, #7ee787);
+  --hl-section: light-dark(#005cc5, #1f6feb);
+  --hl-bullet: light-dark(#735c0f, #f2cc60);
+  --hl-addition: light-dark(#22863a, #aff5b4);
+  --hl-addition-bg: light-dark(#f0fff4, #033a16);
+  --hl-deletion: light-dark(#b31d28, #ffdcd7);
+  --hl-deletion-bg: light-dark(#ffeef0, #67060c);
+  --radius: 10px;
+  --sidebar-w: 268px;
+  --topbar-h: 60px;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+
+/* body never scrolls: the sidebar and the article each scroll on their
+   own, so one long page doesn't force the tree to scroll with it */
+body {
+  font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", Helvetica, Arial, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection { background: var(--accent-soft); }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+  transition: color 0.15s var(--ease), background-color 0.15s var(--ease);
+}
+a:hover { color: var(--accent-hover); }
+#page a:not(.btn):hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+a.ext-link::after { content: ' ↗'; font-size: 0.8em; } /* marks links that open in a new tab */
+a.html-file::after { content: ' \1F4C4'; font-size: 0.8em; } /* marks links to local .html files inside articles/ */
+a.file-link::after { content: ' \1F4CE'; font-size: 0.8em; } /* marks attachment links inside articles/ (zip, pdf, office…): the browser opens or saves it */
+
+h1, h2, h3, h4 {
+  line-height: 1.25;
+  margin: 1.8em 0 0.6em;
+  font-weight: 600;
+  letter-spacing: -0.011em;
+}
+h1 { font-size: 2.6em; font-weight: 700; line-height: 1.1; letter-spacing: -0.032em; margin: 0 0 0.7em; }
+h2 { font-size: 1.5em; font-weight: 650; letter-spacing: -0.02em; margin-top: 2.2em; }
+h3 { font-size: 1.15em; }
+
+.page { font-size: 16px; line-height: 1.7; }
+.page p, .page ul, .page ol { margin: 0 0 1.1em; }
+.page li + li { margin-top: 0.25em; }
+.page hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
+
+code {
+  font-family: var(--mono);
+  font-size: 0.86em;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+}
+/* breathing room when anchor jumps land (TOC clicks, footnote refs) */
+#page [id] { scroll-margin-top: 16px; }
+
+/* the vendored katex.min.css predates upstream's .katex{position:relative};
+   without it the absolute .katex-mathml a11y spans anchor to the whole
+   document, making the root scrollable and scroll jumps overshoot */
+.katex { position: relative; }
+pre {
+  position: relative;
+  background: var(--code-bg);
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  overflow: auto;
+  border: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 0 0 1.3em;
+}
+pre code, pre code.hljs { background: none; border: none; padding: 0; font-size: inherit; }
+
+/* copy-snippet button, top-right of every code block */
+.copybtn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s var(--ease), color 0.15s var(--ease), border-color 0.15s var(--ease), transform 0.1s var(--ease);
+}
+.copybtn::before {
+  content: '';
+  display: block;
+  width: 14px;
+  height: 14px;
+  margin: auto;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5.5 5.5V3a1.5 1.5 0 0 1 1.5-1.5h6A1.5 1.5 0 0 1 14.5 3v6a1.5 1.5 0 0 1-1.5 1.5h-2.5M3 5.5h6A1.5 1.5 0 0 1 10.5 7v6A1.5 1.5 0 0 1 9 14.5H3A1.5 1.5 0 0 1 1.5 13V7A1.5 1.5 0 0 1 3 5.5Z' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5.5 5.5V3a1.5 1.5 0 0 1 1.5-1.5h6A1.5 1.5 0 0 1 14.5 3v6a1.5 1.5 0 0 1-1.5 1.5h-2.5M3 5.5h6A1.5 1.5 0 0 1 10.5 7v6A1.5 1.5 0 0 1 9 14.5H3A1.5 1.5 0 0 1 1.5 13V7A1.5 1.5 0 0 1 3 5.5Z' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.copybtn.copied::before {
+  -webkit-mask-image: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2.5 8.5l3.5 3.5 7.5-8' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2.5 8.5l3.5 3.5 7.5-8' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+pre:hover .copybtn, .copybtn:focus-visible, .copybtn.copied { opacity: 1; }
+.copybtn:hover { color: var(--text); border-color: var(--border-strong); }
+.copybtn:active { transform: scale(0.94); }
+.copybtn.copied { color: var(--ok); border-color: var(--ok); }
+@media (hover: none) { .copybtn { opacity: 1; } }
+
+blockquote {
+  margin: 0 0 1.1em;
+  padding: 0.1em 1.1em;
+  color: var(--muted);
+  border-left: 3px solid var(--border-strong);
+}
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 0 0 1.3em;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  font-size: 0.94em;
+}
+th, td { padding: 8px 14px; border-bottom: 1px solid var(--border); text-align: left; }
+th + th, td + td { border-left: 1px solid var(--border); }
+tr:last-child td { border-bottom: none; }
+th { background: var(--panel); font-weight: 600; }
+img { max-width: 100%; border-radius: 6px; }
+
+/* ── 2. Top bar ──────────────────────────────────────────── */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  height: var(--topbar-h);
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 520px) 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px 0 20px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  z-index: 20;
+}
+
+/* margin-right:auto on the brand pushes everything after it to the right */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  justify-self: start;
+  font-weight: 650;
+  font-size: 15px;
+  letter-spacing: -0.015em;
+  color: var(--text);
+  white-space: nowrap;
+}
+.brand-name { overflow: hidden; text-overflow: ellipsis; }
+.brand:hover { color: var(--text); }
+.brand-mark { display: flex; flex: none; color: var(--accent); transition: transform 0.2s var(--ease); }
+.brand:hover .brand-mark { transform: translateY(-1px); }
+.brand-mark svg { display: block; width: 28px; height: 28px; }
+.brand-glyph { font-size: 20px; line-height: 1; }
+
+/* search field with our own ✕ button (Firefox has no native one) */
+.search-wrap { position: relative; min-width: 0; }
+.search-wrap::before {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translateY(-50%);
+  background: var(--muted);
+  -webkit-mask: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='7' cy='7' r='5' fill='none' stroke='black' stroke-width='1.6'/%3E%3Cpath d='M11 11l3.5 3.5' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='7' cy='7' r='5' fill='none' stroke='black' stroke-width='1.6'/%3E%3Cpath d='M11 11l3.5 3.5' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  pointer-events: none;
+}
+#search {
+  width: 100%;
+  height: 38px;
+  padding: 0 64px 0 35px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--panel);
+  transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
+}
+#search::placeholder { color: var(--muted); }
+#search:hover { border-color: var(--border-strong); }
+#search:focus {
+  outline: none;
+  background: var(--field);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.clearbtn {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: none;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.clearbtn.show { display: block; }
+.search-kbd {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 1px 7px;
+  font: 500 11px/18px var(--mono);
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  pointer-events: none;
+}
+#search:focus ~ .search-kbd, .clearbtn.show ~ .search-kbd { display: none; }
+.clearbtn:hover { color: var(--text); background: var(--hover); }
+
+/* source-mode pill: bundled snapshot vs connected live folder */
+.mode {
+  font-size: 12px;
+  font-family: var(--mono);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  padding: 3px 10px;
+  border-radius: 20px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+button.mode { background: var(--bg); cursor: pointer; }
+button.mode::after { content: ' \25BE'; }
+button.mode:disabled { cursor: default; }
+button.mode:disabled::after { content: none; }
+button.mode:hover:not(:disabled) { background: var(--hover); }
+.mode.live { color: var(--ok); border-color: currentColor; background: var(--ok-soft); }
+button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
+.mode-wrap { position: relative; min-width: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mode-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 210px;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.14);
+}
+.sidebar .mode-menu { right: auto; left: 0; }
+.mode-item {
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.mode-item:hover, .mode-item:focus-visible { background: var(--hover); }
+.mode-item-minor { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--border); border-radius: 0 0 6px 6px; font-size: 11px; color: var(--muted); }
+.tree-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 4px 10px; font-size: 12px; color: var(--muted); }
+.tree-tools select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 2px 4px; }
+.all-text { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.text-file { white-space: pre; }
+.mode.live::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  vertical-align: 1px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--field);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease), color 0.15s var(--ease), transform 0.1s var(--ease);
+}
+.btn:hover { background: var(--hover); }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+.icon-btn { width: 36px; padding: 0; }
+.theme-btn svg { display: none; }
+[data-owner-theme] .theme-btn { display: none; } /* user.css forces a mode: readers get no choice */
+.theme-btn[data-theme="system"] .i-system, .theme-btn[data-theme="light"] .i-light, .theme-btn[data-theme="dark"] .i-dark { display: block; margin: auto; }
+
+/* button links inside articles — the @[label](target) markdown syntax:
+   same skin as the topbar .btn, filled with the accent so CTAs stand out */
+#page a.btn { text-decoration: none; }
+#page a.btn:not([class*="btn--"]) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); } /* accent blue only for uncolored buttons: :not keeps this rule from out-ranking every #page .btn--<color> below it, which the plain selector did — id+type+class beats id+class */
+#page a.btn:not([class*="btn--"]):hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+/* @[x](u){color} — text stays white, so the fills are the badge colors darkened where needed */
+#page .btn--green, .modal-card .btn--green  { background: #1a7f37; border-color: #1a7f37; color: #fff; }
+#page .btn--green:hover, .modal-card .btn--green:hover { background: #136729; border-color: #136729; }
+#page .btn--yellow { background: #9a6700; border-color: #9a6700; color: #fff; }
+#page .btn--yellow:hover { background: #7c5300; border-color: #7c5300; }
+#page .btn--red, .modal-card .btn--red    { background: #cf222e; border-color: #cf222e; color: #fff; }
+#page .btn--red:hover, .modal-card .btn--red:hover { background: #a0111d; border-color: #a0111d; }
+#page .btn--blue   { background: #1a4be0; border-color: #1a4be0; color: #fff; }
+#page .btn--blue:hover { background: #1239b0; border-color: #1239b0; }
+#page .btn--purple { background: #8250df; border-color: #8250df; color: #fff; }
+#page .btn--purple:hover { background: #6639ba; border-color: #6639ba; }
+
+/* hamburger: hidden everywhere except the narrow-screen block, where the
+   sidebar turns into an overlay drawer it toggles */
+#menuBtn { display: none; }
+
+/* mode badge + live-render buttons travel together: app.js moves this
+   whole group into the drawer on narrow screens */
+.modegrp { display: flex; align-items: center; gap: 8px; justify-self: end; min-width: 0; max-width: 100%; }
+
+/* ── 3. Layout & sidebar ─────────────────────────────────── */
+
+.layout {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) 6px 1fr;
+  flex: 1;
+  min-height: 0; /* let grid children overflow into their own scrollbars */
+}
+
+.sidebar {
+  border-right: 1px solid var(--border);
+  background: var(--bg);
+  padding: 20px 14px 28px;
+  overflow: auto;
+}
+
+/* the drag strip between sidebar and article; width lives in --sidebar-w */
+.resizer { cursor: col-resize; user-select: none; margin-left: -3px; transition: background-color 0.15s var(--ease); }
+.resizer:hover { background: linear-gradient(to right, transparent 2px, var(--accent) 2px, var(--accent) 4px, transparent 4px); }
+
+/* folder tree — each folder is a collapsible <details>; subfolders nest
+   inside their parent. The left border on .grp-body is the gutter that
+   marks what belongs to a folder; each nesting level adds one more. */
+.tree { display: flex; flex-direction: column; gap: 1px; }
+.tree details { margin: 4px 0; }
+.tree .grp-body { margin-left: 12px; padding-left: 4px; border-left: 1px solid var(--border); }
+.tree .grp-body > details { margin: 2px 0; }
+.tree details.pending > summary { color: var(--muted); font-style: italic; } /* a folder a first walk named but has not listed yet: waiting, not empty (app.js marks the row, the tooltip carries the words) */
+.tree details > summary {
+  display: flex;
+  align-items: flex-start;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  margin: 10px 0 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 6px;
+  transition: color 0.15s var(--ease);
+}
+.tree details.unread > summary { color: color-mix(in srgb, var(--muted) 55%, transparent); }
+.tree .unread-dot { flex: none; width: 6px; height: 6px; margin: calc(0.8em - 3px) 0 0 6px; border-radius: 50%; background: currentColor; }
+.tree details > summary:hover { color: var(--text); }
+.tree details > summary::-webkit-details-marker { display: none; }
+.tree details > summary::before {
+  content: '';
+  flex: none;
+  width: 0;
+  height: 0;
+  margin: calc(0.8em - 4px) 8px 0 1px;
+  border-left: 4px solid currentColor;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+  transition: transform 0.15s var(--ease);
+}
+.tree details[open] > summary::before { transform: rotate(90deg); }
+.tree a {
+  display: block;
+  padding: 7px 12px;
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.tree a:hover { background: var(--hover); color: var(--text); }
+.tree a.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+/* live mode: page link + its trash button share one row */
+#refresh.scanning { color: #1a7f37; animation: refreshspin 1.1s linear infinite; } /* a rescan is running: the ↻ turns green and turns with it */
+@keyframes refreshspin { to { transform: rotate(360deg); } }
+.tree .trow { display: flex; align-items: center; gap: 2px; }
+.tree .trow > a { flex: 1 1 auto; min-width: 0; }
+.tree .empty { color: var(--muted); font-size: 13px; padding: 4px 6px; }
+/* live-mode create buttons in the sidebar (renderSidebar's newBtns) */
+.tree .grp-new { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 1.6em; margin-left: auto; }
+.tree .side-new { display: flex; gap: 4px; padding: 4px 0 2px; }
+.newbtn { background: none; border: 0; padding: 3px; border-radius: 5px; color: var(--muted); cursor: pointer; line-height: 0; }
+.newbtn:hover { background: var(--hover); color: var(--text); }
+.newbtn[data-del] { color: var(--danger); } /* trash is red like every other destructive control here */
+.newbtn[data-del]:hover { background: var(--danger-soft); color: var(--danger); }
+@media (any-hover: hover) and (any-pointer: fine) {
+  .tree .newbtn svg { width: 16px; height: 16px; }
+  .tree .trow .newbtn, .tree .grp-new .newbtn { opacity: 0; }
+  .tree .trow:hover .newbtn, .tree .trow:has(:focus-visible) .newbtn,
+  .tree summary:hover .newbtn, .tree summary:focus-visible .newbtn, .tree summary:has(:focus-visible) .newbtn { opacity: 1; }
+}
+/* live drag-n-drop: the folder the dragged row would land in gets a dashed outline; the empty tree area means the top level */
+.tree details.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: 8px; }
+.tree.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; }
+/* delete/move confirm modal: the risks are a readable list, which window.confirm never is */
+.modal-mask { position: fixed; inset: 0; z-index: 45; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal-card { background: var(--panel); border: 1px solid var(--border-strong); border-radius: 14px; padding: 18px 20px; max-width: 430px; box-shadow: var(--shadow); }
+.modal-card h2 { margin: 0 0 12px; font-size: 17px; }
+.modal-risks { margin: 0 0 16px; padding-left: 20px; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.modal-risks li { margin: 5px 0; }
+.modal-input { display: block; width: 100%; height: 36px; margin: 0 0 16px; padding: 0 12px; font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--border-strong); border-radius: 9px; }
+.modal-btns { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* tag filter pills */
+.tags { margin-top: 24px; padding: 18px 6px 0; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 6px; }
+.tags:empty { display: none; }
+.tag {
+  font-size: 12px;
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  background: var(--panel);
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+.tag:hover { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.tag.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+
+/* ── 4. Article content ──────────────────────────────────── */
+
+.content { --padt: 28px; --padb: 80px; padding: var(--padt) 32px var(--padb); overflow: auto; }
+.main-col { min-width: 0; }
+.page { max-width: var(--page-w, 860px); margin: 0 auto; } /* width set from the pageWidth setting */
+
+/* file path above the rendered page, e.g. articles › Guides › Basics.md */
+.breadcrumbs { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0 0 14px; min-height: 28px; line-height: 28px; padding-top: 8px; position: sticky; top: calc(0px - var(--padt, 0px)); z-index: 1; background: var(--bg); } /* sticky: the breadcrumb line, carrying the Edit button, stays at the window top while scrolling a long article; --padt added back, see .editor-bar. The padding-top hangs the line a bit further from the topbar without letting text show in the gap */
+.breadcrumbs a { color: var(--muted); }
+.breadcrumbs a:hover { color: var(--accent); }
+.crumb-sep { margin: 0 8px; opacity: 0.5; }
+
+/* ── 5. Table of contents ────────────────────────────────── */
+
+/* "right" setting: rail column beside the article */
+.content.toc-right {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 40px;
+}
+.toc-rail {
+  border-left: 1px solid var(--border);
+  padding-left: 12px;
+  position: sticky; /* the scroll container is now .content, so the offset is from its top */
+  top: 0;
+  align-self: start;
+  max-height: calc(100vh - var(--topbar-h) - 32px);
+  overflow: auto;
+}
+
+/* the TOC list itself — used in both the sidebar ("left") and the rail ("right") */
+.page-toc { margin: 2px 0 8px; }
+.page-toc a {
+  display: block;
+  padding: 5px 10px 5px 14px;
+  border-radius: 8px;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.page-toc a:hover { color: var(--text); background: var(--hover); }
+.page-toc a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; } /* scroll-spy current section, same look as the active tree entry */
+.page-toc .toc-l1 { padding-left: 26px; }
+.page-toc .toc-l2 { padding-left: 38px; }
+.page-toc .toc-l3 { padding-left: 50px; }
+.page-toc .toc-l4 { padding-left: 62px; }
+.page-toc .toc-l5 { padding-left: 74px; }
+
+/* backlinks panel under the article */
+.backlinks {
+  max-width: var(--page-w, 860px);
+  margin: 48px auto 0;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: 14px;
+  color: var(--muted);
+}
+.backlinks:empty { display: none; }
+.backlinks h3 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* a [[wiki link]] that resolved to nothing */
+.broken-wiki { color: var(--danger); background: var(--danger-soft); padding: 0 4px; border-radius: 4px; text-decoration: underline dotted; text-underline-offset: 3px; }
+
+/* ── 6. Home page & markdown extras ──────────────────────── */
+
+.home h2 {
+  margin-top: 2em;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.home ul { list-style: none; padding: 0; margin: 0 0 0.6em; }
+.home li + li { margin-top: 0; }
+.home li { border-bottom: 1px solid var(--border); }
+.home li > a { display: block; padding: 9px 2px; }
+.home .recent li { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 0; }
+.home .recent li > a { flex: 1; min-width: 0; }
+.home .meta { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home .home-folder { font-size: 13px; font-weight: 600; color: var(--muted); margin: 22px 0 2px; font-family: var(--mono); }
+
+.footnotes { margin-top: 32px; font-size: 0.9em; color: var(--muted); }
+.footnotes hr { border: none; border-top: 1px solid var(--border); }
+.footnotes a { color: var(--muted); text-decoration: none; }
+
+.mermaid {
+  background: var(--bg);
+  text-align: center;
+  margin: 0 0 1.3em;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* ::: name block containers (vendor/mdit-extras.js) — any name works,
+   rendered as <div class="container name"> */
+.container {
+  margin: 0 0 1.3em;
+  padding: 12px 18px;
+  border-left: 3px solid var(--accent);
+  background: var(--code-bg);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+.container > :first-child { margin-top: 0; }
+.container > :last-child { margin-bottom: 0; }
+
+/* ::: fold Title — collapsible section (native <details>, no JS needed) */
+details.fold { margin: 0 0 1.3em; border: 1px solid var(--border); background: var(--bg); border-radius: var(--radius); }
+details.fold > summary { padding: 10px 16px; font-weight: 600; cursor: pointer; border-radius: var(--radius); transition: background-color 0.15s var(--ease); }
+details.fold > summary:hover { background: var(--hover); }
+details.fold[open] > summary { border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; }
+details.fold > *:not(summary) { margin: 12px 16px; }
+details.fold > *:not(summary):first-child { margin-top: 0; }
+details.fold > *:not(summary):last-child { margin-bottom: 14px; }
+
+/* Tab panels: ::: tabs / ::: tab: Name (vendor/mdit-extras.js) */
+.tabs { padding: 0; border-left: none; background: none; }
+.tabs-bar {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+.tabs-bar button {
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 12px;
+  margin-bottom: -1px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+.tabs-bar button:hover { color: var(--text); border-bottom-color: var(--border-strong); }
+.tabs-bar button.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+.tab-pane { padding: 4px 2px; }
+.tab-pane > :first-child { margin-top: 0; }
+.tab-pane > :last-child { margin-bottom: 0; }
+.tab-pane[hidden] { display: none; }
+
+/* Inline badges: @{ name } (vendor/mdit-extras.js). Known status words
+   get a color (see DEFAULT_BADGE_COLORS in the vendor file); anything else stays
+   the neutral gray pill. */
+.badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.6;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--muted);
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+.badge--green  { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.badge--yellow { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+.badge--red    { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+.badge--blue   { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.badge--purple { color: var(--purple); background: color-mix(in srgb, var(--purple) 12%, transparent); border-color: color-mix(in srgb, var(--purple) 40%, transparent); }
+
+/* GitHub-style alerts: > [!NOTE] etc (vendor/mdit-extras.js).
+   Colors + icons are the official GitHub palette; the icons are
+   inline SVG data-URIs so nothing is fetched from the network. */
+.markdown-alert {
+  padding: 12px 18px;
+  margin: 0 0 1.3em;
+  color: inherit;
+  border-left: 3px solid;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--code-bg);
+}
+.markdown-alert > :first-child { margin-top: 0; }
+.markdown-alert > :last-child { margin-bottom: 0; }
+.markdown-alert-title {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  margin: 0 0 6px;
+}
+.markdown-alert-title::before {
+  content: " ";
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  background-position: left;
+  background-repeat: no-repeat;
+  flex: none;
+}
+.markdown-alert.markdown-alert-note { border-left-color: #2f81f7; }
+.markdown-alert.markdown-alert-note .markdown-alert-title { color: #2f81f7; }
+.markdown-alert.markdown-alert-note .markdown-alert-title::before { background-image: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%232f81f7' d='M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'/%3E%3C/svg%3E"); }
+.markdown-alert.markdown-alert-important { border-left-color: #a371f7; }
+.markdown-alert.markdown-alert-important .markdown-alert-title { color: #a371f7; }
+.markdown-alert.markdown-alert-important .markdown-alert-title::before { background-image: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23a371f7' d='M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v9.5A1.75 1.75 0 0 1 14.25 13H8.06l-2.573 2.573A1.458 1.458 0 0 1 3 14.543V13H1.75A1.75 1.75 0 0 1 0 11.25Zm1.75-.25a.25.25 0 0 0-.25.25v9.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-9.5a.25.25 0 0 0-.25-.25Zm7 2.25v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 9a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'/%3E%3C/svg%3E"); }
+.markdown-alert.markdown-alert-tip { border-left-color: #3fb950; }
+.markdown-alert.markdown-alert-tip .markdown-alert-title { color: #3fb950; }
+.markdown-alert.markdown-alert-tip .markdown-alert-title::before { background-image: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%233fb950' d='M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z'/%3E%3C/svg%3E"); }
+.markdown-alert.markdown-alert-warning { border-left-color: #d29922; }
+.markdown-alert.markdown-alert-warning .markdown-alert-title { color: #d29922; }
+.markdown-alert.markdown-alert-warning .markdown-alert-title::before { background-image: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23d29922' d='M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'/%3E%3C/svg%3E"); }
+.markdown-alert.markdown-alert-caution { border-left-color: #f85149; }
+.markdown-alert.markdown-alert-caution .markdown-alert-title { color: #f85149; }
+.markdown-alert.markdown-alert-caution .markdown-alert-title::before { background-image: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23f85149' d='M4.47.22A.749.749 0 0 1 5 0h6c.199 0 .389.079.53.22l4.25 4.25c.141.14.22.331.22.53v6a.749.749 0 0 1-.22.53l-4.25 4.25A.749.749 0 0 1 11 16H5a.749.749 0 0 1-.53-.22L.22 11.53A.749.749 0 0 1 0 11V5c0-.199.079-.389.22-.53Zm.84 1.28L1.5 5.31v5.38l3.81 3.81h5.38l3.81-3.81V5.31L10.69 1.5ZM8 4a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 4Zm0 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'/%3E%3C/svg%3E"); }
+
+/* highlight.js: vendor/highlight.css is GitHub light; these rules repaint it from the --hl-* colors so both modes follow color-scheme */
+.hljs, .hljs-subst, .hljs-emphasis, .hljs-strong { color: var(--hl-text); }
+.hljs { background: transparent; }
+.hljs-doctag, .hljs-keyword, .hljs-meta .hljs-keyword, .hljs-template-tag, .hljs-template-variable, .hljs-type, .hljs-variable.language_ { color: var(--hl-keyword); }
+.hljs-title, .hljs-title.class_, .hljs-title.class_.inherited__, .hljs-title.function_ { color: var(--hl-title); }
+.hljs-attr, .hljs-attribute, .hljs-literal, .hljs-meta, .hljs-number, .hljs-operator, .hljs-variable, .hljs-selector-attr, .hljs-selector-class, .hljs-selector-id { color: var(--hl-constant); }
+.hljs-regexp, .hljs-string, .hljs-meta .hljs-string { color: var(--hl-string); }
+.hljs-built_in, .hljs-symbol { color: var(--hl-builtin); }
+.hljs-comment, .hljs-code, .hljs-formula { color: var(--hl-comment); }
+.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo { color: var(--hl-tag); }
+.hljs-section { color: var(--hl-section); }
+.hljs-bullet { color: var(--hl-bullet); }
+.hljs-addition { color: var(--hl-addition); background-color: var(--hl-addition-bg); }
+.hljs-deletion { color: var(--hl-deletion); background-color: var(--hl-deletion-bg); }
+
+/* ── 7. Search results dropdown ──────────────────────────── */
+
+.search-results {
+  position: absolute;
+  top: calc(var(--topbar-h) - 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: var(--search-w, 50%); /* searchWidth in config.js, 10–100% of the window */
+  max-height: var(--search-h, 60vh); /* searchHeight in config.js, 10–100% of the window */
+  overflow: auto;
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  z-index: 30;
+  padding: 6px;
+}
+.search-results a {
+  display: block;
+  padding: 9px 12px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.search-results a:hover, .search-results a.sel { background: var(--accent-soft); color: var(--muted); }
+.search-results .crumb { color: var(--text); font-size: 14px; font-weight: 600; display: block; margin-bottom: 2px; }
+.search-results mark { background: var(--mark); color: inherit; border-radius: 2px; }
+.search-note {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+}
+
+.hidden { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; } /* the ↻ spin is feedback, not information: the colour alone says a rescan runs */
+}
+
+/* ── 8. Small screens ────────────────────────────────────── */
+
+@media (max-width: 760px) {
+  .layout { grid-template-columns: 1fr; }
+  .resizer { display: none; }
+  #menuBtn { display: inline-flex; flex: none; }
+  .topbar { display: flex; padding: 0 12px; }
+  .search-wrap { flex: 1 1 auto; }
+  .search-kbd { display: none; }
+  .brand { display: none; } /* name + brand icon give way to the mode group in the drawer */
+  .sidebar .modegrp { flex-wrap: wrap; margin: 0 4px 14px; max-width: calc(100% - 8px); }
+  /* the sidebar becomes an off-canvas drawer over the article:
+     slides in when body.nav-open, dimmed backdrop behind it */
+  .sidebar {
+    position: fixed;
+    top: var(--topbar-h); left: 0; bottom: 0;
+    width: min(var(--sidebar-w), 85vw);
+    z-index: 26;
+    transform: translateX(-100%);
+    transition: transform 0.22s var(--ease);
+    box-shadow: var(--shadow);
+  }
+  body.nav-open .sidebar { transform: none; }
+  body.nav-open::after { /* backdrop; clicks landing on it close the drawer */
+    content: '';
+    position: fixed;
+    inset: var(--topbar-h) 0 0 0;
+    z-index: 25;
+    background: rgba(0, 0, 0, 0.35);
+  }
+  .content { --padt: 20px; --padb: 48px; padding: var(--padt) 16px var(--padb); }
+  .page { max-width: none; }
+  .content.toc-right { grid-template-columns: 1fr; }
+  .toc-rail { display: none; }
+  .search-results { left: 12px; right: 12px; width: auto; transform: none; }
+}
+
+/* ── 9. Print — only the rendered article ────────────────── */
+/* Hide every bit of chrome and release the fixed-height,
+   self-scrolling layout so the page flows across sheets. */
+@media print {
+  :root {
+    color-scheme: light !important; /* beats the theme button's inline choice: paper is always light */
+    --border: #d0d0d5; --border-strong: #b0b0b8; --text: #111; --muted: #555;
+  }
+  html, body { height: auto; overflow: visible; }
+  body { display: block; }
+  .topbar, .sidebar, .resizer, .toc-rail, .backlinks, .search-results,
+  .copybtn, .breadcrumbs, .edit-note { display: none !important; }
+  .layout { display: block; flex: none; min-height: 0; }
+  .content, .content.toc-right { display: block; overflow: visible; padding: 0; --padb: 0px; }
+  pre { overflow: visible; white-space: pre-wrap; border: none; }
+  a { color: inherit; }
+}
+
+.edit-btn { float: right; height: 30px; padding: 0 14px; font-size: 13px; text-transform: none; letter-spacing: normal; }
+.editor > textarea {
+  width: 100%;
+  min-height: 65vh;
+  box-sizing: border-box;
+  padding: 16px;
+  font: 13.5px/1.6 var(--mono);
+  color: var(--text);
+  background: var(--field);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  resize: vertical;
+  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
+}
+.editor > textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+/* sticky: while editing a long file the Save/Cancel row follows you down the .content scroller,
+   then settles at the editor's end; the background keeps text from sliding under the buttons.
+   Chrome insets a sticky bottom by the scroller's padding-bottom, so --padb is added back */
+.cm-hint { position: absolute; z-index: 30; min-width: 170px; max-height: 240px; overflow: auto; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 9px; padding: 4px; font-size: 13px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); } /* link autocomplete list: lives inside the CodeMirror wrapper so the editor's own scroll carries it */
+.cm-hint div { padding: 3px 9px; border-radius: 6px; cursor: pointer; }
+.cm-hint div:hover, .cm-hint .cm-hint-sel { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.editor-bar { display: flex; gap: 8px; align-items: center; margin-top: 12px; padding: 6px 0; position: sticky; bottom: calc(0px - var(--padb, 0px)); z-index: 2; background: var(--bg); }
+#editSave { margin-left: auto; } /* pushes Save and Cancel to the right end, away from the Preview button — they used to sit adjacent and misclicks were real */
+.edit-msg { font-size: 13px; color: var(--muted); }
+.edit-preview {
+  position: fixed; /* modal over everything: covers the topbar, the draft floats where the page was */
+  inset: 8vh 5vw;
+  z-index: 35; /* above the topbar (20) and the search panel (30), below the save toast (40) */
+  overflow: auto;
+  padding: 6px 22px 26px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  /* the dim: a box-shadow spread past the viewport, which paints behind the box's own background — a z-1 ::before would lie on top of it and gray the modal out in the day theme; the ::before stays as the close-on-click hit area */
+  box-shadow: var(--shadow), 0 0 0 100vmax rgba(0, 0, 0, 0.35);
+}
+.edit-preview::before { /* transparent hit area for the backdrop, kept at z-1 so it sits below the box's background and content: the click lands on the box itself and the page's click handler closes the preview (same close-on-backdrop idiom as the drawer) */
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+}
+.edit-preview-hint { margin: 6px 0 14px; font-size: 12px; color: var(--muted); }
+.edit-alert, .edit-conflicts { margin-bottom: 12px; padding: 12px 14px; font-size: 13px; border: 1px solid var(--warn); border-radius: var(--radius); }
+.edit-alert:empty, .edit-conflicts:empty { display: none; }
+/* overlay while a folder is being walked, riding ON the topbar itself: it floats over whatever is on screen (blank or snapshot) and lives as long as the walk */
+#loadNote {
+  position: fixed;
+  top: calc((var(--topbar-h) - 45px) / 2); /* the one-line card (22.4px line + 20px padding + 2px border) centered inside the topbar, overlapping nothing else */
+  left: 18px;
+  max-width: min(500px, calc(100vw - 36px)); /* the longest note line, English or French, fits on one line (482px); narrow windows still wrap */
+  padding: 10px 16px;
+  background: var(--field);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  color: var(--muted);
+  z-index: 25; /* over the topbar (20) and content, under the search panel (30) and toasts (40) */
+}
+@media print { #loadNote { display: none; } }
+.load-log {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  width: min(760px, calc(100vw - 36px));
+  height: min(420px, calc(100vh - var(--topbar-h) - 36px));
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.load-log.hidden { display: none; }
+.load-log-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--border); }
+.load-log-head h2 { margin: 0 auto 0 0; font-size: 14px; }
+.load-log-head .copybtn { position: static; opacity: 1; }
+.load-log pre { flex: 1; margin: 0; padding: 10px 14px; overflow: auto; font: 12px/1.5 var(--mono); color: var(--text); background: none; border: 0; border-radius: 0; }
+@media print { .load-log { display: none; } }
+.edit-alert { position: sticky; top: calc(0px - var(--padt, 0px)); z-index: 10; background: var(--bg); box-shadow: var(--shadow); }
+.edit-alert .btn, .conflict-bar .btn { height: 28px; padding: 0 12px; font-size: 12.5px; text-transform: none; letter-spacing: normal; }
+.edit-alert pre, .conflict pre { margin: 8px 0 0; padding: 8px 10px; max-height: 40vh; overflow: auto; font: 12.5px/1.5 var(--mono); background: var(--code-bg); border-radius: 6px; white-space: pre-wrap; }
+.edit-conflicts > p { margin: 0 0 8px; }
+.conflict { padding-top: 10px; border-top: 1px solid var(--border); }
+.conflict + .conflict { margin-top: 10px; }
+.conflict-side { margin-top: 6px; font-weight: 600; color: var(--muted); }
+.conflict-bar { display: flex; gap: 8px; margin-top: 8px; }
+
+/* encoding notice: the breadcrumb line is 11px uppercase muted text where nobody saw it,
+   so it gets its own warning box above the page instead */
+.edit-note {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  border-radius: var(--radius);
+}
+.edit-note:empty { display: none; }
+.edit-note:not(:empty):not(.edit-note--info)::before { content: "\26a0 "; }
+/* the post-save build reminder is information, not a warning: accent colour, no triangle */
+
+
+/* centered overlay for a successful save; it floats over the page and fades by itself */
+#toast {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -45%) scale(0.97);
+  max-width: min(480px, calc(100vw - 48px));
+  padding: 13px 20px;
+  background: var(--field);
+  border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ok);
+  text-align: center;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s;
+  z-index: 40;
+}
+#toast.toast--on { opacity: 1; visibility: visible; transform: translate(-50%, -50%) scale(1); }
+@media print { #toast { display: none; } }
+
+/* ── the EasyMDE edit box (vendor/easymde.min.css + .js) ───────────────────
+   EasyMDE replaces the textarea above with CodeMirror. "> textarea" in the rule
+   above matters: CodeMirror has its own inner textarea that must not inherit it.
+   The toolbar buttons would show Font Awesome icons, which we do not ship, so
+   they get plain text labels here instead. */
+.EasyMDEContainer .CodeMirror {
+  font: 13.5px/1.6 var(--mono);
+  color: var(--text);
+  background: var(--field);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
+}
+.EasyMDEContainer .CodeMirror-focused { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.EasyMDEContainer .CodeMirror-cursor { border-left-color: var(--text); }
+.EasyMDEContainer .CodeMirror-focused .CodeMirror-selected, .EasyMDEContainer .CodeMirror-line > span > span::selection { background: var(--accent-soft); }
+.editor-toolbar {
+  background: var(--panel);
+  border-color: var(--border-strong);
+  border-bottom: none;
+  border-radius: var(--radius) var(--radius) 0 0;
+  position: sticky; /* editing a long file: the formatting bar stays under the topbar instead of scrolling away, same --padt trick as .editor-bar; released when the editor ends */
+  top: calc(0px - var(--padt, 0px));
+  z-index: 1;
+}
+.breadcrumbs:has(+ .editor) { position: static; } /* while editing, the toolbar takes the pinned top spot; the path line scrolls away instead of stacking */
+.editor-toolbar button { vertical-align: top; padding: 0 7px; min-width: 30px; } /* top, not baseline: the SVG-labelled button's taller content box would otherwise nudge it off the row. Word labels need air, unlike the icon fonts other wikis ship */
+:where(.editor-toolbar) button { color: var(--text); } /* :where keeps this at zero specificity so the badge- and btn- classes the colour menus carry (app.js) can paint their own entries */
+.editor-toolbar button:hover { background: var(--hover); border-color: var(--border-strong); }
+.editor-toolbar button.active { background: var(--field); border-color: var(--border-strong); } /* EasyMDE lights up toggled buttons; vendor hardcodes a glaring #bebebe */
+.editor-toolbar button::before { font: 600 12px/1 system-ui, sans-serif; }
+.editor-toolbar button.bold::before { content: "B"; }
+.editor-toolbar button.italic::before { content: "I"; font-style: italic; }
+.editor-toolbar button.heading::before { content: "H"; }
+.editor-toolbar button.strikethrough::before { content: ""; display: inline-block; vertical-align: -5px; width: 15px; height: 15px; background: currentColor; /* -5px: the glyph's own baseline sits 5px above the 15px mask box, so this puts it on the other labels' baseline */ -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext x='2.6' y='12' font-family='system-ui,sans-serif' font-size='13' font-weight='700' fill='%23fff'%3ES%3C/text%3E%3Crect x='1' y='6.9' width='14' height='1.6' fill='%23fff'/%3E%3C/svg%3E") center / 15px 15px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext x='2.6' y='12' font-family='system-ui,sans-serif' font-size='13' font-weight='700' fill='%23fff'%3ES%3C/text%3E%3Crect x='1' y='6.9' width='14' height='1.6' fill='%23fff'/%3E%3C/svg%3E") center / 15px 15px no-repeat; } /* SVG "S with a rule" as a mask so it paints itself in the theme colour; a data-URI image would hardcode one */
+/* word labels become icons: the strikethrough's trick above — a data-URI SVG as a mask, so each glyph paints itself in the theme colour. Only the word labels change: B, I, S, H and the ↶↷ arrows already read as icons, and the dropdown groups (alert ▾, fold ▾, badge ▾…) keep their words — no glyph says "fold", and ▾ only reads as a menu on a word. Hover titles (translateToolbar) still name every icon. */
+.editor-toolbar button.ins-link::before, .editor-toolbar button.ins-image::before, .editor-toolbar button.quote::before, .editor-toolbar button.code::before, .editor-toolbar button.unordered-list::before, .editor-toolbar button.ordered-list::before, .editor-toolbar button.table::before {
+  content: ""; display: inline-block; vertical-align: -3px; width: 15px; height: 15px; background: currentColor;
+}
+.editor-toolbar button.ins-link::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cg transform='rotate(45 8 8)' fill='none' stroke='%23fff' stroke-width='1.5'%3E%3Crect x='1.5' y='5.8' width='7.5' height='4.4' rx='2.2'/%3E%3Crect x='7' y='5.8' width='7.5' height='4.4' rx='2.2'/%3E%3C/g%3E%3C/svg%3E") center / 15px 15px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cg transform='rotate(45 8 8)' fill='none' stroke='%23fff' stroke-width='1.5'%3E%3Crect x='1.5' y='5.8' width='7.5' height='4.4' rx='2.2'/%3E%3Crect x='7' y='5.8' width='7.5' height='4.4' rx='2.2'/%3E%3C/g%3E%3C/svg%3E") center / 15px 15px no-repeat; }
+.editor-toolbar button.ins-image::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='3.5' width='12' height='9' rx='1.5' fill='none' stroke='%23fff' stroke-width='1.5'/%3E%3Ccircle cx='5.8' cy='6.8' r='1.1' fill='%23fff'/%3E%3Cpath d='M2.8 11.2l3.2-2.8 2.7 2.3 2.2-1.7 3.3 2.6' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") center / 15px 15px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='3.5' width='12' height='9' rx='1.5' fill='none' stroke='%23fff' stroke-width='1.5'/%3E%3Ccircle cx='5.8' cy='6.8' r='1.1' fill='%23fff'/%3E%3Cpath d='M2.8 11.2l3.2-2.8 2.7 2.3 2.2-1.7 3.3 2.6' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") center / 15px 15px no-repeat; }
+.editor-toolbar button.quote::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 3.5v9M6.8 4.8h6.4M6.8 8h6.4M6.8 11.2h4' stroke='%23fff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") center / 15px 15px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 3.5v9M6.8 4.8h6.4M6.8 8h6.4M6.8 11.2h4' stroke='%23fff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") center / 15px 15px no-repeat; }
+.editor-toolbar button.code::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5.5 5L2.6 8l2.9 3M10.5 5l2.9 3-2.9 3' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 15px 15px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5.5 5L2.6 8l2.9 3M10.5 5l2.9 3-2.9 3' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 15px 15px no-repeat; }
+.editor-toolbar button.unordered-list::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='2.8' cy='4.5' r='1.1' fill='%23fff'/%3E%3Ccircle cx='2.8' cy='8' r='1.1' fill='%23fff'/%3E%3Ccircle cx='2.8' cy='11.5' r='1.1' fill='%23fff'/%3E%3Cpath d='M6.3 4.5h7.4M6.3 8h7.4M6.3 11.5h7.4' stroke='%23fff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") center / 15px 15px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='2.8' cy='4.5' r='1.1' fill='%23fff'/%3E%3Ccircle cx='2.8' cy='8' r='1.1' fill='%23fff'/%3E%3Ccircle cx='2.8' cy='11.5' r='1.1' fill='%23fff'/%3E%3Cpath d='M6.3 4.5h7.4M6.3 8h7.4M6.3 11.5h7.4' stroke='%23fff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") center / 15px 15px no-repeat; }
+.editor-toolbar button.ordered-list::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext x='.6' y='6.3' font-family='system-ui,sans-serif' font-size='5.5' font-weight='700' fill='%23fff'%3E1%3C/text%3E%3Ctext x='.6' y='9.9' font-family='system-ui,sans-serif' font-size='5.5' font-weight='700' fill='%23fff'%3E2%3C/text%3E%3Ctext x='.6' y='13.5' font-family='system-ui,sans-serif' font-size='5.5' font-weight='700' fill='%23fff'%3E3%3C/text%3E%3Cpath d='M6.3 4.5h7.4M6.3 8h7.4M6.3 11.5h7.4' stroke='%23fff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") center / 15px 15px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext x='.6' y='6.3' font-family='system-ui,sans-serif' font-size='5.5' font-weight='700' fill='%23fff'%3E1%3C/text%3E%3Ctext x='.6' y='9.9' font-family='system-ui,sans-serif' font-size='5.5' font-weight='700' fill='%23fff'%3E2%3C/text%3E%3Ctext x='.6' y='13.5' font-family='system-ui,sans-serif' font-size='5.5' font-weight='700' fill='%23fff'%3E3%3C/text%3E%3Cpath d='M6.3 4.5h7.4M6.3 8h7.4M6.3 11.5h7.4' stroke='%23fff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") center / 15px 15px no-repeat; }
+.editor-toolbar button.table::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='3.5' width='12' height='9' rx='1' fill='none' stroke='%23fff' stroke-width='1.5'/%3E%3Cpath d='M2 7h12M6.7 3.5v9' stroke='%23fff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") center / 15px 15px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='3.5' width='12' height='9' rx='1' fill='none' stroke='%23fff' stroke-width='1.5'/%3E%3Cpath d='M2 7h12M6.7 3.5v9' stroke='%23fff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") center / 15px 15px no-repeat; }
+.editor-toolbar button.undo::before { content: "\21b6"; }
+.editor-toolbar button.redo::before { content: "\21b7"; }
+.editor-toolbar button.alert::before { content: "alert \25be"; }
+.editor-toolbar button.fold::before { content: "fold \25be"; }
+.editor-toolbar button.block::before { content: "block"; }
+.editor-toolbar button.tabs::before { content: "tabs"; }
+.editor-toolbar button.badges::before { content: "badge \25be"; }
+.editor-toolbar button.button::before { content: "button \25be"; }
+.editor-toolbar .easymde-dropdown-content button::before { content: attr(title); } /* dropdown items label themselves: title is already the word */
+.editor-toolbar button.wiki-break { display: block; height: 0; min-width: 0; padding: 0; border: 0; pointer-events: none; } /* invisible line break (the toolbar is inline flow, so a block child starts a new line): the wiki buttons below it always form one tidy row instead of being split by the wrap */
+.editor-toolbar .easymde-dropdown { background: var(--panel); border: 1px solid transparent; border-radius: 3px; padding: 0 7px; } /* vendor dropdown styling hardcodes white (border + corner-triangle gradient), squares the corners and pads nothing */
+.editor-toolbar .easymde-dropdown:hover { background: var(--hover); }
+.easymde-dropdown-content { background: var(--panel); border: 1px solid var(--border-strong); border-radius: 6px; box-shadow: var(--shadow); padding: 5px; }
+.editor-toolbar .easymde-dropdown-content button { height: auto; border-radius: 4px; padding: 4px 10px; }
+.editor-toolbar .easymde-dropdown-content button.note { color: #2f81f7; } /* alert menu: each entry in its alert's colour; the hexes mirror the .markdown-alert rules (they're GitHub constants, same in both themes) */
+.editor-toolbar .easymde-dropdown-content button.tip { color: #3fb950; }
+.editor-toolbar .easymde-dropdown-content button.important { color: #a371f7; }
+.editor-toolbar .easymde-dropdown-content button.warning { color: #d29922; }
+.editor-toolbar .easymde-dropdown-content button.caution { color: #f85149; }
+/* markdown colours, reusing the code-block palette above so both modes match */
+.cm-s-easymde .cm-formatting { color: var(--muted); }
+.cm-s-easymde .cm-header { color: var(--hl-title); }
+.cm-s-easymde .cm-link { color: var(--accent); }
+.cm-s-easymde .cm-url, .cm-s-easymde .cm-quote, .cm-s-easymde .cm-hr { color: var(--muted); }
+.cm-s-easymde .cm-comment { color: var(--hl-text); background: var(--code-bg); }
+.cm-s-easymde .cm-tag { color: var(--hl-tag); }
+.cm-s-easymde .cm-string { color: var(--hl-string); }
+.cm-s-easymde .cm-header-1 { font-size: 1.4em; }
+.cm-s-easymde .cm-header-2 { font-size: 1.25em; }
+.cm-s-easymde .cm-header-3 { font-size: 1.1em; }
+.cm-s-easymde .cm-header-4, .cm-s-easymde .cm-header-5, .cm-s-easymde .cm-header-6 { font-size: 1em; }

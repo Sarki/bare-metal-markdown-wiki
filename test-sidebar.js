@@ -1,0 +1,215 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { execFileSync } = require('node:child_process');
+const { chromium } = require('playwright');
+
+function installFolder() {
+  let modified = Date.now();
+  function entry(text) { return { text: text, modified: ++modified }; }
+  const files = { 'Home.md': entry('# Live home\n\n## Live section\n\nLive content'), Guides: { 'A.md': entry('# Zed\n\n## Guide section\n\nGuide content'), 'B.md': entry('# Alpha'), 'notes.txt': entry('plain text') }, Empty: {} };
+  function directory(items, name) {
+    return {
+      kind: 'directory', name: name,
+      async queryPermission() { return 'granted'; },
+      async requestPermission() { return 'granted'; },
+      async *values() {
+        for (const key of Object.keys(items)) yield items[key].text !== undefined ? file(items, key) : directory(items[key], key);
+      },
+      async getDirectoryHandle(key, options) {
+        if (!Object.hasOwn(items, key)) { if (!(options && options.create)) throw new DOMException('Missing directory', 'NotFoundError'); items[key] = {}; }
+        return directory(items[key], key);
+      },
+      async getFileHandle(key, options) {
+        if (!Object.hasOwn(items, key)) { if (!(options && options.create)) throw new DOMException('Missing file', 'NotFoundError'); items[key] = entry(''); }
+        return file(items, key);
+      },
+      async removeEntry(key) { delete items[key]; }
+    };
+  }
+  function file(items, key) {
+    return {
+      kind: 'file', name: key,
+      async getFile() { return new File([items[key].text], key, { lastModified: items[key].modified }); },
+      async createWritable() {
+        let text = '';
+        return { async write(value) { text = typeof value === 'string' ? value : await value.text(); }, async close() { items[key] = entry(text); } };
+      }
+    };
+  }
+  window.testFiles = files;
+  window.showDirectoryPicker = async function () { return directory(files, 'Test folder'); };
+}
+
+async function main() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wiki-sidebar-'));
+  const browser = await chromium.launch({ args: ['--allow-file-access-from-files'] });
+  try {
+    for (const file of ['index.html', 'app.js', 'config.js', 'style.css', 'user.css']) fs.copyFileSync(path.join(__dirname, file), path.join(tmp, file));
+    fs.appendFileSync(path.join(tmp, 'config.js'), '\nWIKI.tocSide="left";WIKI.foldersOpen=false;');
+    fs.symlinkSync(path.join(__dirname, 'vendor'), path.join(tmp, 'vendor'), 'dir');
+    const pages = [];
+    for (let i = 0; i < 10000; i++) {
+      const slug = 'Folder' + String(Math.floor(i / 100)).padStart(4, '0') + '/Page' + String(i).padStart(6, '0');
+      pages.push({ slug: slug, mtime: 1, content: Buffer.from((i === 0 ? '---\ntags: selected\n---\n' : '') + '# ' + slug.split('/').pop() + '\n\n## Section\n\nBody').toString('base64') });
+    }
+    fs.writeFileSync(path.join(tmp, 'data.js'), 'window.PAGES_BUNDLED=' + JSON.stringify(pages) + ';window.IMAGES_BUNDLED={};');
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    page.setDefaultTimeout(5000);
+    const errors = [];
+    const remoteRequests = [];
+    page.on('pageerror', function (error) { errors.push(error.message); });
+    page.on('request', function (request) { if (/^https?:/.test(request.url())) remoteRequests.push(request.url()); });
+    await page.goto(pathToFileURL(path.join(tmp, 'index.html')).href);
+    await page.waitForSelector("#tree .wb-node-list .wb-row", { timeout: 5000 });
+    assert(await page.locator('.folder-label').first().evaluate(function (label) { const row = label.closest('.wb-row').getBoundingClientRect(), text = label.getBoundingClientRect(); return text.width > 0 && text.top >= row.top && text.bottom <= row.bottom; }), 'row labels must fit inside their painted row');
+    assert(await page.locator("#tree .wb-node-list .wb-row").count() < 60, "a large sidebar must render only viewport rows");
+    await page.locator('[data-folder="Folder0000"] .folder-label').click();
+    await page.locator('a[data-slug="Folder0000/Page000000"]').click();
+    await page.waitForFunction(function () { return document.querySelector('#page h1').textContent === 'Page000000'; });
+    await page.waitForSelector('#tree .toclink');
+    assert.equal(await page.locator('#tree a[aria-current="page"]').getAttribute('data-slug'), 'Folder0000/Page000000');
+    await page.evaluate(function () { document.getElementById('treeRows').retained = true; });
+    await page.locator('a[data-slug="Folder0000/Page000001"]').click();
+    await page.waitForFunction(function () { return document.querySelector('#page h1').textContent === 'Page000001'; });
+    assert(await page.evaluate(function () { return document.getElementById('treeRows').retained; }), 'navigation must retain the tree');
+    await page.goBack();
+    await page.waitForFunction(function () { return document.querySelector('#page h1').textContent === 'Page000000'; });
+    await page.goForward();
+    await page.waitForFunction(function () { return document.querySelector('#page h1').textContent === 'Page000001'; });
+    await page.locator('#tree .toclink').click();
+    assert.equal(new URL(page.url()).hash, '#Folder0000%2FPage000001');
+    await page.selectOption('#sortBy', 'name');
+    await page.waitForFunction(function () { return document.querySelector('a[data-slug="Folder0000/Page000001"]').textContent === 'Page000001.md'; });
+    await page.locator('[data-folder="Folder0000"] .folder-label').click();
+    await page.selectOption('#sortBy', 'title');
+    assert.equal(await page.locator('[data-folder="Folder0000"]').getAttribute('aria-expanded'), 'false', 'manual collapse must survive redraw');
+    await page.locator('.tag[data-tag="selected"]').click();
+    await page.waitForFunction(function () { return document.querySelectorAll('#tree [data-folder]').length === 1; });
+    assert.equal(await page.locator('[data-folder="Folder0000"]').getAttribute('aria-expanded'), 'false');
+    await page.locator('[data-folder="Folder0000"] .folder-label').click();
+    assert.equal(await page.locator('#tree a[data-slug]').count(), 1);
+    await page.locator('.tag[data-tag="selected"]').click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('#menuBtn').click();
+    await page.locator('a[data-slug="Folder0000/Page000000"]').click();
+    await page.waitForFunction(function () { return !document.body.classList.contains('nav-open'); });
+    assert.equal(await page.locator('#menuBtn').getAttribute('aria-expanded'), 'false');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript(installFolder);
+    await page.reload();
+    await page.locator('#mode').click();
+    await page.locator('#choose').click();
+    await page.waitForFunction(function () { return document.getElementById('mode').textContent === 'live · Test folder' && !document.getElementById('refresh').classList.contains('scanning'); });
+    assert(await page.locator('[data-new="page"][data-path=""]').isVisible());
+    await page.locator('[data-folder="Guides"] .folder-label').click();
+    await page.locator('a[data-slug="Guides/A"]').click();
+    await page.waitForFunction(function () { return document.querySelector('#page h1').textContent === 'Zed'; });
+    await page.waitForSelector('#tree .toclink');
+    await page.locator('[data-edit="open"]').click();
+    await page.waitForSelector('#editSave');
+    assert.equal(await page.locator('#tree .toclink').count(), 0, 'editing must clear inline contents');
+    await page.locator('#editCancel').click();
+    await page.waitForSelector('#tree .toclink');
+    await page.locator('[data-new="page"][data-path="Empty"]').click();
+    await page.locator('.modal-card input').fill('Created');
+    await page.locator('.modal-card .btn--green').click();
+    await page.waitForFunction(function () { return !!window.testFiles.Empty['Created.md']; });
+    await page.waitForSelector('a[data-slug="Empty/Created"]');
+    await page.locator('[data-ren="page"][data-path="Empty/Created"]').click();
+    await page.locator('.modal-card input').fill('Renamed');
+    await page.locator('.modal-card .btn--green').click();
+    await page.waitForFunction(function () { return !!window.testFiles.Empty['Renamed.md'] && !window.testFiles.Empty['Created.md']; });
+    await page.waitForSelector('a[data-slug="Empty/Renamed"]');
+    await page.locator('[data-del="page"][data-path="Empty/Renamed"]').click();
+    await page.locator('.modal-card .btn--red').click();
+    await page.waitForFunction(function () { return !window.testFiles.Empty['Renamed.md']; });
+    await page.locator('#allText').check();
+    await page.waitForFunction(function () { return !document.getElementById('refresh').classList.contains('scanning'); });
+    await page.waitForSelector('a[data-slug="/Guides/notes.txt"]');
+    await page.locator('[data-ren="file"][data-path="Guides/notes.txt"]').click();
+    await page.locator('.modal-input').fill('renamed.txt');
+    await page.locator('.modal-card [data-act="1"]').click();
+    await page.waitForSelector('a[data-slug="/Guides/renamed.txt"]');
+    await page.locator('[data-del="file"][data-path="Guides/renamed.txt"]').click();
+    await page.locator('.modal-card [data-act="1"]').click();
+    await page.waitForFunction(function () { return !testFiles.Guides['renamed.txt']; });
+    await page.selectOption('#sortBy', 'type-grouped');
+    await page.waitForFunction(function () { return !!document.querySelector('[data-folder=".md"]'); });
+    assert.equal(await page.locator('#tree [data-new],#tree [data-ren],#tree [data-del],#tree [draggable="true"]').count(), 0, 'type groups must not expose filesystem mutations');
+    await page.selectOption('#sortBy', 'name');
+    await page.waitForSelector('a[data-slug="Guides/A"]');
+    await page.locator('a[data-slug="Guides/A"]').dragTo(page.locator('[data-folder="Empty"] .folder-label'));
+    await page.locator('.modal-card [data-act="0"]').click();
+    assert(await page.evaluate(function () { return !!testFiles.Guides['A.md'] && !testFiles.Empty['A.md']; }), 'cancel must not move a file');
+    await page.locator('a[data-slug="Guides/A"]').dragTo(page.locator('[data-folder="Empty"] .folder-label'));
+    await page.locator('.modal-card [data-act="1"]').click();
+    await page.waitForFunction(function () { return !!testFiles.Empty['A.md'] && !testFiles.Guides['A.md']; });
+    await page.locator('[data-folder="Empty"] .folder-label').click();
+    await page.waitForSelector('a[data-slug="Empty/A"]');
+    await page.locator('a[data-slug="Empty/A"]').dragTo(page.locator('a[data-slug="Guides/B"]'));
+    await page.locator('.modal-card [data-act="1"]').click();
+    await page.waitForFunction(function () { return !!testFiles.Guides['A.md'] && !testFiles.Empty['A.md']; });
+    await page.locator('[data-new="folder"][data-path=""]').click();
+    await page.locator('.modal-input').fill('Created folder');
+    await page.locator('.modal-card [data-act="1"]').click();
+    await page.waitForSelector('[data-folder="Created folder"]');
+    await page.locator('[data-ren="folder"][data-path="Created folder"]').click();
+    await page.locator('.modal-input').fill('Renamed folder');
+    await page.locator('.modal-card [data-act="1"]').click();
+    await page.waitForSelector('[data-folder="Renamed folder"]');
+    await page.locator('[data-del="folder"][data-path="Renamed folder"]').click();
+    await page.locator('.modal-card [data-act="1"]').click();
+    await page.waitForFunction(function () { return !testFiles['Renamed folder']; });
+    await page.locator('a[data-slug="Guides/A"]').click();
+    await page.locator('#treeRows').focus();
+    await page.keyboard.press('Control+Home');
+    await page.waitForFunction(function () { return document.querySelector('#page h1').textContent === 'Live home'; });
+    await page.keyboard.press('Enter');
+    assert(await page.locator('#treeRows').getAttribute('aria-activedescendant'), 'tree keyboard focus must be exposed');
+    const headings = Array.from({ length: 80 }, function (_, i) { return '## Section' + i + '\n\n' + 'text '.repeat(100); }).join('\n\n');
+    fs.writeFileSync(path.join(tmp, 'data.js'), 'window.PAGES_BUNDLED=' + JSON.stringify([{ slug: 'home', mtime: 1, content: Buffer.from('# Home\n\n' + headings).toString('base64') }]) + ';window.IMAGES_BUNDLED={};');
+    await page.goto('about:blank');
+    await page.goto(pathToFileURL(path.join(tmp, 'index.html')).href + '#home');
+    await page.waitForSelector('#tree .toclink');
+    const activeHref = await page.evaluate(async function () {
+      const heading = document.querySelectorAll('#page h2')[70];
+      heading.scrollIntoView();
+      await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+      document.getElementById('treeRows').scrollTop = 34 * 70;
+      return '#' + heading.id;
+    });
+    await page.waitForSelector('#tree .toclink[href="' + activeHref + '"]');
+    await page.waitForFunction(function (href) { const link = document.querySelector('#tree .toclink[href="' + href + '"]'); return link && link.classList.contains('active'); }, activeHref, { timeout: 2000 });
+    fs.appendFileSync(path.join(tmp, 'config.js'), '\nWIKI.editButton=false;WIKI.tocSide="right";');
+    await page.reload();
+    await page.waitForSelector('#tocRail .toclink');
+    assert.equal(await page.locator('#tree .toclink').count(), 0, 'wide right-side contents must stay in the rail');
+    await page.locator('#themeBtn').click(); await page.locator('#themeBtn').click();
+    assert(await page.evaluate(function () { return getComputedStyle(document.getElementById('treeRows')).backgroundColor === getComputedStyle(document.getElementById('sidebar')).backgroundColor; }), 'tree must follow the sidebar theme');
+    const resizer = await page.locator('#resizer').boundingBox();
+    await page.mouse.move(resizer.x + resizer.width / 2, resizer.y + 30); await page.mouse.down();
+    await page.mouse.move(350, resizer.y + 30); await page.mouse.up();
+    assert.equal(await page.locator('#sidebar').evaluate(function (e) { return e.getBoundingClientRect().width; }), 350);
+    await page.locator('#mode').click(); await page.locator('#choose').click();
+    await page.waitForFunction(function () { return document.getElementById('mode').textContent === 'live · Test folder' && !document.getElementById('refresh').classList.contains('scanning'); });
+    assert.equal(await page.locator('#tree [data-new],#tree [data-ren],#tree [data-del],#tree [draggable="true"]').count(), 0, 'read-only mode must not expose filesystem mutations');
+    const packed = path.join(tmp, 'index-all.html');
+    execFileSync(process.execPath, [path.join(__dirname, 'bundle.js'), packed], { stdio: 'pipe' });
+    await page.goto('about:blank');
+    await page.goto(pathToFileURL(packed).href + '#home');
+    await page.waitForSelector('#tree .toclink');
+    assert.equal(await page.locator('#page h1').textContent(), 'Home');
+    assert.equal(await page.locator('template#wunderbaum-license').count(), 1);
+    assert.equal(remoteRequests.length, 0, remoteRequests.join('\n'));
+    assert.equal(errors.length, 0, errors.join('\n'));
+    console.log('test-sidebar: standalone virtualization, navigation, contents, sorting, tags, folder state, mobile, editing, create/rename/delete, drag/drop and keyboard passed');
+  } finally {
+    await browser.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+main().catch(function (error) { console.error(error); process.exitCode = 1; });

@@ -422,55 +422,32 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
   border-right: 1px solid var(--border);
   background: var(--bg);
   padding: 20px 14px 28px;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 /* the drag strip between sidebar and article; width lives in --sidebar-w */
 .resizer { cursor: col-resize; user-select: none; margin-left: -3px; transition: background-color 0.15s var(--ease); }
 .resizer:hover { background: linear-gradient(to right, transparent 2px, var(--accent) 2px, var(--accent) 4px, transparent 4px); }
 
-/* folder tree — each folder is a collapsible <details>; subfolders nest
-   inside their parent. The left border on .grp-body is the gutter that
-   marks what belongs to a folder; each nesting level adds one more. */
-.tree { display: flex; flex-direction: column; gap: 1px; }
-.tree details { margin: 4px 0; }
-.tree .grp-body { margin-left: 12px; padding-left: 4px; border-left: 1px solid var(--border); }
-.tree .grp-body > details { margin: 2px 0; }
-.tree details.pending > summary { color: var(--muted); font-style: italic; } /* a folder a first walk named but has not listed yet: waiting, not empty (app.js marks the row, the tooltip carries the words) */
-.tree details > summary {
-  display: flex;
-  align-items: flex-start;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-  list-style: none;
-  user-select: none;
-  margin: 10px 0 4px;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-  font-weight: 600;
-  padding: 4px 12px;
-  border-radius: 6px;
-  transition: color 0.15s var(--ease);
-}
-.tree details.unread > summary { color: color-mix(in srgb, var(--muted) 55%, transparent); }
-.tree .unread-dot { flex: none; width: 6px; height: 6px; margin: calc(0.8em - 3px) 0 0 6px; border-radius: 50%; background: currentColor; }
-.tree details > summary:hover { color: var(--text); }
-.tree details > summary::-webkit-details-marker { display: none; }
-.tree details > summary::before {
-  content: '';
-  flex: none;
-  width: 0;
-  height: 0;
-  margin: calc(0.8em - 4px) 8px 0 1px;
-  border-left: 4px solid currentColor;
-  border-top: 3.5px solid transparent;
-  border-bottom: 3.5px solid transparent;
-  transition: transform 0.15s var(--ease);
-}
-.tree details[open] > summary::before { transform: rotate(90deg); }
+.tree { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.tree-tools, .sidebar .modegrp { flex-shrink: 0; }
+#treeRows { flex: 1; min-height: 0; height: auto; border: 0; border-radius: 0; font-family: inherit; --wb-background-color: var(--bg); --wb-node-text-color: var(--text); --wb-hover-color: var(--hover); --wb-active-color: transparent; --wb-active-border-color: transparent; --wb-active-color-grayscale: transparent; --wb-active-border-color-grayscale: transparent; --wb-focus-border-color: var(--accent); }
+#treeRows .wb-row { border-color: transparent; }
+#treeRows .wb-row.wb-focus { outline: 1px solid var(--accent); outline-offset: -1px; }
+#treeRows .wb-title { display: inline-flex; align-items: center; vertical-align: top; min-width: 0; }
+#treeRows .wb-title > a, #treeRows .trow, #treeRows .folder-label { flex: 1; min-width: 0; }
+#treeRows .wb-title > a, #treeRows .trow > a, #treeRows .folder-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#treeRows .wb-title > a, #treeRows .trow > a { padding: 6px 8px; line-height: 20px; }
+#treeRows .grp .wb-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; cursor: pointer; }
+#treeRows .pending .wb-title { font-style: italic; }
+#treeRows .unread .wb-title { color: color-mix(in srgb, var(--muted) 55%, transparent); }
+.tree .unread-dot { flex: none; width: 6px; height: 6px; margin: 0 6px; border-radius: 50%; background: currentColor; }
+.tree-closed::before { content: '▸'; }
+.tree-open::before { content: '▾'; }
+#treeRows .page-toc { margin: 0; padding: 0; border: 0; }
+#treeRows .page-toc a { padding-top: 4px; padding-bottom: 4px; font-size: 12px; }
 .tree a {
   display: block;
   padding: 7px 12px;
@@ -503,10 +480,10 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
   .tree .newbtn svg { width: 16px; height: 16px; }
   .tree .trow .newbtn, .tree .grp-new .newbtn { opacity: 0; }
   .tree .trow:hover .newbtn, .tree .trow:has(:focus-visible) .newbtn,
-  .tree summary:hover .newbtn, .tree summary:focus-visible .newbtn, .tree summary:has(:focus-visible) .newbtn { opacity: 1; }
+    .tree .grp:hover .newbtn, .tree .grp:focus-visible .newbtn, .tree .grp:has(:focus-visible) .newbtn { opacity: 1; }
 }
 /* live drag-n-drop: the folder the dragged row would land in gets a dashed outline; the empty tree area means the top level */
-.tree details.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: 8px; }
+.tree .wb-row.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: 8px; }
 .tree.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; }
 /* delete/move confirm modal: the risks are a readable list, which window.confirm never is */
 .modal-mask { position: fixed; inset: 0; z-index: 45; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
@@ -518,7 +495,7 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
 .modal-btns { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* tag filter pills */
-.tags { margin-top: 24px; padding: 18px 6px 0; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 6px; }
+.tags { margin-top: 16px; padding: 12px 6px 0; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 6px; max-height: 25%; overflow: auto; flex-shrink: 0; }
 .tags:empty { display: none; }
 .tag {
   font-size: 12px;

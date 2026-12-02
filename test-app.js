@@ -125,8 +125,17 @@ for (const [from, want] of themeCases) {
 const sidebarFactory = (0, eval)('(function (env) {\n' +
   'let PAGES = env.pages, FILES = env.files, mode = env.mode, showAllText = env.showAllText, sidebarSort = env.sort, activeTag = "", treeOpen = null, shownPage = env.shown || "", landingPage = "", foldersOpen = false, sidebarOrder = env.order;\n' +
   'const liveDirs = env.dirs || [], liveListed = null, liveUnread = Object.assign(Object.create(null), env.unread), liveHandle = env.handle || null, editButton = true; const out = {}; function el() { return out; } function markActive() {} function tr(k) { return k; }\n' +
-  [grab('escapeHtml'), grab('titleOf'), grab('taggedSlugs'), grab('sidebarOrderSpecs'), grab('offeredOrders'), grab('shownOrder'), grab('kindKey'), grab('renderSidebar')].join('\n') +
-  '\nrenderSidebar(); return out.innerHTML; })');
+  [grab('escapeHtml'), grab('titleOf'), grab('taggedSlugs'), grab('sidebarOrderSpecs'), grab('offeredOrders'), grab('shownOrder'), grab('kindKey'), grab('sidebarSource')].join('\n') +
+  '\nreturn sidebarSource(); })');
+function sidebarRows(source) {
+  return source.children.flatMap(function visit(node) { return [node].concat((node.children || []).flatMap(visit)); });
+}
+function sidebarLabels(source) {
+  return sidebarRows(source).map(function (node) { return node.folder ? '[' + node.title + ']' : node.title; }).join(' | ');
+}
+function sidebarMarkup(source) {
+  return source.buttons + sidebarRows(source).map(function (node) { return node.html; }).join('');
+}
 function sidebarFor(sort, opts) {
   opts = opts || {};
   const page = function (slug, title) { return { slug: slug, title: title, folder: slug.indexOf('/') < 0 ? '' : slug.slice(0, slug.lastIndexOf('/')), tags: [] }; };
@@ -134,9 +143,7 @@ function sidebarFor(sort, opts) {
   const pages = { Home: page('Home', 'Welcome'), 'Guides/Basics': page('Guides/Basics', 'Basics guide'), 'Guides/Advanced': page('Guides/Advanced', 'Zeta') };
   const files = opts.textOff ? {} : { 'Guides/data.csv': file('Guides/data.csv', 'csv'), 'Guides/notes.txt': file('Guides/notes.txt', 'txt'), 'top.js': file('top.js', 'js') };
   const html = sidebarFactory({ pages: pages, files: files, mode: opts.mode || 'live', showAllText: !opts.textOff, sort: sort, order: opts.order || 'files' });
-  const items = []; const re = /href="#([^"]*)" data-slug="([^"]+)">([^<]*)<|<summary>([^<]*)</g; let m;
-  while ((m = re.exec(html))) items.push(m[4] !== undefined ? '[' + m[4] + ']' : (decodeURIComponent(m[1]) === m[2] ? '' : '(links to #' + m[1] + ') ') + m[3]);
-  return items.join(' | ');
+  return sidebarLabels(html);
 }
 const sidebarCases = [
   ['by title: pages by title, files by name', 'title', {}, 'top.js | Welcome | [Guides] | Basics guide | data.csv | notes.txt | Zeta'],
@@ -150,9 +157,7 @@ const sidebarCases = [
 const alphaFactory = function (slugs, order) {
   const pages = {}; slugs.forEach(function (sl) { const cut = sl.lastIndexOf('/'); pages[sl] = { slug: sl, folder: cut < 0 ? '' : sl.slice(0, cut), title: sl.slice(cut + 1), tags: [] }; });
   const html = sidebarFactory({ pages: pages, files: {}, mode: 'bundled', showAllText: false, sort: 'title', order: order || 'alpha' });
-  const items = []; const re = /data-slug="[^"]+">([^<]*)<|<summary>([^<]*)</g; let m;
-  while ((m = re.exec(html))) items.push(m[2] !== undefined ? '[' + m[2] + ']' : m[1]);
-  return items.join(' | ');
+  return sidebarLabels(html);
 };
 sidebarCases.push(['alpha stays alphabetical when folder names differ in case', null, null, '[archive] | y | beta | yak | [Zeta] | x']);
 sidebarCases.push(['folders first sorts folder names ignoring case', null, 'folders', '[archive] | y | [Zeta] | x | beta | yak']);
@@ -163,27 +168,27 @@ for (const [name, sort, opts, want] of sidebarCases) {
 }
 {
   const html = sidebarFactory({ pages: { 'Read/a': { slug: 'Read/a', title: 'A', folder: 'Read', tags: [] } }, files: {}, mode: 'live', showAllText: false, sort: 'title', order: 'files', dirs: ['Read', 'Waiting'], unread: { Waiting: true } });
-  const waiting = '<details class="grp unread" data-path="Waiting"><summary>Waiting<span class="unread-dot" role="img" aria-label="folderUnread" title="folderUnread"></span></summary>';
-  const read = '<details class="grp" data-path="Read"><summary>Read</summary>';
-  if (html.indexOf(waiting) === -1 || html.indexOf(read) === -1) { bad++; console.log('FAIL: sidebar marks only the folder not read yet, greyed with a dot:\n  got  ' + html); }
+  const nodes = sidebarRows(html), waiting = nodes.find(function (n) { return n.path === 'Waiting'; }), read = nodes.find(function (n) { return n.path === 'Read'; });
+  if (!waiting.classes.includes('unread') || !waiting.html.includes('unread-dot') || read.classes.includes('unread')) { bad++; console.log('FAIL: sidebar marks only the folder not read yet, greyed with a dot'); }
 }
 function liveSidebar(sort) {
   const pages = { 'Guides/Basics': { slug: 'Guides/Basics', title: 'Basics', folder: 'Guides', tags: [] } };
   const files = { '/Guides/data.csv': { key: '/Guides/data.csv', path: 'Guides/data.csv', folder: 'Guides', name: 'data.csv', title: 'data.csv', ext: 'csv' } };
   return sidebarFactory({ pages: pages, files: files, mode: 'live', showAllText: true, sort: sort, order: 'files', handle: { name: 'A' }, dirs: ['Empty', 'Guides'] });
 }
-const inFolders = liveSidebar('name'), byType = liveSidebar('type-grouped');
+const folderSource = liveSidebar('name'), typeSource = liveSidebar('type-grouped');
+const inFolders = sidebarMarkup(folderSource), byType = sidebarMarkup(typeSource);
 function bareSidebar(dirs) { return sidebarFactory({ pages: {}, files: {}, mode: 'live', showAllText: false, sort: 'title', order: 'files', handle: { name: 'A' }, dirs: dirs }); }
 const foldersOnly = bareSidebar(['Guides', 'Notes']), nothingAtAll = bareSidebar([]);
 const liveSidebarCases = [
   ['a page row can be renamed, deleted and dragged', /<span class="trow"><a draggable="true" data-move="page" data-path="Guides\/Basics"[^>]*>Basics\.md<\/a><button[^>]*data-ren="page"[^>]*data-path="Guides\/Basics"/.test(inFolders) && /data-del="page" data-path="Guides\/Basics"/.test(inFolders)],
   ['a text file row can be renamed, deleted and dragged', /<span class="trow"><a draggable="true" data-move="file" data-path="Guides\/data\.csv" href="#%2FGuides%2Fdata\.csv" data-slug="\/Guides\/data\.csv">data\.csv<\/a><button[^>]*data-ren="file" data-path="Guides\/data\.csv" title="renameFile"/.test(inFolders) && /data-del="file" data-path="Guides\/data\.csv" title="delFile"/.test(inFolders)],
-  ['an empty folder gets a row with its own buttons', /<details class="grp" data-path="Empty">/.test(inFolders) && /data-new="page" data-path="Empty"/.test(inFolders)],
+  ['an empty folder gets a row with its own buttons', sidebarRows(folderSource).some(function (n) { return n.folder && n.path === 'Empty'; }) && /data-new="page" data-path="Empty"/.test(inFolders)],
   ['grouped by type lists both files', /data-slug="Guides\/Basics"/.test(byType) && /data-slug="\/Guides\/data\.csv"/.test(byType)],
   ['grouped by type offers nothing to create, rename, delete or drag', !/data-new|data-ren|data-del|data-move|draggable/.test(byType)],
   ['grouped by type shows no empty folder among the type groups', !/data-path="Empty"/.test(byType)],
-  ['a listed folder that holds only folders shows those folders', /<details class="grp" data-path="Guides"/.test(foldersOnly) && /<details class="grp" data-path="Notes"/.test(foldersOnly) && !/emptyTree/.test(foldersOnly)],
-  ['a folder with no page and no folder says so', /emptyTree/.test(nothingAtAll)],
+  ['a listed folder that holds only folders shows those folders', sidebarLabels(foldersOnly) === '[Guides] | [Notes]'],
+  ['a folder with no page and no folder says so', nothingAtAll.children.length === 0],
 ];
 for (const [name, ok] of liveSidebarCases) {
   if (!ok) { bad++; console.log('FAIL: live sidebar ' + name + ':\n  ' + inFolders + '\n  ' + byType); }
@@ -240,10 +245,10 @@ const builtinWiki = (0, eval)('(function (window) {\n' +
   'const els = {}; function el(id) { return els[id] = els[id] || { innerHTML: "", classList: { add() {} } }; } function markActive() {} function placeToc() {} function tr(k) { return k; } const liveDirs = [], liveListed = null, liveUnread = Object.create(null), liveHandle = null, editButton = true;\n' +
   'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null;\n' + ['looseStepsMax', 'logStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '\n' +
   ['b64toUtf8', 'loadBundled', 'escapeHtml', 'titleOf', 'parseFrontmatter', 'normalizeParts', 'resolveSlug', 'absPath', 'resolveMdPath', 'buildIndex', 'WIKI_LINK_RE', 'outLinks', 'outsideCode', 'wikiLinks',
-   'fixMdLinks', 'taggedSlugs', 'sidebarOrderSpecs', 'offeredOrders', 'shownOrder', 'renderSidebar', 'renderHome', 'renderTags'].map(grab).join('\n') +
-  '\nloadBundled(); buildIndex(); renderSidebar(); renderHome(); renderTags();\n' +
+   'fixMdLinks', 'taggedSlugs', 'sidebarOrderSpecs', 'offeredOrders', 'shownOrder', 'kindKey', 'sidebarSource', 'renderHome', 'renderTags'].map(grab).join('\n') +
+  '\nloadBundled(); buildIndex(); const source = sidebarSource(); renderHome(); renderTags();\n' +
   'const img = { src: "", getAttribute() { return "constructor"; } }; fixMdLinks({ querySelectorAll(s) { return s === "img[src]" ? [img] : []; } }, "");\n' +
-  'return { tree: els.tree.innerHTML, home: els.page.innerHTML, tags: els.tags.innerHTML, link: wikiLinks("[[toString]] [[valueOf]]"), img: img.src, unknown: [titleOf("hasOwnProperty"), resolveSlug("__proto__"), resolveMdPath("isPrototypeOf.md", "")] }; })');
+  'return { tree: source, home: els.page.innerHTML, tags: els.tags.innerHTML, link: wikiLinks("[[toString]] [[valueOf]]"), img: img.src, unknown: [titleOf("hasOwnProperty"), resolveSlug("__proto__"), resolveMdPath("isPrototypeOf.md", "")] }; })');
 const builtins = (function () {
   const raw = [
     { slug: 'constructor', mtime: 1, src: '---\ntags: constructor, __proto__\n---\n# Ctor page' },
@@ -255,8 +260,8 @@ const builtins = (function () {
 })();
 const builtinCases = [
   ['index and sidebar build from built-in names', builtins.error, undefined],
-  ['sidebar lists each built-in folder once', builtins.tree && builtins.tree.match(/<summary>[^<]*</g).join(' '), '<summary>__proto__< <summary>constructor<'],
-  ['sidebar holds every page', builtins.tree && (builtins.tree.match(/data-slug="[^"]+"/g) || []).sort().join(' '), 'data-slug="__proto__/toString" data-slug="constructor" data-slug="constructor/notes"'],
+  ['sidebar lists each built-in folder once', builtins.tree && sidebarRows(builtins.tree).filter(function (n) { return n.folder; }).map(function (n) { return n.title; }).join(' | '), '__proto__ | constructor'],
+  ['sidebar holds every page', builtins.tree && (sidebarMarkup(builtins.tree).match(/data-slug="[^"]+"/g) || []).sort().join(' '), 'data-slug="__proto__/toString" data-slug="constructor" data-slug="constructor/notes"'],
   ['home groups pages under built-in folder names', builtins.home && (builtins.home.match(/home-folder">[^<]*/g) || []).join(' '), 'home-folder">(root) home-folder">__proto__ home-folder">constructor'],
   ['tags named after built-ins', builtins.tags && (builtins.tags.match(/data-tag="[^"]+"/g) || []).join(' '), 'data-tag="constructor" data-tag="__proto__"'],
   ['wiki link to a built-in stem', builtins.link, '[toString](#__proto__%2FtoString) <span class="broken-wiki">[valueOf]</span>'],
