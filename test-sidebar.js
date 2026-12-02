@@ -60,7 +60,7 @@ const F0 = '[data-folder="Folder0000"]';
 const link = function (slug) { return 'a[data-slug="' + slug + '"]'; };
 
 const regressionChecks = [
-  ['moving row focus with an arrow key must not open a page', {}, async function (page, wiki) {
+  ['moving row focus with an arrow key must not open a page', {}, async function (page, { wiki }) {
     await page.goto(wiki);
     await page.locator(F0 + ' .folder-label').click();
     await page.locator(link('Folder0000/Page000001')).click();
@@ -74,7 +74,7 @@ const regressionChecks = [
     await page.keyboard.press('Enter');
     await shows(page, 'Page000000');
   }],
-  ['typing a letter in the focused tree must not open a page', {}, async function (page, wiki) {
+  ['typing a letter in the focused tree must not open a page', {}, async function (page, { wiki }) {
     await page.goto(wiki + '#Folder0000%2FPage000002');
     await shows(page, 'Page000002');
     await page.locator('#treeRows').focus();
@@ -83,7 +83,7 @@ const regressionChecks = [
     const hash = await page.evaluate(function () { return location.hash; });
     if (hash !== '#Folder0000%2FPage000002') return 'typing "p" went to ' + hash;
   }],
-  ['Escape on a focused sidebar link must still close the drawer', { width: 390, height: 844 }, async function (page, wiki) {
+  ['Escape on a focused sidebar link must still close the drawer', { width: 390, height: 844 }, async function (page, { wiki }) {
     await page.goto(wiki + '#Folder0000%2FPage000000');
     await shows(page, 'Page000000');
     await page.locator('#menuBtn').click();
@@ -91,7 +91,7 @@ const regressionChecks = [
     await page.keyboard.press('Escape');
     if (await page.evaluate(function () { return document.body.classList.contains('nav-open'); })) return 'drawer still open after Escape';
   }],
-  ['the search shortcut must still work from a focused sidebar link', {}, async function (page, wiki) {
+  ['the search shortcut must still work from a focused sidebar link', {}, async function (page, { wiki }) {
     await page.goto(wiki + '#Folder0000%2FPage000000');
     await shows(page, 'Page000000');
     await page.locator(link('Folder0000/Page000001')).focus();
@@ -99,7 +99,7 @@ const regressionChecks = [
     const focused = await page.evaluate(function () { return document.activeElement.id; });
     if (focused !== 'search') return 'focus is on "' + focused + '", not the search box';
   }],
-  ['a hand-closed folder holding the last clicked row must stay closed across a rebuild', {}, async function (page, wiki) {
+  ['a hand-closed folder holding the last clicked row must stay closed across a rebuild', {}, async function (page, { wiki }) {
     await page.goto(wiki);
     await page.locator(F0 + ' .folder-label').click();
     await page.locator(link('Folder0000/Page000000')).click();
@@ -110,7 +110,7 @@ const regressionChecks = [
     await settle(page);
     if (await page.locator(F0).getAttribute('aria-expanded') !== 'false') return 'Folder0000 reopened after the re-sort';
   }],
-  ['a hand-closed folder must stay closed when the page with a focused contents row is left', {}, async function (page, wiki) {
+  ['a hand-closed folder must stay closed when the page with a focused contents row is left', {}, async function (page, { wiki }) {
     await page.goto(wiki);
     await page.locator(F0 + ' .folder-label').click();
     await page.locator(link('Folder0000/Page000000')).click();
@@ -123,26 +123,56 @@ const regressionChecks = [
     await settle(page);
     if (await page.locator(F0).getAttribute('aria-expanded') !== 'false') return 'Folder0000 reopened after navigating away';
   }],
-  ['an empty wiki must say so in the sidebar', {}, async function (page, wiki, emptyWiki) {
+  ['after arrow keys moved focus to a row, clicking that row must open it, on its link or beside it', {}, async function (page, { wiki }) {
+    for (const where of ['link', 'row']) {
+      await page.goto(wiki);
+      await page.locator(F0 + ' .folder-label').click();
+      await page.locator(link('Folder0000/Page000001')).click();
+      await shows(page, 'Page000001');
+      await page.locator('#treeRows').focus();
+      await page.keyboard.press('ArrowUp');
+      await settle(page);
+      if (where === 'link') await page.locator(link('Folder0000/Page000000')).click();
+      else {
+        const box = await page.locator(link('Folder0000/Page000000')).evaluate(function (a) { const r = a.closest('.wb-row').getBoundingClientRect(); return { x: r.right - 6, y: r.top + r.height / 2 }; });
+        await page.mouse.click(box.x, box.y);
+      }
+      await settle(page, 600);
+      const h1 = await page.locator('#page h1').textContent();
+      if (h1 !== 'Page000000') return 'clicking the keyboard-focused row on its ' + where + ' left ' + h1 + ' on screen';
+    }
+  }],
+  ['a folder opened only by the shown page closes again when another folder\'s page is opened', {}, async function (page, { nested }) {
+    await page.goto(nested + '#Outer%2FInner%2FDeep');
+    await shows(page, 'Deep');
+    await page.waitForSelector('#tree .toclink');
+    await page.locator('#tree .toclink').click();
+    await settle(page);
+    await page.evaluate(function () { location.hash = '#Other%2FElse'; });
+    await shows(page, 'Else');
+    await settle(page);
+    if (await page.locator('[data-folder="Outer"]').getAttribute('aria-expanded') !== 'false') return 'Outer stayed open, so revealing the active row was recorded as a manual open';
+  }],
+  ['an empty wiki must say so in the sidebar', {}, async function (page, { emptyWiki }) {
     await page.goto(emptyWiki);
     await page.waitForSelector('#treeRows', { state: 'attached' });
     await settle(page);
     const text = await page.locator('#tree').innerText();
     if (!/No pages|Aucune page/.test(text)) return 'sidebar text is ' + JSON.stringify(text);
   }],
-  ['a truncated contents row must carry its full text as a tooltip', {}, async function (page, wiki) {
+  ['a truncated contents row must carry its full text as a tooltip', {}, async function (page, { wiki }) {
     await page.goto(wiki + '#Folder0000%2FPage000000');
     await page.waitForSelector('#tree .toclink');
     const row = await page.locator('#tree .toclink').evaluate(function (a) { return { cut: a.scrollWidth > a.clientWidth, tip: a.title || a.closest('.wb-title').title || a.closest('.wb-row').title }; });
     if (!row.cut) return 'the contents row is not truncated, so this check proves nothing';
     if (row.tip !== longHeading) return 'heading is cut off and its tooltip is ' + JSON.stringify(row.tip);
   }],
-  ['the tree grid must have an accessible name', {}, async function (page, wiki) {
+  ['the tree grid must have an accessible name', {}, async function (page, { wiki }) {
     await page.goto(wiki);
     await page.waitForSelector('#treeRows[role="treegrid"]');
     if (!await page.locator('#treeRows').evaluate(function (e) { return e.getAttribute('aria-label') || e.getAttribute('aria-labelledby'); })) return 'role="treegrid" without aria-label or aria-labelledby';
   }],
-  ['a 320 x 256 viewport (1280 x 1024 at 400 %) must leave at least two tree rows', { width: 320, height: 256 }, async function (page, wiki) {
+  ['a 320 x 256 viewport (1280 x 1024 at 400 %) must leave at least two tree rows', { width: 320, height: 256 }, async function (page, { wiki }) {
     await page.goto(wiki + '#Folder0000%2FPage000000');
     await shows(page, 'Page000000');
     await page.locator('#menuBtn').click();
@@ -165,13 +195,14 @@ async function runRegressionChecks(browser, tmp) {
     const name = 'Page' + String(i).padStart(6, '0');
     return ['Folder' + String(Math.floor(i / 100)).padStart(4, '0') + '/' + name, '# ' + name + '\n\n## ' + longHeading + '\n\nBody'];
   }));
+  const nested = site('nested', [['Outer/Inner/Deep', '# Deep\n\n## ' + longHeading + '\n\nBody'], ['Outer/Top', '# Top'], ['Other/Else', '# Else']]);
   const emptyWiki = site('empty', []);
   const defects = [];
   for (const [name, opts, run] of regressionChecks) {
     const page = await browser.newPage({ viewport: { width: opts.width || 1280, height: opts.height || 800 } });
     page.setDefaultTimeout(5000);
     let verdict;
-    try { verdict = await run(page, wiki, emptyWiki); } catch (error) { verdict = 'check could not finish: ' + error.message.split('\n')[0]; }
+    try { verdict = await run(page, { wiki: wiki, nested: nested, emptyWiki: emptyWiki }); } catch (error) { verdict = 'check could not finish: ' + error.message.split('\n')[0]; }
     if (verdict) defects.push(name + ': ' + verdict);
     await page.close();
   }
