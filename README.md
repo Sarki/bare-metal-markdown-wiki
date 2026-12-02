@@ -184,8 +184,11 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   what has been read. A first walk that dies half-way takes what it showed
   back and returns to the bundled snapshot; the folder stays remembered.
   Rescans (the poll, **↻**, tab focus) still land all at once, with metadata
-  deferred until idle. Periodic editor change checks and text-file reads for
-  search also wait for idle; explicit opening, editing and saving stay immediate
+  deferred until idle; the rescan after a page, file or folder you create,
+  rename, move or delete does not wait. A poll skipped because you were active
+  runs at the next idle second. Periodic editor change checks and text-file
+  reads for search also wait for idle, and an open search redraws when they
+  finish; explicit opening, editing and saving stay immediate
 - A page **over 1 MB** opens showing its first 1 MB, with a note saying so,
   and has no Edit button: saving a partly loaded page would cut the file
 - The scan **never reads a `.md` file's content**: it stats every file, and the

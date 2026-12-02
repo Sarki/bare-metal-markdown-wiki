@@ -3,9 +3,9 @@
 
 const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
-  'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
+  'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'tokenWhenIdle', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'focusScan', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText',
-  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
+  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
   const el = env.el, location = env.location, document = env.document, window = env.window || {};
@@ -120,7 +120,7 @@ function makeApp(opts) {
   const els = {}; let html = ''; let editorEls = null;
   function mk() {
     return { innerHTML: '', value: '', textContent: '', scrollTop: 0, children: [], appendChild(child) { child.parent = this; this.children.push(child); }, remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }, readOnly: false, disabled: false, selectionStart: 0, selectionEnd: 0, scrolledTo: false,
-      classList: (function () { const s = new Set(); return { add(c) { s.add(c); }, remove(c) { s.delete(c); }, toggle(c, on) { if (on === undefined) { if (s.has(c)) s.delete(c); else s.add(c); } else if (on) s.add(c); else s.delete(c); }, has(c) { return s.has(c); } }; })(), // real enough that the loading-note overlay's hidden state can be asserted
+      classList: (function () { const s = new Set(); return { add(c) { s.add(c); }, remove(c) { s.delete(c); }, toggle(c, on) { if (on === undefined) { if (s.has(c)) s.delete(c); else s.add(c); } else if (on) s.add(c); else s.delete(c); }, has(c) { return s.has(c); }, contains(c) { return s.has(c); } }; })(), // real enough that the loading-note overlay's hidden state can be asserted
       focus() {}, scrollIntoView() { this.scrolledTo = true; }, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; } };
   }
   const pageEl = mk();
@@ -3180,14 +3180,14 @@ t('reopening an unchanged folder keeps its new per-file cache for later refreshe
   return bad;
 });
 
-t('a failed shared sample is retried without caching a binary verdict', async function () {
+t('a failed shared sample is not kept as a verdict, and a file that joined it samples itself', async function () {
   const f = fakeFolder('A', { 'Home.md': page('home'), 'first.memo': page('text'), 'second.memo': page('text') });
   f.ctl.failSampleOnce.add('first.memo');
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
   const bad = [];
-  check(bad, w.app.files.length === 0 && f.ctl.samples['first.memo'] === 1 && !f.ctl.samples['second.memo'], 'a failed first sample was treated as a verdict');
+  check(bad, w.app.files.join() === '/second.memo' && f.ctl.samples['first.memo'] === 1 && f.ctl.samples['second.memo'] === 1, 'after the failed sample: ' + w.app.files + ' ' + JSON.stringify(f.ctl.samples));
   await w.app.forceRefresh(); await settle();
-  check(bad, w.app.files.slice().sort().join() === '/first.memo,/second.memo' && f.ctl.samples['first.memo'] === 2 && !f.ctl.samples['second.memo'], 'shared sample did not retry: ' + w.app.files + ' ' + JSON.stringify(f.ctl.samples));
+  check(bad, w.app.files.slice().sort().join() === '/first.memo,/second.memo' && f.ctl.samples['first.memo'] === 1 && f.ctl.samples['second.memo'] === 1, 'after a refresh: ' + w.app.files + ' ' + JSON.stringify(f.ctl.samples));
   return bad;
 });
 
@@ -4075,6 +4075,160 @@ t('a requested page in an unlisted directory opens while every background scan s
   check(bad, held.length === 8 && !w.app.stamp, 'background scanning advanced during the page request');
   f.ctl.slowList = null; held.splice(0).forEach(function (done) { done(); }); w.app.pause(); await opening; await settle();
   check(bad, !!w.app.stamp && !!w.app.pages['Top/Wide/S159/p'], 'the scan did not finish whole');
+  return bad;
+});
+
+t('a page created in a folder already open is listed and opens while you are still active', async function () {
+  const tree = { 'Home.md': page('home') }, f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' }); w.env.timers = []; await w.app.start(f.root); await settle();
+  const bad = [];
+  w.app.act(); // the click on the modal's Create button
+  const made = await w.app.createEntry(f.root, true, '', 'New');
+  let shown = false; const showing = Promise.resolve(w.app.showChange([''])).then(function () { shown = true; }); await settle();
+  check(bad, shown, 'showChange is still waiting, so the sidebar handler has not reached location.hash = #New');
+  check(bad, pagesOf(w) === 'Home,New', 'pages while still active: ' + pagesOf(w));
+  w.app.act(); await settle(); // the user scrolls: still nothing
+  check(bad, pagesOf(w) === 'Home,New', 'pages after more activity: ' + pagesOf(w));
+  w.app.pause(); await showing; await settle();
+  check(bad, pagesOf(w) === 'Home,New', 'cleanup, after the pause: ' + pagesOf(w));
+  return bad;
+});
+
+t('a page deleted in a folder already open leaves the sidebar while you are still active', async function () {
+  const tree = { 'Home.md': page('home'), 'Old.md': page('old') }, f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' }); w.env.timers = []; await w.app.start(f.root); await settle();
+  const bad = [];
+  w.app.act(); // the click on the confirm button
+  await w.app.deleteEntry(f.root, 'page', 'Old');
+  const showing = w.app.showChange(['']); await settle();
+  check(bad, pagesOf(w) === 'Home', 'the deleted page is still listed and clickable: ' + pagesOf(w));
+  w.app.pause(); await showing; await settle();
+  check(bad, pagesOf(w) === 'Home', 'cleanup, after the pause: ' + pagesOf(w));
+  return bad;
+});
+
+t('a page renamed in a folder already open shows under its new name while you are still active', async function () {
+  const tree = { 'Home.md': page('home'), 'Old.md': page('old') }, f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' }); w.env.timers = []; await w.app.start(f.root); await settle();
+  const bad = [];
+  w.app.act(); // Enter in the rename box
+  const moved = await w.app.moveEntry(f.root, 'page', 'Old', '', 'Fresh');
+  check(bad, !moved.error, 'setup: the rename failed: ' + moved.error);
+  const showing = w.app.showChange(['']); await settle();
+  check(bad, pagesOf(w) === 'Fresh,Home', 'pages while still active: ' + pagesOf(w));
+  w.app.pause(); await showing; await settle();
+  check(bad, pagesOf(w) === 'Fresh,Home', 'cleanup, after the pause: ' + pagesOf(w));
+  return bad;
+});
+
+t('time spent waiting for you to pause is not counted as share latency by the poll', async function () {
+  const tree = { 'Home.md': page('home') };
+  for (let i = 0; i < 20; i++) tree['page' + i + '.md'] = page('text');
+  const f = fakeFolder('A', tree), w = makeApp({ hash: '#Home' }); w.env.timers = [];
+  await w.app.start(f.root); await settle();
+  const realNow = Date.now; let skew = 0; Date.now = function () { return realNow() + skew; };
+  const bad = [];
+  try {
+    const held = []; f.ctl.slowStat = function () { return new Promise(function (done) { held.push(done); }); };
+    const polling = w.app.pollLive(); await settle();
+    check(bad, held.length === 8, 'setup: metadata calls in flight ' + held.length);
+    w.app.act(); f.ctl.slowStat = null; held.splice(0).forEach(function (done) { done(); }); await settle(); // the share answers at once from here on
+    skew += 30000; // the user stays active for 30 s, then pauses
+    w.app.pause(); await polling; await settle();
+    check(bad, w.app.pollEvery < 6000, 'the next poll is due in ' + w.app.pollEvery + ' ms although every share call answered at once');
+  } finally { Date.now = realNow; }
+  return bad;
+});
+
+t('a file whose content cannot be read does not hide a readable file with the same extension', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'first.memo': page('text'), 'second.memo': page('text') });
+  f.ctl.failSampleOnce.add('first.memo'); // first.memo stays unreadable: re-armed before every scan
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  check(bad, w.app.files.indexOf('/second.memo') !== -1, 'after the first scan: ' + JSON.stringify(w.app.files) + ', samples ' + JSON.stringify(f.ctl.samples));
+  for (let scan = 2; scan <= 3; scan++) {
+    f.ctl.failSampleOnce.add('first.memo');
+    await w.app.forceRefresh(); await settle();
+    check(bad, w.app.files.indexOf('/second.memo') !== -1, 'after scan ' + scan + ': ' + JSON.stringify(w.app.files) + ', samples ' + JSON.stringify(f.ctl.samples));
+  }
+  return bad;
+});
+
+t('a content sample that never answers does not stall every later refresh of the folder', async function () {
+  const tree = { 'Home.md': page('home') }, f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [];
+  tree['a.memo'] = page('text');
+  f.ctl.holdSamples = true; // this one read hangs for good
+  let first = false; Promise.resolve(w.app.forceRefresh()).then(function () { first = true; }); await settle();
+  check(bad, !first && f.ctl.heldSamples.length === 1, 'setup: the first refresh should hang on its sample: done ' + first + ', held ' + f.ctl.heldSamples.length);
+  f.ctl.holdSamples = false; // the share is fine again; the user clicks the refresh button
+  let second = false; Promise.resolve(w.app.forceRefresh()).then(function () { second = true; }); await settle();
+  check(bad, second, 'the second refresh hangs too');
+  check(bad, f.ctl.samples['a.memo'] === 2, 'the second refresh asked the share nothing: reads of a.memo ' + f.ctl.samples['a.memo']);
+  check(bad, w.app.files.join() === '/a.memo', 'a.memo is not listed: ' + JSON.stringify(w.app.files));
+  check(bad, !w.env.el('refresh').classList.has('scanning'), 'the refresh button is still spinning: the hung scan owns the loading slot, so no poll can run');
+  return bad;
+});
+
+t('an editor check already under way does not start reading the page once you type again', async function () {
+  const tree = { 'Home.md': page('before') }, f = fakeFolder('A', tree), w = makeApp({ hash: '#Home' });
+  w.env.timers = []; await w.app.start(f.root); await settle();
+  await w.app.openEditor();
+  const bad = [];
+  check(bad, !!w.app.editing, 'setup: the editor did not open');
+  tree['Home.md'] = page('their save');
+  const reads = f.ctl.reads['Home.md'] || 0;
+  const release = holdStat(f, 'Home.md');
+  const polling = w.app.pollLive(); await settle(); // idle: the check starts and its stat is out
+  w.app.act(); // typing again
+  release(); await polling; await settle();
+  check(bad, (f.ctl.reads['Home.md'] || 0) === reads, 'the check read the page while you were typing: text reads ' + reads + ' -> ' + f.ctl.reads['Home.md']);
+  return bad;
+});
+
+t('a page created while a deferred rescan is waiting for idle is listed while you are still active', async function () {
+  const tree = { 'Home.md': page('home'), 'Other.md': page('other') }, f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' }); w.env.timers = []; await w.app.start(f.root); await settle();
+  const bad = [];
+  tree['Other.md'] = page('changed outside');
+  w.app.act(); // the click on the refresh button
+  const refreshing = w.app.forceRefresh(true); await settle();
+  w.app.act(); // the click on Create
+  await w.app.createEntry(f.root, true, '', 'New');
+  let shown = false; const showing = Promise.resolve(w.app.showChange([''])).then(function () { shown = true; }); await settle();
+  check(bad, shown, 'showChange is still waiting behind the deferred rescan');
+  check(bad, pagesOf(w) === 'Home,New,Other', 'pages while still active: ' + pagesOf(w));
+  w.app.pause(); await showing; await refreshing; await settle();
+  check(bad, pagesOf(w) === 'Home,New,Other', 'after the pause: ' + pagesOf(w));
+  check(bad, !w.env.el('refresh').classList.has('scanning'), 'the refresh button is still spinning');
+  return bad;
+});
+
+t('several files that joined a failed sample share one retry between them', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'a.memo': page('text'), 'b.memo': page('text'), 'c.memo': page('text'), 'd.memo': page('text') });
+  f.ctl.failSampleOnce.add('a.memo');
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  const bad = [], total = Object.keys(f.ctl.samples).reduce(function (n, k) { return n + f.ctl.samples[k]; }, 0);
+  check(bad, w.app.files.slice().sort().join() === '/b.memo,/c.memo,/d.memo', 'listed after the failed sample: ' + w.app.files);
+  check(bad, total === 2, 'content reads ' + total + ': ' + JSON.stringify(f.ctl.samples));
+  return bad;
+});
+
+t('a page created while its rescan is slow is still listed at once when the refresh button replaces that rescan', async function () {
+  const tree = { 'Home.md': page('home'), 'Other.md': page('other') }, f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' }); w.env.timers = []; await w.app.start(f.root); await settle();
+  const realNow = Date.now; let skew = 0; Date.now = function () { return realNow() + skew; };
+  const bad = [];
+  try {
+    w.app.act(); await w.app.createEntry(f.root, true, '', 'New');
+    const release = holdStat(f, 'Other.md');
+    w.app.showChange(['']); await settle();
+    skew += 2000; w.app.act(); w.app.refreshLive(true); await settle(); // the click on the refresh button, past the 1.5 s throttle
+    release(); await settle();
+    check(bad, pagesOf(w) === 'Home,New,Other', 'pages while still active: ' + pagesOf(w));
+    w.app.pause(); await settle();
+  } finally { Date.now = realNow; }
   return bad;
 });
 

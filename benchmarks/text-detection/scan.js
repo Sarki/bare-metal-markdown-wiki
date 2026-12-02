@@ -82,7 +82,7 @@ async function runTrial({ variant, scenario, delayMs }) {
 function median(values) { return values.slice().sort((a,b) => a-b)[Math.floor(values.length / 2)]; }
 
 async function main() {
-  const baselineCommit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const baselineCommit = 'f524aad940283aeb9966243155371a34995ebd7d';
   const baseline = execFileSync('git', ['show', baselineCommit + ':app.js'], { encoding: 'utf8' });
   const current = fs.readFileSync(path.join(__dirname, '../../app.js'), 'utf8');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wiki-scan-benchmark-'));
@@ -94,7 +94,7 @@ async function main() {
     fs.writeFileSync(grabFile, fs.readFileSync(path.join(__dirname, '../../test-grab.js')));
     fs.writeFileSync(path.join(tmp, 'app.js'), baseline);
     const grabBaseline = require(grabFile);
-    const extracted = { baseline: names.map(grabBaseline).join('\n'), shortcut: names.concat(['idleWork', 'idleIn', 'idleAfterMs']).map(grab).join('\n') };
+    const extracted = { baseline: names.map(grabBaseline).join('\n'), shortcut: names.concat(['idleWork', 'idleIn', 'idleAfterMs', 'tokenWhenIdle', 'extensionVerdict']).map(grab).join('\n') };
     browser = await chromium.launch();
     const page = await browser.newPage();
     await page.goto('http://127.0.0.1:' + server.address().port);
