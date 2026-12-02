@@ -718,9 +718,9 @@
           if (e.node.data.folder && e.info.region !== 'expander') { e.node.setExpanded(!e.node.expanded); return false; }
         },
         dblclick: function () { return false; },
-        activate: function (e) { if (e.event && e.event.type === 'click') openSidebarNode(e.node); },
+        activate: function (e) { if (e.event && (e.event.type === 'click' || e.event.key === 'Enter')) openSidebarNode(e.node); },
         keydown: function (e) {
-          if (e.event.target.closest('a,button')) return false;
+          if (e.event.target.closest('a,button') || !el('treeEmpty').hidden) return false;
           if (e.event.key === 'Enter' && e.node && !e.node.data.folder) { openSidebarNode(e.node); e.event.preventDefault(); return false; }
         },
         expand: function (e) { if (e.node.data.folder && !sidebarSyncing) sidebarExpanded(e.node.data.path, e.flag); }
