@@ -115,6 +115,11 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   of the screen, whatever is on it, and the **↻** button turns green and
   spins until the folder has been read again; when the walk ends — folder
   read, or walk dead — the card goes away
+- During a scan, the badge shows files checked, directories listed (including
+  empty directories and the selected root), and the current directory. Listing
+  the same directory again does not increase its count. A directory you unfold,
+  or the directories leading to a page you open, can use the reserved user slot
+  even while all eight background scan calls are waiting on the drive.
 - **Load log** in the mode menu opens a panel that lists, in the order they
   ran, every step the wiki took on the folder: each folder listing, each file
   stat with its size, each 4 KB sample, each full read, each index build and

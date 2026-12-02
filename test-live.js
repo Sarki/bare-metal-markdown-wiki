@@ -1673,9 +1673,35 @@ t('opening a folder shows how many files it has read beside the folder being rea
   const opening = w.app.chooseFolder(); await settle();
   const bad = [];
   const badge = function () { return w.env.el('mode').textContent; };
-  check(bad, badge() === 'scanning\u2026 2 files \u00b7 Sub', 'badge mid-scan: ' + JSON.stringify(badge()));
+  check(bad, badge() === 'scanning\u2026 2 files \u00b7 2 directories \u00b7 Sub', 'badge mid-scan: ' + JSON.stringify(badge()));
   releaseC(); await opening;
   check(bad, badge() === 'live · A', 'badge after the scan: ' + JSON.stringify(badge()));
+  return bad;
+});
+
+t('the first directory count stays visible while its first file stat is blocked', async function () {
+  const f = fakeFolder('A', { 'a.md': page('a') });
+  const w = makeApp(); w.env.pick = async function () { return f.root; };
+  const release = holdStat(f, 'a.md');
+  const opening = w.app.chooseFolder(); await settle();
+  const bad = [];
+  check(bad, w.env.el('mode').textContent === 'scanning… 0 files · 1 directory · A', 'progress after the root listing: ' + w.env.el('mode').textContent);
+  release(); await opening;
+  return bad;
+});
+
+t('directory progress includes empty directories once and excludes unfinished listings', async function () {
+  const f = fakeFolder('A', { Empty: {}, Waiting: {} });
+  const w = makeApp(); w.env.pick = async function () { return f.root; };
+  const release = holdList(f, ['Waiting']);
+  const opening = w.app.chooseFolder(); await settle();
+  const bad = [];
+  check(bad, w.env.el('mode').textContent.includes('0 files · 2 directories'), 'progress before Waiting answered: ' + w.env.el('mode').textContent);
+  await w.app.showChange(['Empty']); await settle();
+  check(bad, w.env.el('mode').textContent.includes('0 files · 2 directories'), 'rereading Empty counted it twice: ' + w.env.el('mode').textContent);
+  check(bad, w.env.el('scanNote').textContent === w.env.el('mode').textContent, 'accessible progress differs from the visible badge');
+  release(); await opening;
+  check(bad, w.env.el('mode').textContent === 'live · A', 'progress did not clear after completion');
   return bad;
 });
 
@@ -1686,7 +1712,7 @@ t('the refresh button shows the scan count while it re-reads the folder', async 
   const refreshing = w.app.refreshLive(true); await settle();
   const bad = [];
   const badge = function () { return w.env.el('mode').textContent; };
-  check(bad, badge() === 'scanning\u2026 2 files \u00b7 Sub', 'badge mid-refresh: ' + JSON.stringify(badge()));
+  check(bad, badge() === 'scanning\u2026 2 files \u00b7 2 directories \u00b7 Sub', 'badge mid-refresh: ' + JSON.stringify(badge()));
   releaseC(); await refreshing;
   check(bad, badge() === 'live · A', 'badge after the refresh: ' + JSON.stringify(badge()));
   return bad;
@@ -3586,7 +3612,7 @@ t('a page created in a folder not read yet lists that folder only; the folders b
   return bad;
 });
 
-t('a folder you unfold is listed at the next answer from the share, not behind the folders of a folder renamed elsewhere', async function () {
+t('a folder you unfold is listed immediately while a renamed folder holds every background scan slot', async function () {
   const tree = { 'Home.md': page('home'), Top: { Big: {} }, X: { C: { D: { 'd.md': page('d') } } } };
   for (let i = 100; i < 160; i++) tree.Top.Big['S' + i] = { 'p.md': page('p') };
   const o = busyFolder(tree), w = o.w, f = o.f, bad = [], heldLists = [];
@@ -3597,12 +3623,11 @@ t('a folder you unfold is listed at the next answer from the share, not behind t
   await w.app.showChange(['Top'], 'Top/Wide'); await settle();
   check(bad, heldLists.length === 8 && w.app.dirs.indexOf('Top/Wide/S100') !== -1, 'setup: listings of the folders in Top/Wide holding the share: ' + heldLists.length);
   w.app.act(); w.app.clickFolderRow('X/C', false); await settle();
-  heldLists.shift()(); await settle(); // one answer: X/C is listed, X/C/D appears
-  check(bad, w.app.dirs.indexOf('X/C/D') !== -1, 'setup: X/C listed after one answer: ' + w.app.dirs.filter(function (d) { return /^X/.test(d); }).join());
+  check(bad, w.app.dirs.indexOf('X/C/D') !== -1, 'X/C was not listed before background calls answered: ' + w.app.dirs.filter(function (d) { return /^X/.test(d); }).join());
   w.app.act(); w.app.clickFolderRow('X/C/D', false); await settle();
   let answers = 0;
   while (heldLists.length && !w.app.pages['X/C/D/d']) { heldLists.shift()(); answers++; await settle(); }
-  check(bad, answers <= 1, 'X/C/D, the folder just unfolded, was listed only after ' + answers + ' answers from the share (listings of Top/Wide/S*, the folder renamed elsewhere)');
+  check(bad, answers === 0, 'X/C/D, the folder just unfolded, was listed only after ' + answers + ' answers from the share (listings of Top/Wide/S*, the folder renamed elsewhere)');
   f.ctl.slowList = null; heldLists.splice(0).forEach(function (r) { r(); }); w.app.pause(); await opening; await settle();
   check(bad, !!w.app.stamp && !!w.app.pages['Top/Wide/S159/p'], 'cleanup: the walk did not end whole');
   return bad;
@@ -3874,6 +3899,23 @@ t('in a big tree a renamed folder\'s page is on screen as soon as its listing is
   check(bad, answers <= 1, 'P/Y/a came back only after ' + answers + ' of the 60 stats of the folder you are in had answered');
   f.ctl.slowStat = null; held.splice(0).forEach(function (r) { r(); }); w.app.pause(); await opening; await change; await settle();
   check(bad, !!w.app.stamp, 'cleanup: the walk did not end');
+  return bad;
+});
+
+t('a requested page in an unlisted directory opens while every background scan slot is blocked', async function () {
+  const tree = { 'Home.md': page('home'), Top: { Big: {} }, X: { C: { D: { 'd.md': page('requested page') } } } };
+  for (let i = 100; i < 160; i++) tree.Top.Big['S' + i] = { 'p.md': page('p') };
+  const o = busyFolder(tree), w = o.w, f = o.f, held = [], bad = [];
+  const opening = w.app.chooseFolder(); await settle();
+  await w.app.moveEntry(f.root, 'folder', 'Top/Big', 'Top', 'Wide');
+  f.ctl.slowList = function (prefix) { return prefix.startsWith('Top/Wide/S') ? new Promise(function (done) { held.push(done); }) : null; };
+  await w.app.showChange(['Top'], 'Top/Wide'); await settle();
+  check(bad, held.length === 8 && !w.app.pages['X/C/D/d'], 'setup: held ' + held.length + ', requested page listed ' + !!w.app.pages['X/C/D/d']);
+  w.app.act(); w.go('#X/C/D/d'); await settle();
+  check(bad, /requested page/.test(w.screen()), 'the requested page waited behind blocked background listings: ' + w.screen());
+  check(bad, held.length === 8 && !w.app.stamp, 'background scanning advanced during the page request');
+  f.ctl.slowList = null; held.splice(0).forEach(function (done) { done(); }); w.app.pause(); await opening; await settle();
+  check(bad, !!w.app.stamp && !!w.app.pages['Top/Wide/S159/p'], 'the scan did not finish whole');
   return bad;
 });
 

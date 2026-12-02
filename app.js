@@ -1226,7 +1226,7 @@
     async function list(job) {
       if (scan) scan.enter(job.folder);
       let entries;
-      try { entries = await entriesOf(job.dir.handle, { path: job.folder, load: live.load }, job.asked ? userCall : rankOf(job)); }
+      try { entries = await entriesOf(job.dir.handle, { path: job.folder, load: live.load }, job.asked || leadsToFocus(job.dir.prefix, walk.focus()) ? userCall : rankOf(job)); }
       catch (e) {
         if (!job.folder || !isNotFoundErr(e)) throw e;
         const vanished = current(job);
@@ -1240,6 +1240,7 @@
       job.files = listed.files;
       if (job.files.length) enqueue(job);
       showLanded(job);
+      if (scan) scan.listed(job.folder);
       if (!job.files.length) finish(job);
     }
     async function statOne(job, file) {
@@ -1260,11 +1261,20 @@
       call.catch(function (e) { failure = failure || e; }).then(function () { inFlight--; if (front) frontInFlight--; pump(); });
     }
     function startCalls() {
-      while (!failure && walk.alive() && inFlight < callsAtOnce) {
-        const next = nextCall();
+      while (!failure && walk.alive() && inFlight < callsAtOnce + keptForUser) {
+        let next = nextCall();
         if (!next) break;
+        if (inFlight >= callsAtOnce) {
+          next = null;
+          for (let score = queues.length - 1; score >= 0 && !next; score--) {
+            const queue = queues[score];
+            const job = queue.find(function (job) { return !job.files && current(job) && leadsToFocus(job.dir.prefix, walk.focus()); });
+            if (job) next = { job: job, queue: queue, front: true };
+          }
+          if (!next) break;
+        }
         if (!next.front && walk.idleIn() > 0) { wakeWhenIdle(); break; }
-        if (!next.job.files) { next.queue.shift(); start(next.front, listNow(next.job)); continue; }
+        if (!next.job.files) { next.queue.splice(next.queue.indexOf(next.job), 1); start(next.front, listNow(next.job)); continue; }
         const file = next.job.files.shift();
         if (!next.job.files.length) next.queue.shift();
         start(next.front, statOne(next.job, file));
@@ -1354,13 +1364,16 @@
   }
   function scanBadge(rootName, isCurrent) {
     let files = 0, entered = '';
+    const directories = new Set();
     el('scanNote').textContent = 'Scanning ' + rootName + '\u2026';
     function show() {
       if (!isCurrent()) return;
-      el('mode').textContent = 'scanning\u2026 ' + files + (files === 1 ? ' file' : ' files') + ' \u00b7 ' + (entered || rootName);
+      const progress = 'scanning\u2026 ' + files + (files === 1 ? ' file' : ' files') + ' \u00b7 ' + directories.size + (directories.size === 1 ? ' directory' : ' directories') + ' \u00b7 ' + (entered || rootName);
+      el('mode').textContent = el('scanNote').textContent = progress;
     }
     return {
       enter(folder) { entered = folder; show(); },
+      listed(folder) { directories.add(folder); show(); },
       count() { files++; show(); }
     };
   }
