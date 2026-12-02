@@ -650,6 +650,8 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
   border-radius: 6px;
   transition: color 0.15s var(--ease);
 }
+.tree details.unread > summary { color: color-mix(in srgb, var(--muted) 55%, transparent); }
+.tree .unread-dot { flex: none; width: 6px; height: 6px; margin: calc(0.8em - 3px) 0 0 6px; border-radius: 50%; background: currentColor; }
 .tree details > summary:hover { color: var(--text); }
 .tree details > summary::-webkit-details-marker { display: none; }
 .tree details > summary::before {
@@ -5014,6 +5016,8 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
   let liveHandle = null;       // FileSystemDirectoryHandle, once connected
   let folderFocus = '';        // the folder of the page or sidebar row last opened: a first walk still in flight reads it, and the path down to it, before the folders waiting their turn
   let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null;
+  let lastAction = 0;
+  let liveUnread = Object.create(null);
   let liveDirs = [];           // every folder the live scan saw, empty ones included: the sidebar seeds its folder rows from here
   let lastRefresh = 0;         // debounce for focus auto-refresh
   let pollEvery = 5000;        // wait before the next live poll, in ms — pollLive grows it when a stamp walk cannot finish in 5 s
@@ -5059,7 +5063,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
         resizer: 'Drag to resize the sidebar',
         linkedFrom: 'Linked from', notFound: 'Not found', noPageAt: 'No page at',
         home: 'Home', recent: 'Recent', allPages: 'All pages', tagPrefix: 'Tagged: ', noPages: 'No pages yet. Add <code>.md</code> files to <code>articles/</code> and run the build, or use',
-        emptyTree: 'No pages.', loadingFolder: 'Reading your folder\u2026 this can take a while on a network drive.', liveWarning: 'Pages are read straight from the folder when you open them: expect a moment of delay on a slow drive. Titles, tags and search answer from the last build \u2014 run the build script (or open the page) to refresh them.',
+        emptyTree: 'No pages.', folderUnread: 'Not read yet', loadingFolder: 'Reading your folder\u2026 this can take a while on a network drive.', liveWarning: 'Pages are read straight from the folder when you open them: expect a moment of delay on a slow drive. Titles, tags and search answer from the last build \u2014 run the build script (or open the page) to refresh them.',
         copyCode: 'Copy code snippet', noResults: '\u2014 no results \u2014',
         matchesNote: '%1 matches &mdash; showing the first %2. Edit <code>maxResults</code> in config.js to see more.',
         edit: 'Edit', newPage: 'New page', newFolder: 'New folder',
@@ -5112,7 +5116,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
         resizer: 'Faire glisser pour redimensionner la barre lat\u00e9rale',
         linkedFrom: 'Li\u00e9 depuis', notFound: 'Introuvable', noPageAt: 'Aucune page \u00e0',
         home: 'Accueil', recent: 'R\u00e9cents', allPages: 'Toutes les pages', tagPrefix: 'Tag\u00e9 : ', noPages: 'Aucune page pour l\u2019instant. Ajoutez des fichiers <code>.md</code> dans <code>articles/</code> et lancez le build, ou utilisez',
-        emptyTree: 'Aucune page.', loadingFolder: 'Lecture de votre dossier\u2026 cela peut \u00eatre long sur un lecteur r\u00e9seau.', liveWarning: 'Les pages sont lues sur le disque quand vous les ouvrez : comptez un court d\u00e9lai sur un lecteur lent. Titres, tags et recherche r\u00e9pondent avec la derni\u00e8re compilation \u2014 lancez le script de build (ou ouvrez la page) pour les rafra\u00eechir.',
+        emptyTree: 'Aucune page.', folderUnread: 'Pas encore lu', loadingFolder: 'Lecture de votre dossier\u2026 cela peut \u00eatre long sur un lecteur r\u00e9seau.', liveWarning: 'Les pages sont lues sur le disque quand vous les ouvrez : comptez un court d\u00e9lai sur un lecteur lent. Titres, tags et recherche r\u00e9pondent avec la derni\u00e8re compilation \u2014 lancez le script de build (ou ouvrez la page) pour les rafra\u00eechir.',
         copyCode: 'Copier le code', noResults: '\u2014 aucun r\u00e9sultat \u2014',
         matchesNote: '%1 r\u00e9sultats \u2014 voici les %2 premiers. Modifiez <code>maxResults</code> dans config.js pour en voir plus.',
         edit: 'Modifier', newPage: 'Nouvelle page', newFolder: 'Nouveau dossier',
@@ -5605,7 +5609,8 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     };
     const renderNode = function (name, node, path) { // one <details> per folder, nested for subfolders
       const p = path ? path + '/' + name : name;
-      let h = '<details class="grp" data-path="' + escapeHtml(p) + '"' + (isOpen(p) ? ' open' : '') + '><summary' + (canCreate ? ' draggable="true" data-move="folder" data-path="' + escapeHtml(p) + '"' : '') + '>' + escapeHtml(name) + (canCreate ? '<span class="grp-new">' + newBtns(p) + renBtn('folder', p) + delBtn('folder', p) + '</span>' : '') + '</summary><div class="grp-body">';
+      const unreadDot = liveUnread[p] ? '<span class="unread-dot" role="img" aria-label="' + escapeHtml(tr('folderUnread')) + '" title="' + escapeHtml(tr('folderUnread')) + '"></span>' : '';
+      let h = '<details class="grp' + (liveUnread[p] ? ' unread' : '') + '" data-path="' + escapeHtml(p) + '"' + (isOpen(p) ? ' open' : '') + '><summary' + (canCreate ? ' draggable="true" data-move="folder" data-path="' + escapeHtml(p) + '"' : '') + '>' + escapeHtml(name) + unreadDot + (canCreate ? '<span class="grp-new">' + newBtns(p) + renBtn('folder', p) + delBtn('folder', p) + '</span>' : '') + '</summary><div class="grp-body">';
       h += orderedItems(node, p).map(function (i) { return i[1]; }).join('');
       return h + '</div></details>';
     };
@@ -5725,7 +5730,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     try { if (slug) slug = decodeURIComponent(slug); } catch (e) {} // a hand-typed hash like #a% is bad percent-encoding: keep it raw, it just misses every page and the not-found view shows
     if (slug && /^(fn|fnref)-/.test(slug)) return; // in-page footnote anchor
     closeNav(); // picking a page in the drawer closes it
-    folderFocus = folderOf(slug);
+    focusOn(folderOf(slug));
     const p = showPage(slug);
     el('content').scrollTop = 0; // hash-only navigation: the browser never resets the article container, so do it here
     return p; // the lazy read's promise: startup and the tests await it, a plain click ignores it
@@ -5733,7 +5738,9 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
   function folderOf(key) { const path = key.replace(/^\//, ''), cut = path.lastIndexOf('/'); return cut < 0 ? '' : path.slice(0, cut); }
   async function showPage(slug, sameFolderRedraw) {
     if (editing && editing.cm) editing.cm.toTextArea();
+    const leavesEditor = !!editing;
     shownPage = slug; editing = null;
+    if (leavesEditor) wakeWalk();
     syncLeave(); // an editor was maybe just torn down: the Back to bundled entry hidden with it comes back here
     el('page').classList.remove('home');
     if (mode === 'live') { const key = slug || landingPage; const p = PAGES[key]; if (p) { await pageText(p); if (shownPage !== slug || editing || PAGES[key] !== p) return; } } // lazy md (the image pattern): the page you open is read here, the old one stays on screen while the share answers — the wait the liveWarning toast promised; if navigation, an editor or a fresh scan took over meanwhile, whoever won the race paints the screen
@@ -5753,13 +5760,19 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     BUNDLED = Object.create(null); RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; });
     IMAGES = Object.create(null); TEXTRAW = []; folderTexts = { folder: null, items: [] };
   }
-  function shareGate(n) { // n share round-trips at a time, whichever walk asked for them: on a drive where every stat costs 15 ms the only way to speed a scan up is to have several in flight, and past ~16 an SMB share starts thrashing and it only gets slower
-    let free = n; const wait = [];
+  function shareGate(n) { // n share round-trips at a time, whichever walk asked for them, and one more that only a page you open or a change you make may take: on a drive where every stat costs 15 ms the only way to speed a scan up is to have several in flight, and past ~16 an SMB share starts thrashing and it only gets slower
+    let free = n + keptForUser; const waiting = [[], [], []];
+    function freeFor(rank) { return free > (rank === userCall ? 0 : keptForUser); }
     return {
-      take: async function (urgent) { if (free > 0) { free--; return; } await new Promise(function (r) { if (urgent) wait.unshift(r); else wait.push(r); }); }, // waiting for a token, never holding one
-      give: function () { const r = wait.shift(); if (r) r(); else free++; } // a waiter takes the token over directly, so it cannot be double counted
+      take: async function (rank) { if (freeFor(rank)) { free--; return; } await new Promise(function (r) { waiting[rank || 0].push(r); }); }, // waiting for a token, never holding one
+      give: function () {
+        free++;
+        const rank = waiting[userCall].length ? userCall : waiting[focusScan].length ? focusScan : 0;
+        if (waiting[rank].length && freeFor(rank)) { free--; waiting[rank].shift()(); } // a waiter takes the token over directly, so it cannot be double counted
+      }
     };
   }
+  const focusScan = 1, userCall = 2, keptForUser = 1;
   const share = shareGate(8);
   const looseStepsMax = 2000;
   function logStep(what, path, load) {
@@ -5804,25 +5817,37 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
   function bytesNote(f) { return f.size.toLocaleString('en-US') + ' bytes'; }
   async function cappedText(f) { return f.size > heavyTextBytes ? new TextDecoder().decode(await f.slice(0, heavyTextBytes).arrayBuffer(), { stream: true }) : f.text(); }
   function readNote(f) { return f.size > heavyTextBytes ? 'first ' + heavyTextBytes.toLocaleString('en-US') + ' of ' + bytesNote(f) : bytesNote(f); }
-  async function onShare(what, row, work, noteOf, urgent) { await share.take(urgent); try { return await logged(what, row ? row.path : undefined, work, noteOf, row ? row.load : undefined); } finally { share.give(); } }
-  async function statOf(e, row) { return onShare('stat file', row, function () { return e.getFile(); }, bytesNote); }
-  async function readOf(f, row) { return onShare('read page', row, function () { return cappedText(f); }, function () { return readNote(f); }, true); }
-  async function entriesOf(dir, row) { return onShare('list folder', row, async function () { const a = []; for await (const e of dir.values()) a.push(e); return a; }, function (a) { return a.length + (a.length === 1 ? ' entry' : ' entries'); }); } // the whole listing first, so the per-file calls after it can all be in flight
+  async function onShare(what, row, work, noteOf, rank) { await share.take(rank); try { return await logged(what, row ? row.path : undefined, work, noteOf, row ? row.load : undefined); } finally { share.give(); } }
+  async function statOf(e, row, rank) { return onShare('stat file', row, function () { return e.getFile(); }, bytesNote, rank); }
+  async function readOf(f, row) { return onShare('read page', row, function () { return cappedText(f); }, function () { return readNote(f); }, userCall); }
+  async function entriesOf(dir, row, rank) { return onShare('list folder', row, async function () { const a = []; for await (const e of dir.values()) a.push(e); return a; }, function (a) { return a.length + (a.length === 1 ? ' entry' : ' entries'); }, rank); } // the whole listing first, so the per-file calls after it can all be in flight
   function stampOf(dirs, files) { // sorted, so two walks — or one folder listing that comes back in another order — can never look like a change; the stat walk and the content walk share this, so their stamps cannot drift apart
     const parts = dirs.concat(Object.keys(files).map(function (p) { return p + ':' + files[p].ms; }));
     return parts.sort().join('\n') + '\n';
   }
   async function loadLive(handle, scan, walk) {
     const header = stampHeader();
-    const live = { stamp: '', raw: [], images: Object.create(null), texts: [], unsampled: [], dirs: [], cache: Object.create(null), pageAt: Object.create(null), load: (walk || wholeWalk).load, prev: handle === liveHandle ? scanCache : Object.create(null), prevImg: handle === liveHandle ? IMAGES : Object.create(null) }; // prev is the last scan's record of every md file; prevImg keeps the image entries' already-read bytes across a rescan
-    await walkLayers(handle, live, scan, walk || wholeWalk);
-    live.dirs.sort();
-    live.raw.sort(function (a, b) { return a.slug < b.slug ? -1 : 1; }); // a concurrent walk finishes files in whatever order the share answers, so the index is put back in slug order: search order and ambiguous wikilinks stay the same from one scan to the next
-    live.texts.sort(function (a, b) { return a.path < b.path ? -1 : 1; });
-    live.stamp = header + stampOf(live.dirs, live.cache);
-    return live;
+    walk = walk || Object.assign({}, wholeWalk);
+    const live = { pages: Object.create(null), images: Object.create(null), folders: Object.create(null), read: Object.create(null), cache: Object.create(null), unsampled: [], load: walk.load, prev: handle === liveHandle ? scanCache : Object.create(null), prevImg: handle === liveHandle ? IMAGES : Object.create(null) }; // prev is the last scan's record of every md file; prevImg keeps the image entries' already-read bytes across a rescan
+    await walkFolders(handle, live, scan, walk);
+    const whole = landedOf(live);
+    whole.stamp = header + stampOf(whole.dirs, live.cache);
+    return whole;
   }
-  function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; TEXTRAW = live.texts; folderTexts = { folder: null, items: [] }; liveDirs = live.dirs; scanCache = live.cache; if (!liveWarned) { liveWarned = true; toast(tr('liveWarning')); } }
+  function landedOf(live) {
+    const unread = Object.create(null);
+    Object.keys(live.folders).forEach(function (folder) { if (!live.read[folder]) unread[folder] = true; });
+    return {
+      stamp: '',
+      unread: unread,
+      raw: Object.keys(live.pages).map(function (path) { return live.pages[path]; }).sort(function (a, b) { return a.slug < b.slug ? -1 : 1; }), // a concurrent walk finishes files in whatever order the share answers, so the index is put back in slug order: search order and ambiguous wikilinks stay the same from one scan to the next
+      images: live.images,
+      texts: Object.keys(live.cache).filter(function (path) { return live.cache[path].isText; }).sort().map(function (path) { return { path: path, mtime: Math.floor(live.cache[path].ms / 1000) }; }),
+      dirs: Object.keys(live.folders).sort(),
+      cache: live.cache
+    };
+  }
+  function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; TEXTRAW = live.texts; folderTexts = { folder: null, items: [] }; liveDirs = live.dirs; liveUnread = live.unread; scanCache = live.cache; if (!liveWarned) { liveWarned = true; toast(tr('liveWarning')); } }
   function sameTextFiles(a, b) { return a.length === b.length && a.every(function (t, i) { return t.path === b[i].path; }); }
   function stampHeader() { return 'all text files: ' + showAllText + '\n'; }
   async function folderStamp(dir) {
@@ -5989,9 +6014,9 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
   const binaryExtRe = extRe(null, 'zip|tar|gz|tgz|bz2|xz|7z|rar|msg|xls|xlsx|doc|docx|ppt|pptx|pdf|exe|dll|so|bin|iso|jar|class|mp3|mp4|mov|avi|wav|ico|bmp|tif|tiff|woff|woff2|ttf|otf');
   const textExtRe = extRe(null, 'txt|log|svg|csv|tsv|json|xml|yml|yaml|ini|cfg|conf|properties|sql|sh|bat|cmd|ps1|py|rb|pl|js|ts|css|html|htm|java|c|h|cpp|cs|go|rs|php|eml|tex|rst|toml');
   function listsAsText(path) { return showAllText && !/\.md$/i.test(path) && !chromeSaveTempFile.test(path) && !/(^|\/)\./.test(path) && (textExtRe.test(path) || !(imgExtRe.test(path) || binaryExtRe.test(path))); }
-  async function watchedFile(entry, path, row) {
-    if (/\.md$/i.test(path)) return statOf(entry, row);
-    try { return await statOf(entry, row); } catch (e) { return null; }
+  async function watchedFile(entry, path, row, rank) {
+    if (/\.md$/i.test(path)) return statOf(entry, row, rank);
+    try { return await statOf(entry, row, rank); } catch (e) { return null; }
   }
   async function looksLikeText(f, row) { return onShare('read first 4 KB', row, async function () { return isTextSample(new Uint8Array(await f.slice(0, 4096).arrayBuffer())); }, function (isText) { return isText ? 'text' : 'not text'; }); }
   function isTextSample(bytes) {
@@ -5999,46 +6024,79 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     try { new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: true }); return true; } catch (e) { return false; }
   }
   const fileExtRe = extRe(WIKI.fileExts, 'zip|tar|gz|tgz|bz2|xz|7z|rar|msg|eml|xls|xlsx|doc|docx|csv|pdf'); // extensions offered as attachments: bundled hrefs point straight at the articles/ files, live mode reads the bytes only when the link is clicked
-  // both walks share this filter, so the stamp and the content can never disagree about what counts; images are deliberately out — see listDir and imageBytes
+  // both walks share this filter, so the stamp and the content can never disagree about what counts; images are deliberately out — see placeListing and imageBytes
   function isIndexed(path) { return /\.md$/i.test(path) || listsAsText(path); }
-  async function listDir(dir, live, scan) {
-    const folder = dir.prefix.slice(0, -1), listed = { prefix: dir.prefix, folder: folder, subs: [], files: [] };
-    if (scan) scan.enter(folder);
-    (await entriesOf(dir.handle, { path: folder, load: live.load })).forEach(function (e) {
+  function placeListing(dir, entries, live, forgetsMissing) {
+    const subs = [], files = [], here = Object.create(null);
+    entries.forEach(function (e) {
       const path = dir.prefix + e.name;
-      if (e.kind === 'directory') { live.dirs.push(path); listed.subs.push({ handle: e, prefix: path + '/' }); return; }
-      if (imgExtRe.test(e.name)) live.images[path] = live.prevImg[path] || {}; // the listing already gave the name, so an image costs nothing to know about: it lands in the list the editor completes from, and an entry read by a page earlier keeps its bytes across the rescan
+      here[path] = true;
+      if (e.kind === 'directory') { if (!live.folders[path]) { live.folders[path] = true; subs.push({ handle: e, prefix: path + '/' }); } return; }
+      if (imgExtRe.test(e.name)) live.images[path] = live.images[path] || live.prevImg[path] || {}; // the listing already gave the name, so an image costs nothing to know about: it lands in the list the editor completes from, and an entry read by a page earlier keeps its bytes across the rescan
       if (!isIndexed(path)) return;
-      listed.files.push({ handle: e, path: path });
-      if (/\.md$/i.test(path)) live.pageAt[path] = live.raw.push(live.prev[path] ? live.prev[path].page : pageNamed(path, 0)) - 1;
+      files.push({ handle: e, path: path });
+      if (/\.md$/i.test(path)) live.pages[path] = live.pages[path] || (live.prev[path] ? live.prev[path].page : pageNamed(path, 0));
     });
-    return listed;
+    if (forgetsMissing) forgetWhere(live, function (path) {
+      if (path.indexOf(dir.prefix) !== 0) return false;
+      const below = path.slice(dir.prefix.length), cut = below.indexOf('/');
+      return !here[dir.prefix + (cut < 0 ? below : below.slice(0, cut))];
+    });
+    return { subs: subs, files: files };
   }
+  function forgotten(live, folder) { return !!folder && !live.folders[folder]; }
+  function forgetWhere(live, gone) {
+    [live.pages, live.images, live.folders, live.read, live.cache].forEach(function (known) {
+      Object.keys(known).forEach(function (path) { if (gone(path)) delete known[path]; });
+    });
+  }
+  function forgetFolder(live, folder) { forgetWhere(live, function (path) { return path === folder || path.indexOf(folder + '/') === 0; }); }
   function pageNamed(path, ms) { return { slug: path.replace(/\.md$/i, ''), path: path, mtime: Math.floor(ms / 1000) }; } // no src until pageText brings one: the whole-KB scan costs one stat per page, never a read
   function readBeforeItChanged(page, f) { return !!page.readStat && (page.readStat.ms !== f.lastModified || page.readStat.size !== f.size); }
-  async function statFile(file, folder, live, scan) { // one stat per indexed file and no page text — md text is read at view time (pageText); images are never statted here
-    const path = file.path, row = { path: path, load: live.load }, f = await watchedFile(file.handle, path, row);
-    if (!f) return;
-    const hit = live.prev[path];
+  async function statFile(file, live, scan, rank, stillWanted) { // one stat per indexed file and no page text — md text is read at view time (pageText); images are never statted here
+    const path = file.path, row = { path: path, load: live.load }, isPage = /\.md$/i.test(path);
+    const f = await watchedFile(file.handle, path, row, rank);
+    if (!stillWanted()) return;
+    if (!f) { delete live.cache[path]; return; }
+    if (isPage && !live.pages[path]) return;
+    const hit = live.cache[path] || live.prev[path];
     const entry = hit && hit.ms === f.lastModified && hit.size === f.size ? hit : { ms: f.lastModified, size: f.size }; // size joins the timestamp: a share that rounds mtimes still busts the cache on a rewrite; a changed file also loses the src its page carried, so the next view of it re-reads from disk
     live.cache[path] = entry;
-    if (/\.md$/i.test(path)) {
-      const named = live.raw[live.pageAt[path]];
+    if (isPage) {
+      const named = live.pages[path];
       if (!entry.page) { entry.page = hit || readBeforeItChanged(named, f) ? pageNamed(path, entry.ms) : named; entry.page.mtime = Math.floor(entry.ms / 1000); }
-      live.raw[live.pageAt[path]] = entry.page;
+      live.pages[path] = entry.page;
     } else {
       if (entry.isText === undefined && textExtRe.test(path)) entry.isText = true;
       if (entry.isText === undefined) live.unsampled.push({ prefix: path, file: f, entry: entry });
-      else if (entry.isText) live.texts.push({ path: path, mtime: Math.floor(entry.ms / 1000) });
     }
-    if (scan) scan.count(folder);
+    if (scan) scan.count();
   }
-  const dirsAtOnce = 8;
-  const wholeWalk = { alive: function () { return true; }, focus: function () { return ''; }, layer: function () {} };
+  const callsAtOnce = 8;
+  const idleAfterMs = 1000;
+  function noteAction() { lastAction = Date.now(); }
+  function idleIn() { return Math.max(0, lastAction + idleAfterMs - Date.now()); }
+  const showAgainAfterGrowth = 1.1;
+  const wholeWalk = { alive: function () { return true; }, focus: function () { return ''; }, idleIn: function () { return 0; }, show: function () { return true; } };
   function nearFocus(prefix, focus) { return !!focus && ((focus + '/').indexOf(prefix) === 0 || prefix.indexOf(focus + '/') === 0); } // on the way down to the focused folder, or inside it
+  function leadsToFocus(prefix, focus) { return (focus + '/').indexOf(prefix) === 0; }
+  const inFront = 3, broughtByChange = 2;
+  function closeness(prefix, focus) {
+    const under = focus ? focus + '/' : '';
+    if (leadsToFocus(prefix, focus) || (prefix.indexOf(under) === 0 && prefix.indexOf('/', under.length) === prefix.length - 1)) return inFront;
+    return nearFocus(prefix, focus) ? 1 : 0;
+  }
+  function focusOn(folder) {
+    folderFocus = folder;
+    wakeWalk();
+  }
+  function wakeWalk() { if (loading && loading.walk && loading.walk.wake) loading.walk.wake(); }
   function focusClickedFolder(e) {
     const summary = e.target.closest('summary');
-    if (summary && !e.target.closest('button') && !summary.parentNode.open) folderFocus = summary.parentNode.getAttribute('data-path');
+    if (!summary || e.target.closest('button') || summary.parentNode.open) return;
+    const folder = summary.parentNode.getAttribute('data-path');
+    treeOpen = treeOpen || Object.create(null); treeOpen[folder] = true;
+    focusOn(folder);
   }
   async function inTurn(folders, walk, work) {
     const waiting = folders.slice(), results = []; let failed = false;
@@ -6049,29 +6107,182 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
         try { results.push(await work(waiting.splice(best, 1)[0])); } catch (e) { failed = true; throw e; }
       }
     }
-    await Promise.all(Array.from({ length: dirsAtOnce }, worker));
+    await Promise.all(Array.from({ length: callsAtOnce }, worker));
     return results;
   }
-  async function walkLayers(root, live, scan, walk) { // one layer of folders at a time: its listings, then walk.layer so the names go on screen, then the stats of its files, and only then the next layer down
-    let layer = [{ handle: root, prefix: '' }];
-    while (layer.length && walk.alive()) {
-      const listed = await inTurn(layer, walk, function (dir) { return listDir(dir, live, scan); });
-      if (!walk.alive()) return;
-      walk.layer(live);
-      await inTurn(listed, walk, async function (folder) {
-        await Promise.all(folder.files.map(function (file) { return statFile(file, folder.folder, live, scan); })); // every file of the folder starts at once; the gate keeps the share at 8 ops
-        if (folder.prefix === walk.focus() + '/' && walk.alive()) walk.layer(live);
-      });
-      if (!walk.alive()) return;
-      layer = [].concat.apply([], listed.map(function (folder) { return folder.subs; }));
-      if (layer.length) walk.layer(live);
+  async function walkFolders(root, live, scan, walk) {
+    const latestAsk = Object.create(null), arrivals = Object.create(null), frontScore = broughtByChange * 2;
+    let queues = [], queuedFor = walk.focus(), jobsMade = 0, open = 0, inFlight = 0, frontInFlight = 0, failure = null, whole = null, waking = false;
+    let landed = 0, showAt = 0, shownFocus = walk.focus(), unshown = false, frontUnshown = false, showOwed = false, askers = [];
+    function emptyQueues() { return Array.from({ length: (inFront + 1) * 2 }, function () { return []; }); }
+    function nextTurn(prefix) { return latestAsk[prefix] = (latestAsk[prefix] || 0) + 1; }
+    function newJob(dir, fromChange, asked) {
+      open++;
+      return { dir: dir, folder: dir.prefix.slice(0, -1), fromChange: fromChange, asked: !!asked, order: jobsMade++, turn: nextTurn(dir.prefix), files: null, statting: 0, closed: false };
     }
-    if (!live.unsampled.length || !walk.alive()) return;
-    walk.layer(live);
-    await inTurn(live.unsampled, walk, async function (unsampled) {
-      try { unsampled.entry.isText = await looksLikeText(unsampled.file, { path: unsampled.prefix, load: live.load }); } catch (err) {} // a sample that could not be read is asked for again at the next scan
-      if (unsampled.entry.isText) live.texts.push({ path: unsampled.prefix, mtime: Math.floor(unsampled.entry.ms / 1000) });
-    });
+    function latest(job) { return latestAsk[job.dir.prefix] === job.turn; }
+    function current(job) { return latest(job) && !forgotten(live, job.folder); }
+    function close(job) { if (!job.closed) { job.closed = true; open--; } }
+    function enqueue(job) {
+      const score = Math.max(job.fromChange ? broughtByChange : 0, closeness(job.dir.prefix, queuedFor)), listing = job.files ? 0 : 1;
+      queues[score < broughtByChange ? score * 2 + listing : frontScore + listing * 2 + score - broughtByChange].push(job);
+    }
+    function requeue() {
+      const queued = [].concat.apply([], queues).sort(function (a, b) { return a.order - b.order; });
+      queuedFor = walk.focus();
+      queues = emptyQueues();
+      queued.forEach(enqueue);
+    }
+    function nextCall() {
+      if (walk.focus() !== queuedFor) requeue();
+      for (let score = queues.length - 1; score >= 0; score--) {
+        const queue = queues[score];
+        while (queue.length && !current(queue[0])) close(queue.shift());
+        if (queue.length) return { job: queue[0], queue: queue, front: score >= frontScore };
+      }
+      return null;
+    }
+    function frontQueued() { return queues.slice(frontScore).some(function (queue) { return queue.length; }); }
+    function rankOf(job) { return job.fromChange || closeness(job.dir.prefix, walk.focus()) ? focusScan : 0; }
+    function show() {
+      if (!walk.show(live)) { unshown = showOwed = true; return; }
+      showAt = Math.ceil(landed * showAgainAfterGrowth);
+      shownFocus = walk.focus();
+      unshown = frontUnshown = showOwed = false;
+    }
+    function showLanded(job) {
+      if (!walk.alive()) return;
+      const focus = walk.focus();
+      if (job.asked || arrivals[job.dir.prefix] || ++landed >= showAt || focus !== shownFocus || leadsToFocus(job.dir.prefix, focus)) { show(); return; }
+      unshown = true;
+      if (job.fromChange || closeness(job.dir.prefix, focus) === inFront) frontUnshown = true;
+    }
+    function finish(job) {
+      close(job);
+      if (!current(job) || !walk.alive()) return;
+      if (job.folder) live.read[job.folder] = true;
+      showLanded(job);
+    }
+    function tellAskers(prefix, upToTurn) {
+      const told = askers.filter(function (asker) { return asker.prefix === prefix && asker.turn <= upToTurn; });
+      askers = askers.filter(function (asker) { return told.indexOf(asker) === -1; });
+      told.forEach(function (asker) { asker.shown(); });
+    }
+    async function listNow(job) {
+      try { await list(job); }
+      finally { if (latest(job)) tellAskers(job.dir.prefix, job.turn); }
+    }
+    async function list(job) {
+      if (scan) scan.enter(job.folder);
+      let entries;
+      try { entries = await entriesOf(job.dir.handle, { path: job.folder, load: live.load }, job.asked ? userCall : rankOf(job)); }
+      catch (e) {
+        if (!job.folder || !isNotFoundErr(e)) throw e;
+        const vanished = current(job);
+        close(job);
+        if (vanished) { forgetFolder(live, job.folder); showLanded(job); }
+        return;
+      }
+      if (!current(job) || !walk.alive()) { close(job); return; }
+      const listed = placeListing(job.dir, entries, live, job.asked);
+      listed.subs.forEach(function (dir) { enqueue(newJob(dir, job.asked ? !!arrivals[dir.prefix] : job.fromChange)); });
+      job.files = listed.files;
+      if (job.files.length) enqueue(job);
+      showLanded(job);
+      if (!job.files.length) finish(job);
+    }
+    async function statOne(job, file) {
+      job.statting++;
+      try { await statFile(file, live, scan, rankOf(job), function () { return current(job); }); }
+      catch (e) {
+        if (current(job)) {
+          if (!isNotFoundErr(e)) throw e;
+          delete live.pages[file.path]; delete live.cache[file.path];
+        }
+      }
+      finally { job.statting--; }
+      if (!job.files.length && !job.statting) finish(job);
+    }
+    function start(front, call) {
+      inFlight++;
+      if (front) frontInFlight++;
+      call.catch(function (e) { failure = failure || e; }).then(function () { inFlight--; if (front) frontInFlight--; pump(); });
+    }
+    function startCalls() {
+      while (!failure && walk.alive() && inFlight < callsAtOnce) {
+        const next = nextCall();
+        if (!next) break;
+        if (!next.front && walk.idleIn() > 0) { wakeWhenIdle(); break; }
+        if (!next.job.files) { next.queue.shift(); start(next.front, listNow(next.job)); continue; }
+        const file = next.job.files.shift();
+        if (!next.job.files.length) next.queue.shift();
+        start(next.front, statOne(next.job, file));
+      }
+      if (walk.alive() && unshown && (showOwed || (!inFlight && open) || walk.focus() !== shownFocus || (frontUnshown && !frontInFlight && !frontQueued()))) show();
+    }
+    function pump() {
+      try { startCalls(); } catch (e) { failure = failure || e; }
+      if (!whole) return;
+      if (failure) whole.fail(failure);
+      else if (drained()) whole.done();
+    }
+    function drained() { return !inFlight && (!open || !walk.alive()); }
+    function wakeWhenIdle() {
+      if (waking) return;
+      waking = true;
+      setTimeout(function () { waking = false; pump(); }, walk.idleIn());
+    }
+    async function whenIdle() { for (let wait = walk.idleIn(); wait > 0 && walk.alive(); wait = walk.idleIn()) await new Promise(function (waited) { setTimeout(waited, wait); }); }
+    function settled() { return new Promise(function (done, fail) { whole = { done: done, fail: fail }; pump(); }); }
+    async function listAgain(folder, prefix, turn) {
+      let handle = root;
+      try { for (const part of folder ? folder.split('/') : []) handle = await handle.getDirectoryHandle(part); }
+      catch (e) {
+        if (latestAsk[prefix] !== turn) return;
+        if (!isNotFoundErr(e)) throw e;
+        forgetFolder(live, folder);
+        if (walk.alive()) show();
+        return;
+      }
+      if (folder) live.folders[folder] = true;
+      await listNow(newJob({ handle: handle, prefix: prefix }, true, true));
+    }
+    walk.again = function (folders, arrivedFolder) {
+      if (arrivedFolder) { forgetFolder(live, arrivedFolder); arrivals[arrivedFolder + '/'] = true; }
+      return Promise.all(folders.map(function (folder) {
+        return new Promise(function (shown) {
+          const prefix = folder ? folder + '/' : '', turn = nextTurn(prefix);
+          askers.push({ prefix: prefix, turn: turn, shown: shown });
+          inFlight++;
+          listAgain(folder, prefix, turn).catch(function (e) { failure = failure || e; }).then(function () {
+            inFlight--;
+            if (failure || latestAsk[prefix] === turn) tellAskers(prefix, turn);
+            pump();
+          });
+        });
+      }));
+    };
+    walk.showAll = function () { if (walk.alive()) show(); };
+    walk.wake = pump;
+    queues = emptyQueues();
+    enqueue(newJob({ handle: root, prefix: '' }, false));
+    try {
+      for (;;) {
+        await settled();
+        if (!drained()) continue;
+        const unsampled = live.unsampled.splice(0);
+        if (!unsampled.length || !walk.alive()) break;
+        show();
+        await inTurn(unsampled, walk, async function (file) {
+          await whenIdle();
+          if (!walk.alive() || live.cache[file.prefix] !== file.entry || file.entry.isText !== undefined) return;
+          try { file.entry.isText = await looksLikeText(file.file, { path: file.prefix, load: live.load }); } catch (err) {} // a sample that could not be read is asked for again at the next scan
+        });
+      }
+    } finally {
+      walk.again = walk.showAll = walk.wake = null;
+      askers.splice(0).forEach(function (asker) { asker.shown(); });
+    }
   }
   function pageText(p) { // the lazy md load, imageBytes' pattern: the walk only statted the file, its text is fetched when a page is opened — one read per page per scan generation. A rescan that finds the file changed drops the text, so the next view reads the new one; the 5 s poll is what notices, a stat here would only duplicate it
     if (p.src !== undefined) return Promise.resolve();
@@ -6091,15 +6302,15 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     return p;
   }
   function scanBadge(rootName, isCurrent) {
-    let files = 0;
+    let files = 0, entered = '';
     el('scanNote').textContent = 'Scanning ' + rootName + '\u2026';
-    function show(folder) {
+    function show() {
       if (!isCurrent()) return;
-      el('mode').textContent = 'scanning\u2026 ' + files + (files === 1 ? ' file' : ' files') + ' \u00b7 ' + (folder || rootName);
+      el('mode').textContent = 'scanning\u2026 ' + files + (files === 1 ? ' file' : ' files') + ' \u00b7 ' + (entered || rootName);
     }
     return {
-      enter: show,
-      count(folder) { files++; show(folder); }
+      enter(folder) { entered = folder; show(); },
+      count() { files++; show(); }
     };
   }
   async function fileToDataURI(f, name) {
@@ -6133,21 +6344,23 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     if (!n) { n = document.createElement('div'); n.id = 'loadNote'; n.setAttribute('role', 'status'); document.body.appendChild(n); }
     n.textContent = tr('loadingFolder'); n.classList.remove('hidden');
   }
-  function showLayer(h, soFar) { // what a first walk has read so far goes on screen; the stamp stays empty until the walk is whole, so nothing mistakes this for a finished scan
+  function showSoFar(h, soFar) { // what a first walk has read so far goes on screen; the stamp stays empty until the walk is whole, so nothing mistakes this for a finished scan
     const arriving = liveHandle !== h, fromAnotherFolder = arriving && !!liveHandle, key = shownPage || landingPage, pageWas = arriving ? undefined : PAGES[key], fileWas = !arriving && !!FILES[key];
     liveHandle = h; mode = 'live';
-    loggedNow('show folder list', soFar.raw.length + ' pages, ' + soFar.dirs.length + ' folders', function () {
-    applyLive({ stamp: '', raw: soFar.raw.slice().sort(function (a, b) { return a.slug < b.slug ? -1 : 1; }), images: soFar.images, texts: soFar.texts.slice().sort(function (a, b) { return a.path < b.path ? -1 : 1; }), dirs: soFar.dirs.slice().sort(), cache: soFar.cache });
+    const landed = landedOf(soFar);
+    loggedNow('show folder list', landed.raw.length + ' pages, ' + landed.dirs.length + ' folders', function () {
+    applyLive(landed);
     buildIndex(); renderTags(); renderSidebar();
     if (arriving) setMode('live');
     const reached = !key || !!PAGES[key] || !!FILES[key];
-    if (reached && (arriving || !key || PAGES[key] !== pageWas || (!!FILES[key] && !fileWas))) showPage(shownPage, !arriving);
+    if (reached ? arriving || !key || PAGES[key] !== pageWas || (!!FILES[key] && !fileWas) : !!pageWas || fileWas) showPage(shownPage, !arriving);
     else if (!reached && fromAnotherFolder) { el('page').innerHTML = '<p class="meta">' + tr('loadingFolder') + '</p>'; tocHtml = ''; el('backlinks').innerHTML = ''; placeToc(); }
     });
   }
   async function showFolder(h, showProgress) {
     const firstWalk = h !== liveHandle;
-    const mine = loading = { h: h, showProgress: showProgress, firstWalk: firstWalk };
+    let ended;
+    const mine = loading = { h: h, showProgress: showProgress, firstWalk: firstWalk, ended: new Promise(function (done) { ended = done; }) };
     el('refresh').classList.add('scanning'); // the ↻ turns and changes colour for as long as this scan owns the loading slot
     const load = mine.load = { steps: [], alive: function () { return loading === mine; } };
     if (firstWalk) clearLoadLog(); else { if (rereadLoad) dropFromLoadLog(rereadLoad.steps); rereadLoad = load; }
@@ -6157,11 +6370,12 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       if ((await h.queryPermission({ mode: 'read' })) !== 'granted') { outcome = 'no permission'; return false; }
       if (loading !== mine) return false; // the permission check can be a round-trip; if Bundled or another pick took over meanwhile, this walk must not even decorate the screen it no longer owns
       loadingNote();
-      const live = await loadLive(h, showProgress ? scanBadge(h.name, function () { return loading === mine; }) : null, {
+      const live = await loadLive(h, showProgress ? scanBadge(h.name, function () { return loading === mine; }) : null, mine.walk = {
         alive: function () { return loading === mine; },
         focus: function () { return folderFocus; },
+        idleIn: function () { return firstWalk ? idleIn() : 0; },
         load: load,
-        layer: function (soFar) { if (firstWalk && !editing) showLayer(h, soFar); } // a rescan stays all-or-nothing: its stamp is what tells the poll nothing changed
+        show: function (soFar) { if (firstWalk && editing) return false; if (firstWalk) showSoFar(h, soFar); return true; } // a rescan stays all-or-nothing: its stamp is what tells the poll nothing changed
       });
       walked = true;
       if (loading !== mine || (editing && !(firstWalk && editing.root === h))) return false;
@@ -6176,7 +6390,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       return true;
     } catch (e) {
       outcome = 'failed';
-      if (!walked && firstWalk && liveHandle === h && loading === mine && !editing) showBundled(); // a first walk that dies after showing its top layers takes them back: half a folder with no stamp is not a folder the poll can watch
+      if (!walked && firstWalk && liveHandle === h && loading === mine && !editing) showBundled(); // a first walk that dies after showing its first folders takes them back: half a folder with no stamp is not a folder the poll can watch
       return false;
     } finally {
       if (loading === mine) {
@@ -6187,6 +6401,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       }
       if (showProgress && !(loading && loading.showProgress)) setMode(mode);
       endStep(wholeLoad, outcome);
+      ended();
     }
   }
   async function chooseFolder() {
@@ -6212,10 +6427,19 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     showBundled();
   }
   function showBundled() {
-    liveHandle = null; liveDirs = []; liveStamp = ''; scanCache = Object.create(null); mode = 'bundled'; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
+    liveHandle = null; liveDirs = []; liveUnread = Object.create(null); liveStamp = ''; scanCache = Object.create(null); mode = 'bundled'; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
     loadBundled();
     buildIndex(); renderTags(); renderSidebar(); setMode('bundled');
     route(); // the live page on screen may not exist in the snapshot
+  }
+  async function showChange(folders, arrivedFolder) {
+    const first = loading;
+    if (first && first.firstWalk && first.h === liveHandle) {
+      if (first.walk && first.walk.again) return first.walk.again(folders, arrivedFolder);
+      await first.ended;
+    }
+    lastRefresh = 0;
+    return refreshLive();
   }
   function refreshLive(showProgress) {
     if (mode !== 'live' || editing || (loading && (loading.h !== liveHandle || loading.firstWalk))) return false;
@@ -6430,6 +6654,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
         el('editNote').textContent = tr('utf8Note');
         return;
       }
+      if (loading && loading.h === h && loading.walk && loading.walk.showAll) loading.walk.showAll();
       editing = { root: h, slug: slug, path: p.path, version: opened.version, saving: false, incoming: null, conflict: null, cm: null };
       syncLeave();
       const page = el('page');
@@ -6585,6 +6810,8 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     el('leave').title = tr('btnBundledTitle'); el('choose').title = tr('btnLiveTitle');
     el('resizer').title = tr('resizer');
     el('refresh').addEventListener('click', function () { refreshLive(true); });
+    document.addEventListener('pointerdown', noteAction, true);
+    document.addEventListener('keydown', noteAction, true);
     window.addEventListener('focus', function () { if (!loading) refreshLive(); }); // re-read live folder when the tab regains focus
     setInterval(function () { if (Date.now() >= nextPoll) pollLive().finally(function () { nextPoll = Date.now() + pollEvery; }); }, 1000); // a 1 s heartbeat, not a 1 s poll: the next walk is due when nextPoll says so, and pollLive sets pollEvery to twice what the last stamp walk took, so a slow share gets a longer gap instead of a queue of walks
     el('search').addEventListener('input', function (e) { doSearch(e.target.value); });
@@ -6680,8 +6907,8 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
         const parent = path.lastIndexOf('/') === -1 ? '' : path.slice(0, path.lastIndexOf('/'));
         const rr = await moveEntry(liveHandle, kind, path, parent, nn);
         if (rr.error) { toast(rr.error); return; }
-        await refreshLive();
         const renamed = (parent ? parent + '/' : '') + nn;
+        await showChange([parent], kind === 'folder' ? renamed : undefined);
         if (kind === 'file' && shownPage === '/' + path) location.hash = '#' + encodeURIComponent(/\.md$/i.test(nn) ? renamed.slice(0, -3) : '/' + renamed);
         if (kind === 'page' && shownPage === path) location.hash = '#' + encodeURIComponent((parent ? parent + '/' : '') + nn); // the page on screen follows its new name
         return;
@@ -6693,7 +6920,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
         if (!(await askConfirm(tr(kindKey('del', kind, 'Title')).replace('%1', name), risks, 'deleteGo'))) return;
         const rd = await deleteEntry(liveHandle, kind, path);
         if (rd.error) { toast(rd.error); return; }
-        await refreshLive(); // the next scan no longer sees the entry: rows go, and a deleted page on screen reroutes to not-found
+        await showChange([folderOf(path)]); // the folder is listed again without the entry: rows go, and a deleted page on screen reroutes to not-found
         return;
       }
       const page = n.getAttribute('data-new') === 'page';
@@ -6701,7 +6928,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       if (!name) return;
       const r = await createEntry(liveHandle, page, n.getAttribute('data-path') || '', name);
       if (r.error) { toast(r.error); return; }
-      await refreshLive();
+      await showChange([n.getAttribute('data-path') || ''], page ? undefined : r.slug);
       if (page) location.hash = '#' + encodeURIComponent(r.slug);
       else toast(tr('folderCreated'));
     });
@@ -6734,7 +6961,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       if (!(await askConfirm(tr(kindKey('move', ent.kind, 'Title')).replace('%1', escapeHtml(ent.path.split('/').pop())).replace('%2', where), [tr('riskLinks'), tr('riskTab')], 'moveGo'))) return;
       const r = await moveEntry(liveHandle, ent.kind, ent.path, dest);
       if (r.error) { toast(r.error); return; }
-      await refreshLive(); // the rescan puts the moved pages at their new slugs; a page on screen keeps showing
+      await showChange([folderOf(ent.path), dest], ent.kind === 'folder' ? (dest ? dest + '/' : '') + ent.path.split('/').pop() : undefined); // both folders are listed again, so the moved pages show at their new slugs; a page on screen keeps showing
     });
     el('tree').addEventListener('dragend', function () { if (dropEl) { dropEl.classList.remove('dropping'); dropEl = null; } dragEntry = null; });
     el('tocRail').addEventListener('click', tocScroll);
