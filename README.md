@@ -449,6 +449,15 @@ only `data.js` next to it, so put it beside `articles/` and the build script,
 run the build, and open it. It carries `config.js` and `user.css` as they were
 when it was built, so edits to those two files reach it at the next rebuild.
 
+The bundle is minified, then gzip-compressed inside a small loading page. The
+browser decompresses and opens the complete document before the app starts;
+`data.js` stays beside it. Opening the bundle requires native `DecompressionStream`
+support in a current browser. No network download is needed for decompression.
+
+Debug using `index.html` and the source JavaScript files
+before bundling. To rebuild locally, install the build dependency with `npm ci`,
+then run `node bundle.js`. Minification changes only the generated file.
+
 `index-all.html` is generated. CI rebuilds it on `main` after each merge and
 commits the result. Do not edit or commit it yourself.
 

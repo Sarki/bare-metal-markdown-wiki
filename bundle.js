@@ -1,6 +1,8 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { gzipSync } = require('zlib');
+const { minify } = require('html-minifier-terser');
 
 const root = __dirname;
 const out = path.resolve(process.argv[2] || path.join(root, 'index-all.html'));
@@ -24,9 +26,39 @@ function embedFonts(css, cssFile) {
   });
 }
 
-const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
-  .replace(/<link rel="stylesheet" href="([^"]+)">/g, (whole, file) => '<style>' + embedFonts(source(file, '</style'), file) + '</style>')
-  .replace(/<script src="([^"]+)"><\/script>/g, (whole, file) => file === 'data.js' ? whole : '<script>' + source(file, '</script') + '</script>');
+async function loadBundle() {
+  try {
+    if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot decompress the wiki. Use a current browser or open index.html.');
+    const bytes = Uint8Array.from(atob(document.getElementById('wiki-payload').textContent), c => c.charCodeAt(0));
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const html = await new Response(stream).text();
+    document.open();
+    document.write(html);
+    document.close();
+  } catch (error) {
+    document.getElementById('wiki-loading').textContent = 'Could not load the wiki: ' + error.message;
+  }
+}
 
-fs.writeFileSync(out, html);
-console.log('Wrote ' + path.relative(process.cwd(), out) + ' (' + Math.round(html.length / 1024) + ' KB)');
+async function bundle() {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
+    .replace(/<link rel="stylesheet" href="([^"]+)">/g, (whole, file) => '<style>' + embedFonts(source(file, '</style'), file) + '</style>')
+    .replace(/<script src="([^"]+)"><\/script>/g, (whole, file) => file === 'data.js' ? whole : '<script>' + source(file, '</script') + '</script>');
+
+  const minified = await minify(html, {
+    collapseWhitespace: true,
+    conservativeCollapse: true,
+    removeComments: true,
+    minifyCSS: true,
+    minifyJS: true
+  });
+  const payload = gzipSync(minified, { level: 9 }).toString('base64');
+  const loader = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Local Wiki</title></head><body><p id="wiki-loading" role="status">Loading wiki…</p><noscript>Enable JavaScript to load the wiki.</noscript><script id="wiki-payload" type="application/gzip">' + payload + '</script><script>(' + loadBundle.toString() + ')();</script></body></html>';
+  fs.writeFileSync(out, loader);
+  console.log('Wrote ' + path.relative(process.cwd(), out) + ' (' + Buffer.byteLength(loader) + ' bytes)');
+}
+
+bundle().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

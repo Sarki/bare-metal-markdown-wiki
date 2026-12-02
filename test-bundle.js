@@ -3,37 +3,86 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const vm = require('vm');
+const { gunzipSync } = require('zlib');
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bundle-'));
-const out = path.join(tmp, 'index-all.html');
-const read = f => fs.readFileSync(path.join(__dirname, f), 'utf8');
-const indexBefore = read('index.html');
-execFileSync(process.execPath, [path.join(__dirname, 'bundle.js'), out], { stdio: 'inherit' });
-const html = fs.readFileSync(out, 'utf8');
 
-let bad = 0, total = 0;
-function check(name, ok) { total++; if (!ok) { bad++; console.log('FAIL: ' + name); } }
+async function test() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bundle-'));
+  const out = path.join(tmp, 'index-all.html');
+  const read = f => fs.readFileSync(path.join(__dirname, f), 'utf8');
+  const sources = ['index.html', 'app.js', 'config.js', 'style.css', 'user.css'];
+  const before = sources.map(read);
+  execFileSync(process.execPath, [path.join(__dirname, 'bundle.js'), out], { stdio: 'inherit' });
+  const packed = fs.readFileSync(out, 'utf8');
+  function unpack(html) {
+    const payload = html.match(/<script id="wiki-payload" type="application\/gzip">([^<]+)<\/script>/);
+    return payload ? gunzipSync(Buffer.from(payload[1], 'base64')).toString('utf8') : html;
+  }
+  const html = unpack(packed);
 
-const scriptSrcs = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]*)"/g)].map(m => m[1]);
-check('only data.js is loaded by src, got ' + JSON.stringify(scriptSrcs), JSON.stringify(scriptSrcs) === '["data.js"]');
-check('no stylesheet links remain', !/<link\b[^>]*rel="stylesheet"/.test(html));
-check('no katex font file urls remain', !/url\(fonts\//.test(html));
-check('katex fonts are embedded', /url\(data:font\/woff2;base64,/.test(html));
+  let bad = 0, total = 0;
+  function check(name, ok) { total++; if (!ok) { bad++; console.log('FAIL: ' + name); } }
 
-const inlined = ['app.js', 'config.js', 'vendor/markdown-it.min.js', 'vendor/mdit-extras.js', 'vendor/katex/katex.min.js',
-  'vendor/katex/contrib-auto-render.min.js', 'vendor/highlight.min.js', 'vendor/mermaid.min.js', 'vendor/easymde.min.js',
-  'style.css', 'user.css', 'vendor/highlight.css', 'vendor/easymde.min.css'];
-for (const f of inlined) check(f + ' is inlined verbatim', html.includes(read(f)));
+  check('bundle compresses the assembled document by at least half', Buffer.byteLength(packed) < Buffer.byteLength(html) / 2);
 
-check('bundling leaves index.html untouched', read('index.html') === indexBefore);
+  const scriptSrcs = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]*)"/g)].map(m => m[1]);
+  check('only data.js is loaded by src, got ' + JSON.stringify(scriptSrcs), JSON.stringify(scriptSrcs) === '["data.js"]');
+  check('no stylesheet links remain', !/<link\b[^>]*rel="stylesheet"/.test(html));
+  check('no katex font file urls remain', !/url\(fonts\//.test(html));
+  check('katex fonts are embedded', /url\(data:font\/woff2;base64,/.test(html));
 
-const copy = path.join(tmp, 'repo');
-fs.cpSync(__dirname, copy, { recursive: true, filter: f => !f.includes(path.sep + '.git') && !f.endsWith('KaTeX_AMS-Regular.woff2') });
-let missingFont = null;
-try { execFileSync(process.execPath, [path.join(copy, 'bundle.js'), path.join(tmp, 'broken.html')], { stdio: 'pipe' }); }
-catch (e) { missingFont = e.stderr.toString(); }
-check('a font with no file to embed fails the bundle', missingFont !== null && missingFont.includes('KaTeX_AMS-Regular'));
-fs.rmSync(tmp, { recursive: true, force: true });
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]).filter(Boolean);
+  check('all inline scripts parse', scripts.length > 0 && scripts.every(s => { new vm.Script(s); return true; }));
+  check('bundling leaves source files untouched', sources.every((f, i) => read(f) === before[i]));
 
-if (bad) { console.log(bad + ' failed'); process.exit(1); }
-console.log('test-bundle: ' + total + '/' + total + ' passed');
+  const copy = path.join(tmp, 'repo');
+  fs.cpSync(__dirname, copy, { recursive: true, filter: f => !f.includes(path.sep + '.git') && !f.includes(path.sep + 'node_modules') && !f.endsWith('KaTeX_AMS-Regular.woff2') });
+  let missingFont = null;
+  try { execFileSync(process.execPath, [path.join(copy, 'bundle.js'), path.join(tmp, 'broken.html')], { stdio: 'pipe', env: { ...process.env, NODE_PATH: path.join(__dirname, 'node_modules') } }); }
+  catch (e) { missingFont = e.stderr.toString(); }
+  check('a font with no file to embed fails the bundle', missingFont !== null && missingFont.includes('KaTeX_AMS-Regular'));
+  const fixtureHtml = '<!doctype html><html><head><link rel="stylesheet" href="style.css"></head><body>    <div id="result">Hello world</div>    <script src="app.js"></script><script src="data.js"></script></body></html>';
+  const fixtureScript = 'globalThis.result = ' + ' '.repeat(1000) + '"Hello world";';
+  const fixtureCss = 'body { ' + ' '.repeat(1000) + 'color: red; }';
+  fs.writeFileSync(path.join(copy, 'index.html'), fixtureHtml);
+  fs.writeFileSync(path.join(copy, 'app.js'), fixtureScript);
+  fs.writeFileSync(path.join(copy, 'style.css'), fixtureCss);
+  execFileSync(process.execPath, [path.join(copy, 'bundle.js'), out], { stdio: 'inherit', env: { ...process.env, NODE_PATH: path.join(__dirname, 'node_modules') } });
+  const minified = unpack(fs.readFileSync(out, 'utf8'));
+  check('bundle removes unnecessary markup, script and style whitespace', Buffer.byteLength(minified) < Buffer.byteLength(fixtureHtml + fixtureScript + fixtureCss) / 2);
+  const context = {};
+  for (const [, script] of minified.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)) vm.runInNewContext(script, context);
+  check('minified script preserves string contents and execution', context.result === 'Hello world');
+  check('minified markup preserves visible text', minified.includes('>Hello world</div>'));
+  check('minified styles preserve the rule', /body\{color:(?:red|#f00)\}/.test(minified));
+  const loaderScript = [...packed.matchAll(/<script\b(?![^>]*type=)[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('');
+  async function runLoader(payload, decompressor) {
+    const events = [], status = { textContent: '' };
+    const document = {
+      getElementById(id) { return id === 'wiki-payload' ? { textContent: payload } : status; },
+      open() { events.push('open'); },
+      write(text) { events.push(text); },
+      close() { events.push('close'); }
+    };
+    await vm.runInNewContext(loaderScript, { document, Uint8Array, atob, Blob, Response, DecompressionStream: decompressor });
+    return { events, status: status.textContent };
+  }
+  const payload = packed.match(/<script id="wiki-payload" type="application\/gzip">([^<]+)<\/script>/)[1];
+  const loaded = await runLoader(payload, DecompressionStream);
+  check('loader restores the complete document in parser order', loaded.events.length === 3 && loaded.events[0] === 'open' && loaded.events[1] === html && loaded.events[2] === 'close');
+  const unsupported = await runLoader(payload, undefined);
+  check('unsupported browsers get an actionable error', unsupported.events.length === 0 && unsupported.status.includes('open index.html'));
+  const corrupt = await runLoader('broken!', DecompressionStream);
+  check('corrupt payload reports an error without replacing the document', corrupt.events.length === 0 && corrupt.status.startsWith('Could not load the wiki:'));
+  fs.rmSync(tmp, { recursive: true, force: true });
+
+  if (bad) { console.log(bad + ' failed'); process.exit(1); }
+  console.log('test-bundle: ' + total + '/' + total + ' passed');
+
+}
+
+test().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

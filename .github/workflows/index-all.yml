@@ -16,6 +16,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - run: npm ci
       - name: Test
         run: for t in test-app.js test-render.js test-edit.js test-live.js test-bundle.js; do node "$t"; done
 
@@ -34,6 +35,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - run: npm ci
       - name: Rebuild index-all.html and commit it if it changed
         run: |
           node bundle.js
