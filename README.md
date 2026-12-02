@@ -132,22 +132,47 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   the difference between minutes and seconds. The cap is deliberately modest —
   past a dozen or so operations one SMB share starts thrashing and it only
   gets slower
-- The first walk of a folder goes **one layer at a time**, in a fixed order:
-  the folders of a layer are listed (one round-trip each, up to 8 at once)
-  and their folder and page names go on screen straight from the listing;
-  then the files of that layer are statted; only then is the next layer
-  down listed. Until its stat lands a page shows without a date, and a
-  non-`.md` text file is not listed yet. With *All text files* on, the files
-  whose name does not say what they are get sampled last of all, once every
-  folder is listed and every file statted. A page you open while the walk
-  has reads waiting goes to the front of the queue. Inside a layer, the
+- The first walk of a folder is a queue of **single calls to the share**,
+  up to 8 in flight: listing one folder, or statting one file. A folder's
+  folder and page names go on screen straight from its listing, and its
+  subfolders join the queue at once. Among calls of the same standing,
+  listings go before stats, so names arrive before dates. Until its stat
+  lands a page shows without a date, and a non-`.md` text file is not
+  listed yet. With *All text files* on, the files whose name does not say
+  what they are get sampled last of all, once every folder is listed and
+  every file statted, and only while you are not clicking or typing. The
   folder of the page you open, or of the sidebar folder you unfold, goes
-  first together with the path down to it; a deep page still waits for the
-  layers above it. While the walk runs, a folder not reached yet shows empty,
-  a link to a page not reached yet shows as missing, and search covers only
-  what has been read. A first walk that dies half-way takes its layers back
-  and returns to the bundled snapshot; the folder stays remembered. Rescans
-  (the poll, **↻**, tab focus) still land all at once
+  to the front of the queue together with the path
+  down to it and the folders directly inside it; the queue is re-sorted the
+  moment you move, so a deep page waits for one call to come back, not for
+  a folder to finish. While you are clicking or typing, the walk reads only
+  that front part; the rest of the tree is read once a second has passed
+  without a click or a key, and stops again at the next one. A folder whose
+  own files are not all in yet shows greyed with a dot in the sidebar; the
+  mark goes once that folder is read, whether or not the folders inside it
+  are. Calls to the share are served in three ranks: a page you open and a
+  change you make first, the folders near you next, the rest of the walk
+  last. One further call is kept for the first rank, so a page you open
+  does not queue behind the walk's own calls. In a big folder the sidebar
+  is redrawn each time the walk has grown by a tenth, at once for the
+  folder you are in and the way down to it, once more when the part
+  around you is complete, when you move to another folder, when you open
+  the editor, so link completion offers every page listed so far, and
+  when you close it if folders were read meanwhile. A page, file or
+  folder you create, rename, move or delete while the walk runs shows as
+  soon as the folders it touched are listed again, before their files are
+  statted again. A folder you rename or move is read again at once at
+  its new place, with everything in it, without waiting for you to pause;
+  the listings of the folder you are in still go first. A folder you
+  create is read at once too. Any other folder a change touches is listed
+  again by itself, and the folders inside it keep their place in the
+  queue. A file or folder that vanishes between its listing and the next
+  call for it is dropped; any other failure of a listing or a stat ends
+  the walk. While the walk runs, a folder not reached yet shows empty, a
+  link to a page not reached yet shows as missing, and search covers only
+  what has been read. A first walk that dies half-way takes what it showed
+  back and returns to the bundled snapshot; the folder stays remembered.
+  Rescans (the poll, **↻**, tab focus) still land all at once
 - A page **over 1 MB** opens showing its first 1 MB, with a note saying so,
   and has no Edit button: saving a partly loaded page would cut the file
 - The scan **never reads a `.md` file's content**: it stats every file, and the
