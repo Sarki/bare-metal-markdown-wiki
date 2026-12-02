@@ -125,7 +125,7 @@ for (const [from, want] of themeCases) {
 const sidebarFactory = (0, eval)('(function (env) {\n' +
   'let PAGES = env.pages, FILES = env.files, mode = env.mode, showAllText = env.showAllText, sidebarSort = env.sort, activeTag = "", treeOpen = null, shownPage = env.shown || "", landingPage = "", foldersOpen = false, sidebarOrder = env.order;\n' +
   'const liveDirs = env.dirs || [], liveHandle = env.handle || null, editButton = true; const out = {}; function el() { return out; } function markActive() {} function tr(k) { return k; }\n' +
-  [grab('escapeHtml'), grab('titleOf'), grab('taggedSlugs'), grab('sidebarOrderSpecs'), grab('offeredOrders'), grab('shownOrder'), grab('renderSidebar')].join('\n') +
+  [grab('escapeHtml'), grab('titleOf'), grab('taggedSlugs'), grab('sidebarOrderSpecs'), grab('offeredOrders'), grab('shownOrder'), grab('kindKey'), grab('renderSidebar')].join('\n') +
   '\nrenderSidebar(); return out.innerHTML; })');
 function sidebarFor(sort, opts) {
   opts = opts || {};
@@ -167,20 +167,43 @@ function liveSidebar(sort) {
   return sidebarFactory({ pages: pages, files: files, mode: 'live', showAllText: true, sort: sort, order: 'files', handle: { name: 'A' }, dirs: ['Empty', 'Guides'] });
 }
 const inFolders = liveSidebar('name'), byType = liveSidebar('type-grouped');
+function bareSidebar(dirs) { return sidebarFactory({ pages: {}, files: {}, mode: 'live', showAllText: false, sort: 'title', order: 'files', handle: { name: 'A' }, dirs: dirs }); }
+const foldersOnly = bareSidebar(['Guides', 'Notes']), nothingAtAll = bareSidebar([]);
 const liveSidebarCases = [
   ['a page row can be renamed, deleted and dragged', /<span class="trow"><a draggable="true" data-move="page" data-path="Guides\/Basics"[^>]*>Basics\.md<\/a><button[^>]*data-ren="page"[^>]*data-path="Guides\/Basics"/.test(inFolders) && /data-del="page" data-path="Guides\/Basics"/.test(inFolders)],
-  ['a text file row is a plain link', /<\/div><a href="#%2FGuides%2Fdata\.csv" data-slug="\/Guides\/data\.csv">data\.csv<\/a>|<\/span><a href="#%2FGuides%2Fdata\.csv" data-slug="\/Guides\/data\.csv">data\.csv<\/a>/.test(inFolders) && !/data-path="\/Guides\/data\.csv"/.test(inFolders)],
+  ['a text file row can be renamed, deleted and dragged', /<span class="trow"><a draggable="true" data-move="file" data-path="Guides\/data\.csv" href="#%2FGuides%2Fdata\.csv" data-slug="\/Guides\/data\.csv">data\.csv<\/a><button[^>]*data-ren="file" data-path="Guides\/data\.csv" title="renameFile"/.test(inFolders) && /data-del="file" data-path="Guides\/data\.csv" title="delFile"/.test(inFolders)],
   ['an empty folder gets a row with its own buttons', /<details class="grp" data-path="Empty">/.test(inFolders) && /data-new="page" data-path="Empty"/.test(inFolders)],
   ['grouped by type lists both files', /data-slug="Guides\/Basics"/.test(byType) && /data-slug="\/Guides\/data\.csv"/.test(byType)],
   ['grouped by type offers nothing to create, rename, delete or drag', !/data-new|data-ren|data-del|data-move|draggable/.test(byType)],
   ['grouped by type shows no empty folder among the type groups', !/data-path="Empty"/.test(byType)],
+  ['a listed layer that holds only folders shows those folders', /<details class="grp" data-path="Guides"/.test(foldersOnly) && /<details class="grp" data-path="Notes"/.test(foldersOnly) && !/emptyTree/.test(foldersOnly)],
+  ['a folder with no page and no folder says so', /emptyTree/.test(nothingAtAll)],
 ];
 for (const [name, ok] of liveSidebarCases) {
   if (!ok) { bad++; console.log('FAIL: live sidebar ' + name + ':\n  ' + inFolders + '\n  ' + byType); }
 }
+const pageFactory = (0, eval)('(function (env) {\n' +
+  'let PAGES = { Big: env.page }, mode = "live", tocHtml = ""; const editButton = true;\n' +
+  'const crumbs = { html: "", insertAdjacentHTML(where, h) { this.html += h; } };\n' +
+  'const pageEl = { innerHTML: "", insertAdjacentHTML(where, h) { this.innerHTML = h + this.innerHTML; }, querySelector() { return crumbs; } };\n' +
+  'function el(id) { return id === "page" ? pageEl : { innerHTML: "" }; } function tr(k) { return k + " %1 %2"; } function placeToc() {} function crumbHtml() { return ""; }\n' +
+  'function renderMarkdown(t) { return "MD[" + t.length + "]"; } function fixMdLinks() {} function highlightCode() {} function runKaTeX() {} function runMermaid() {} function addCopyButtons() {} function buildToc() {} function renderBacklinks() {}\n' +
+  [grab('escapeHtml'), grab('heavyTextBytes'), grab('renderPage')].join('\n') +
+  '\nrenderPage("Big"); return pageEl.innerHTML + crumbs.html; })');
+const cutPage = pageFactory({ page: { slug: 'Big', title: 'Big', folder: '', content: 'x', fullBytes: 209715200 } });
+const wholePage = pageFactory({ page: { slug: 'Big', title: 'Big', folder: '', content: 'x', fullBytes: 900000 } });
+const pageCases = [
+  ['a page over 1 MB says how much of it is shown', cutPage.indexOf((209715200).toLocaleString()) !== -1 && cutPage.indexOf((1000000).toLocaleString()) !== -1],
+  ['a page over 1 MB has no Edit button', !/data-edit="open"/.test(cutPage)],
+  ['a page under 1 MB has its Edit button and no size note', /data-edit="open"/.test(wholePage) && wholePage.indexOf((900000).toLocaleString()) === -1],
+];
+for (const [name, ok] of pageCases) {
+  if (!ok) { bad++; console.log('FAIL: page ' + name + ':\n  ' + cutPage.replace(/<svg[\s\S]*?<\/svg>/g, '') + '\n  ' + wholePage.replace(/<svg[\s\S]*?<\/svg>/g, '')); }
+}
 const searchFactory = (0, eval)('(function (env) {\n' +
   'let PAGES = env.pages, FILES = env.files, liveHandle = env.root, folderTexts = { folder: null, items: [] };\n' +
   'const WIKI = {}; const els = { searchResults: { innerHTML: "", classList: { add() {}, remove() {} } }, clearSearch: { classList: { toggle() {} } } }; function el(id) { return els[id]; }\n' +
+  'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null;\n' + ['looseStepsMax', 'logStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '\n' +
   [grab('escapeHtml'), grab('markHits'), grab('snippet'), grab('intSetting'), grab('heavyTextBytes'), grab('fileAt'), grab('loadFolderTexts'), grab('doSearch')].join('\n') +
   '\nreturn async function (folder, q) { await loadFolderTexts(folder); doSearch(q); return els.searchResults.innerHTML; }; })');
 function fakeDir(node) {
@@ -209,6 +232,7 @@ for (const [name, folder, want] of searchCases) {
 const builtinWiki = (0, eval)('(function (window) {\n' +
   'let RAW, TEXTRAW, IMAGES, PAGES, STEM, FILES, folderTexts, mode = "bundled", showAllText = false, sidebarSort = "title", activeTag = "", treeOpen = null, shownPage = "", landingPage = "", foldersOpen = false, sidebarOrder = "files";\n' +
   'const els = {}; function el(id) { return els[id] = els[id] || { innerHTML: "", classList: { add() {} } }; } function markActive() {} function placeToc() {} function tr(k) { return k; } const liveDirs = [], liveHandle = null, editButton = true;\n' +
+  'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null;\n' + ['looseStepsMax', 'logStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '\n' +
   ['b64toUtf8', 'loadBundled', 'escapeHtml', 'titleOf', 'parseFrontmatter', 'normalizeParts', 'resolveSlug', 'absPath', 'resolveMdPath', 'buildIndex', 'WIKI_LINK_RE', 'outLinks', 'outsideCode', 'wikiLinks',
    'fixMdLinks', 'taggedSlugs', 'sidebarOrderSpecs', 'offeredOrders', 'shownOrder', 'renderSidebar', 'renderHome', 'renderTags'].map(grab).join('\n') +
   '\nloadBundled(); buildIndex(); renderSidebar(); renderHome(); renderTags();\n' +
@@ -244,9 +268,10 @@ const i18nCases = [ // the interface dictionary: language choice, fallbacks, con
   ['a pack in config.js languages works, missing keys fall back to en', function () { global.WIKI = { language: 'de', languages: { de: { save: 'Speichern' } } }; Object.defineProperty(global, 'navigator', { value: { language: 'de' }, configurable: true }); delete tr.lang; return tr('save') === 'Speichern' && tr.lang === 'de' && tr('cancel') === 'Cancel'; }],
   ['owner pack beats the built-in one', function () { global.WIKI = { language: 'fr', languages: { fr: { save: 'Sauver' } } }; delete tr.lang; return tr('save') === 'Sauver' && tr('cancel') === 'Annuler'; }],
   ['config ui override wins', function () { global.WIKI = { language: 'fr', ui: { save: 'Stocker' } }; delete tr.lang; return tr('save') === 'Stocker' && tr('cancel') === 'Annuler'; }],
-  ['a page rename lists its name as text, never as markup', function () { global.WIKI = { language: 'en' }; delete tr.lang; const risks = renameRisks(true, '<img src=x onerror=alert(1)>'); return risks.length === 1 && risks[0].indexOf('[[&lt;img src=x onerror=alert(1)&gt;]]') !== -1 && risks[0].indexOf('<') === -1; }],
-  ['a folder rename lists the folder and open-tab risks', function () { global.WIKI = { language: 'en' }; delete tr.lang; const risks = renameRisks(false, 'Guides'); return risks.length === 2 && risks[0] === tr('riskRenameFolder') && risks[1] === tr('riskTab'); }],
-  ['a page rename shows a name holding $$, $& or $\' as it is written', function () { global.WIKI = { language: 'en' }; delete tr.lang; return ['Budget$$', 'Q$&A', "it$'s"].every(function (name) { return renameRisks(true, name)[0].indexOf('[[' + escapeHtml(name) + ']]') !== -1; }); }],
+  ['a page rename lists its name as text, never as markup', function () { global.WIKI = { language: 'en' }; delete tr.lang; const risks = renameRisks('page', '<img src=x onerror=alert(1)>'); return risks.length === 1 && risks[0].indexOf('[[&lt;img src=x onerror=alert(1)&gt;]]') !== -1 && risks[0].indexOf('<') === -1; }],
+  ['a folder rename lists the folder and open-tab risks', function () { global.WIKI = { language: 'en' }; delete tr.lang; const risks = renameRisks('folder', 'Guides'); return risks.length === 2 && risks[0] === tr('riskRenameFolder') && risks[1] === tr('riskTab'); }],
+  ['a text file rename warns that links to the file are not rewritten', function () { global.WIKI = { language: 'en' }; delete tr.lang; const risks = renameRisks('file', 'data.csv'); return risks.length === 1 && risks[0] === 'Links pointing at this file are NOT rewritten and may break.'; }],
+  ['a page rename shows a name holding $$, $& or $\' as it is written', function () { global.WIKI = { language: 'en' }; delete tr.lang; return ['Budget$$', 'Q$&A', "it$'s"].every(function (name) { return renameRisks('page', name)[0].indexOf('[[' + escapeHtml(name) + ']]') !== -1; }); }],
   ['the badge menu entries follow the interface language, like their tooltips', function () {
     const els = {}; const el = function (id) { return els[id] || (els[id] = { textContent: '', innerHTML: '', classList: { toggle: function () {}, contains: function () { return false; } } }); };
     const make = (0, eval)('(function (window, el, showDirectoryPicker) { let liveHandle = null, mode = "bundled", editing = null, showAllText = false, sidebarSort = "title";\n' + [grab('syncLeave'), grab('uiDict'), grab('tr'), grab('sidebarOrderSpecs'), grab('offeredOrders'), grab('shownOrder'), grab('fillSortBy'), grab('setMode')].join('\n') + '\nreturn function (m) { liveHandle = m === "live" ? { name: "A" } : null; mode = m; setMode(m); }; })');
@@ -264,7 +289,7 @@ for (const [name, fn] of i18nCases) {
   if (!fn()) { bad++; console.log('FAIL: i18n ' + name); }
 }
 global.WIKI = {}; delete tr.lang;
-const total = builtinCases.length + searchCases.length + sidebarCases.length + liveSidebarCases.length + themeCases.length + schemeCases.length + cases.length + pathCases.length + extCases.length + markCases.length + keyCases.length + i18nCases.length;
+const total = builtinCases.length + searchCases.length + sidebarCases.length + liveSidebarCases.length + pageCases.length + themeCases.length + schemeCases.length + cases.length + pathCases.length + extCases.length + markCases.length + keyCases.length + i18nCases.length;
 if (bad) { console.log(bad + ' failed'); process.exit(1); }
 console.log('test-app: ' + total + '/' + total + ' passed');
 })();
