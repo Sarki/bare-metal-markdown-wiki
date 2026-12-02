@@ -169,8 +169,8 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   queue. A file or folder that vanishes between its listing and the next
   call for it is dropped; any other failure of a listing or a stat ends
   the walk. While the walk runs, a folder not reached yet shows empty, a
-  link to a page not reached yet shows as missing, and search covers only what has been read.
-  A first walk that dies half-way takes what it showed back and returns to
+  link to a page not reached yet shows as missing, and search covers only
+  what has been read. A first walk that dies half-way takes what it showed back and returns to
   the bundled snapshot; the folder stays remembered. Rescans (the poll,
   **↻**, tab focus) still land all at once
 - A page **over 1 MB** opens showing its first 1 MB, with a note saying so,
