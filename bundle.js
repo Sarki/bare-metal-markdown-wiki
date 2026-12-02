@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { gzipSync } = require('zlib');
+const { gzipSync } = require('fflate');
 const { minify } = require('html-minifier-terser');
 
 const root = __dirname;
@@ -52,7 +52,7 @@ async function bundle() {
     minifyCSS: true,
     minifyJS: true
   });
-  const payload = gzipSync(minified, { level: 9 }).toString('base64');
+  const payload = Buffer.from(gzipSync(Buffer.from(minified), { level: 9, mtime: 0 })).toString('base64');
   const loader = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Local Wiki</title></head><body><p id="wiki-loading" role="status">Loading wiki…</p><noscript>Enable JavaScript to load the wiki.</noscript><script id="wiki-payload" type="application/gzip">' + payload + '</script><script>(' + loadBundle.toString() + ')();</script></body></html>';
   fs.writeFileSync(out, loader);
   console.log('Wrote ' + path.relative(process.cwd(), out) + ' (' + Buffer.byteLength(loader) + ' bytes)');

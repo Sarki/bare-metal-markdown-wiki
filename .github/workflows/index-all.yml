@@ -20,9 +20,49 @@ jobs:
       - name: Test
         run: for t in test-app.js test-render.js test-edit.js test-live.js test-bundle.js; do node "$t"; done
 
+  bundle:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [22, 26]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: node bundle.js
+      - run: node -e "const fs = require('fs'); fs.writeFileSync('bundle.sha256', require('crypto').createHash('sha256').update(fs.readFileSync('index-all.html')).digest('hex'));"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle-${{ matrix.os }}-${{ matrix.node }}
+          path: bundle.sha256
+
+  reproducibility:
+    needs: bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bundle-*
+          path: bundles
+      - name: Compare bundle hashes across operating systems and Node.js versions
+        run: |
+          node <<'JS'
+          const fs = require('fs');
+          const hashes = fs.readdirSync('bundles').map(name => fs.readFileSync('bundles/' + name + '/bundle.sha256', 'utf8'));
+          require('assert').strictEqual(hashes.length, 6);
+          require('assert').strictEqual(new Set(hashes).size, 1, 'Bundle output differs across build environments');
+          console.log('All six build environments produced identical bundle bytes');
+          JS
+
   rebuild:
     if: github.event_name == 'push'
-    needs: test
+    needs: [test, reproducibility]
     runs-on: ubuntu-latest
     permissions:
       contents: write

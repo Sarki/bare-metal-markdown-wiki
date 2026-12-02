@@ -462,6 +462,10 @@ support in a current browser. No network download is needed for decompression.
 Debug using `index.html` and the source JavaScript files
 before bundling. To rebuild locally, install the build dependency with `npm ci`,
 then run `node bundle.js`. Minification changes only the generated file.
+The lockfile pins the minifier and JavaScript compressor. Gzip uses a fixed
+timestamp and platform header, so identical source files and locked dependencies
+produce identical bundle bytes across supported operating systems and Node.js
+versions. Use `npm ci` to reproduce the locked dependency versions.
 
 `index-all.html` is generated. CI rebuilds it on `main` after each merge and
 commits the result. Do not edit or commit it yourself.

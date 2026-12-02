@@ -49,7 +49,11 @@ async function test() {
   fs.writeFileSync(path.join(copy, 'app.js'), fixtureScript);
   fs.writeFileSync(path.join(copy, 'style.css'), fixtureCss);
   execFileSync(process.execPath, [path.join(copy, 'bundle.js'), out], { stdio: 'inherit', env: { ...process.env, NODE_PATH: path.join(__dirname, 'node_modules') } });
-  const minified = unpack(fs.readFileSync(out, 'utf8'));
+  const fixtureBundle = fs.readFileSync(out, 'utf8');
+  for (const file of ['index.html', 'app.js', 'style.css']) fs.utimesSync(path.join(copy, file), 123456789, 123456789);
+  execFileSync(process.execPath, [path.join(copy, 'bundle.js'), out], { cwd: tmp, stdio: 'inherit', env: { ...process.env, NODE_PATH: path.join(__dirname, 'node_modules'), TZ: 'Pacific/Honolulu' } });
+  check('identical sources produce identical bytes regardless of file dates, working directory and time zone', fs.readFileSync(out, 'utf8') === fixtureBundle);
+  const minified = unpack(fixtureBundle);
   check('bundle removes unnecessary markup, script and style whitespace', Buffer.byteLength(minified) < Buffer.byteLength(fixtureHtml + fixtureScript + fixtureCss) / 2);
   const context = {};
   for (const [, script] of minified.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)) vm.runInNewContext(script, context);
@@ -69,6 +73,8 @@ async function test() {
     return { events, status: status.textContent };
   }
   const payload = packed.match(/<script id="wiki-payload" type="application\/gzip">([^<]+)<\/script>/)[1];
+  const gzip = Buffer.from(payload, 'base64');
+  check('gzip header has a fixed timestamp and platform', gzip.readUInt32LE(4) === 0 && gzip[9] === 3);
   const loaded = await runLoader(payload, DecompressionStream);
   check('loader restores the complete document in parser order', loaded.events.length === 3 && loaded.events[0] === 'open' && loaded.events[1] === html && loaded.events[2] === 'close');
   const unsupported = await runLoader(payload, undefined);
