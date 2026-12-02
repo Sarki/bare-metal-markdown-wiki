@@ -141,8 +141,8 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   listed yet. With *All text files* on, the files whose name does not say
   what they are get sampled last of all, once every folder is listed and
   every file statted, and only while you are not clicking or typing. The
-  folder of the page you open, or of the sidebar
-  folder you unfold, goes to the front of the queue together with the path
+  folder of the page you open, or of the sidebar folder you unfold, goes
+  to the front of the queue together with the path
   down to it and the folders directly inside it; the queue is re-sorted the
   moment you move, so a deep page waits for one call to come back, not for
   a folder to finish. While you are clicking or typing, the walk reads only
@@ -167,9 +167,9 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   create is read at once too. Any other folder a change touches is listed
   again by itself, and the folders inside it keep their place in the
   queue. A file or folder that vanishes between its listing and the next
-  call for it is dropped; any other failure ends the walk. While the walk
-  runs, a folder not reached yet shows empty, a link to a page not
-  reached yet shows as missing, and search covers only what has been read.
+  call for it is dropped; any other failure of a listing or a stat ends
+  the walk. While the walk runs, a folder not reached yet shows empty, a
+  link to a page not reached yet shows as missing, and search covers only what has been read.
   A first walk that dies half-way takes what it showed back and returns to
   the bundled snapshot; the folder stays remembered. Rescans (the poll,
   **↻**, tab focus) still land all at once
