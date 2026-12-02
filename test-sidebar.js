@@ -53,6 +53,131 @@ async function assertExpander(page, open) {
   assert(shape.solid && Math.abs(shape.x - (open ? 0 : 1)) < 0.01 && Math.abs(shape.y - (open ? 1 : 0)) < 0.01, open ? 'open folder triangle must point down' : 'closed folder triangle must point right');
 }
 
+const shows = function (page, title) { return page.waitForFunction(function (t) { const h = document.querySelector('#page h1'); return h && h.textContent === t; }, title); };
+const settle = function (page) { return page.waitForTimeout(300); };
+const longHeading = 'Configuring the replication topology across availability zones and regions';
+const F0 = '[data-folder="Folder0000"]';
+const link = function (slug) { return 'a[data-slug="' + slug + '"]'; };
+
+const regressionChecks = [
+  ['moving row focus with an arrow key must not open a page', {}, async function (page, wiki) {
+    await page.goto(wiki);
+    await page.locator(F0 + ' .folder-label').click();
+    await page.locator(link('Folder0000/Page000001')).click();
+    await shows(page, 'Page000001');
+    const before = await page.evaluate(function () { return { hash: location.hash, entries: history.length }; });
+    await page.locator('#treeRows').focus();
+    await page.keyboard.press('ArrowUp');
+    await settle(page);
+    const after = await page.evaluate(function () { return { hash: location.hash, entries: history.length }; });
+    if (after.hash !== before.hash) return 'ArrowUp alone went ' + before.hash + ' -> ' + after.hash + ', history ' + before.entries + ' -> ' + after.entries;
+    await page.keyboard.press('Enter');
+    await shows(page, 'Page000000');
+  }],
+  ['typing a letter in the focused tree must not open a page', {}, async function (page, wiki) {
+    await page.goto(wiki + '#Folder0000%2FPage000002');
+    await shows(page, 'Page000002');
+    await page.locator('#treeRows').focus();
+    await page.keyboard.press('p');
+    await settle(page);
+    const hash = await page.evaluate(function () { return location.hash; });
+    if (hash !== '#Folder0000%2FPage000002') return 'typing "p" went to ' + hash;
+  }],
+  ['Escape on a focused sidebar link must still close the drawer', { width: 390, height: 844 }, async function (page, wiki) {
+    await page.goto(wiki + '#Folder0000%2FPage000000');
+    await shows(page, 'Page000000');
+    await page.locator('#menuBtn').click();
+    await page.locator(link('Folder0000/Page000001')).focus();
+    await page.keyboard.press('Escape');
+    if (await page.evaluate(function () { return document.body.classList.contains('nav-open'); })) return 'drawer still open after Escape';
+  }],
+  ['the search shortcut must still work from a focused sidebar link', {}, async function (page, wiki) {
+    await page.goto(wiki + '#Folder0000%2FPage000000');
+    await shows(page, 'Page000000');
+    await page.locator(link('Folder0000/Page000001')).focus();
+    await page.keyboard.press(await page.evaluate(function () { return /Mac|iPhone|iPad/.test(navigator.platform); }) ? 'Meta+k' : 'Control+k');
+    const focused = await page.evaluate(function () { return document.activeElement.id; });
+    if (focused !== 'search') return 'focus is on "' + focused + '", not the search box';
+  }],
+  ['a hand-closed folder holding the last clicked row must stay closed across a rebuild', {}, async function (page, wiki) {
+    await page.goto(wiki);
+    await page.locator(F0 + ' .folder-label').click();
+    await page.locator(link('Folder0000/Page000000')).click();
+    await shows(page, 'Page000000');
+    await page.locator(F0 + ' .folder-label').click();
+    await page.waitForSelector(F0 + '[aria-expanded="false"]');
+    await page.selectOption('#sortBy', 'name');
+    await settle(page);
+    if (await page.locator(F0).getAttribute('aria-expanded') !== 'false') return 'Folder0000 reopened after the re-sort';
+  }],
+  ['a hand-closed folder must stay closed when the page with a focused contents row is left', {}, async function (page, wiki) {
+    await page.goto(wiki);
+    await page.locator(F0 + ' .folder-label').click();
+    await page.locator(link('Folder0000/Page000000')).click();
+    await shows(page, 'Page000000');
+    await page.locator('#tree .toclink').click();
+    await page.locator(F0 + ' .folder-label').click();
+    await page.waitForSelector(F0 + '[aria-expanded="false"]');
+    await page.evaluate(function () { location.hash = '#Folder0001%2FPage000100'; });
+    await shows(page, 'Page000100');
+    await settle(page);
+    if (await page.locator(F0).getAttribute('aria-expanded') !== 'false') return 'Folder0000 reopened after navigating away';
+  }],
+  ['an empty wiki must say so in the sidebar', {}, async function (page, wiki, emptyWiki) {
+    await page.goto(emptyWiki);
+    await page.waitForSelector('#treeRows', { state: 'attached' });
+    await settle(page);
+    const text = await page.locator('#tree').innerText();
+    if (!/No pages|Aucune page/.test(text)) return 'sidebar text is ' + JSON.stringify(text);
+  }],
+  ['a truncated contents row must carry its full text as a tooltip', {}, async function (page, wiki) {
+    await page.goto(wiki + '#Folder0000%2FPage000000');
+    await page.waitForSelector('#tree .toclink');
+    const row = await page.locator('#tree .toclink').evaluate(function (a) { return { cut: a.scrollWidth > a.clientWidth, tip: a.title || a.closest('.wb-title').title || a.closest('.wb-row').title }; });
+    if (!row.cut) return 'the contents row is not truncated, so this check proves nothing';
+    if (row.tip !== longHeading) return 'heading is cut off and its tooltip is ' + JSON.stringify(row.tip);
+  }],
+  ['the tree grid must have an accessible name', {}, async function (page, wiki) {
+    await page.goto(wiki);
+    await page.waitForSelector('#treeRows[role="treegrid"]');
+    if (!await page.locator('#treeRows').evaluate(function (e) { return e.getAttribute('aria-label') || e.getAttribute('aria-labelledby'); })) return 'role="treegrid" without aria-label or aria-labelledby';
+  }],
+  ['a 320 x 256 viewport (1280 x 1024 at 400 %) must leave at least two tree rows', { width: 320, height: 256 }, async function (page, wiki) {
+    await page.goto(wiki + '#Folder0000%2FPage000000');
+    await shows(page, 'Page000000');
+    await page.locator('#menuBtn').click();
+    await settle(page);
+    const size = await page.evaluate(function () { return { rows: document.getElementById('treeRows').clientHeight, sidebar: document.getElementById('sidebar').clientHeight, scrolls: getComputedStyle(document.getElementById('sidebar')).overflowY }; });
+    if (size.rows < 68) return 'tree is ' + size.rows + ' px tall in a ' + size.sidebar + ' px drawer whose overflow is ' + size.scrolls;
+  }]
+];
+
+async function runRegressionChecks(browser, tmp) {
+  function site(name, pages) {
+    const dir = path.join(tmp, name); fs.mkdirSync(dir);
+    for (const file of ['index.html', 'app.js', 'config.js', 'style.css', 'user.css']) fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
+    fs.appendFileSync(path.join(dir, 'config.js'), '\nWIKI.tocSide="left";WIKI.foldersOpen=false;');
+    fs.symlinkSync(path.join(__dirname, 'vendor'), path.join(dir, 'vendor'), 'dir');
+    fs.writeFileSync(path.join(dir, 'data.js'), 'window.PAGES_BUNDLED=' + JSON.stringify(pages.map(function (p) { return { slug: p[0], mtime: 1, content: Buffer.from(p[1]).toString('base64') }; })) + ';window.IMAGES_BUNDLED={};');
+    return pathToFileURL(path.join(dir, 'index.html')).href;
+  }
+  const wiki = site('regressions', [0, 1, 2, 100, 101, 102].map(function (i) {
+    const name = 'Page' + String(i).padStart(6, '0');
+    return ['Folder' + String(Math.floor(i / 100)).padStart(4, '0') + '/' + name, '# ' + name + '\n\n## ' + longHeading + '\n\nBody'];
+  }));
+  const emptyWiki = site('empty', []);
+  const defects = [];
+  for (const [name, opts, run] of regressionChecks) {
+    const page = await browser.newPage({ viewport: { width: opts.width || 1280, height: opts.height || 800 } });
+    page.setDefaultTimeout(5000);
+    let verdict;
+    try { verdict = await run(page, wiki, emptyWiki); } catch (error) { verdict = 'check could not finish: ' + error.message.split('\n')[0]; }
+    if (verdict) defects.push(name + ': ' + verdict);
+    await page.close();
+  }
+  assert.equal(defects.length, 0, defects.join('\n'));
+}
+
 async function main() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wiki-sidebar-'));
   const browser = await chromium.launch({ args: ['--allow-file-access-from-files'] });
@@ -138,6 +263,7 @@ async function main() {
     await page.locator('[data-del="page"][data-path="Empty/Renamed"]').click();
     await page.locator('.modal-card .btn--red').click();
     await page.waitForFunction(function () { return !window.testFiles.Empty['Renamed.md']; });
+    await page.waitForSelector('a[data-slug="Empty/Renamed"]', { state: 'detached' });
     await page.locator('#allText').check();
     await page.waitForFunction(function () { return !document.getElementById('refresh').classList.contains('scanning'); });
     await page.waitForSelector('a[data-slug="/Guides/notes.txt"]');
@@ -148,6 +274,7 @@ async function main() {
     await page.locator('[data-del="file"][data-path="Guides/renamed.txt"]').click();
     await page.locator('.modal-card [data-act="1"]').click();
     await page.waitForFunction(function () { return !testFiles.Guides['renamed.txt']; });
+    await page.waitForSelector('a[data-slug="/Guides/renamed.txt"]', { state: 'detached' });
     await page.selectOption('#sortBy', 'type-grouped');
     await page.waitForFunction(function () { return !!document.querySelector('[data-folder=".md"]'); });
     assert.equal(await page.locator('#tree [data-new],#tree [data-ren],#tree [data-del],#tree [draggable="true"]').count(), 0, 'type groups must not expose filesystem mutations');
@@ -175,12 +302,22 @@ async function main() {
     await page.locator('[data-del="folder"][data-path="Renamed folder"]').click();
     await page.locator('.modal-card [data-act="1"]').click();
     await page.waitForFunction(function () { return !testFiles['Renamed folder']; });
+    await page.waitForSelector('[data-folder="Renamed folder"]', { state: 'detached' });
     await page.locator('a[data-slug="Guides/A"]').click();
+    await page.waitForFunction(function () { return document.querySelector('#page h1').textContent === 'Zed'; });
+    const entriesBeforeKeys = await page.evaluate(function () { return history.length; });
     await page.locator('#treeRows').focus();
     await page.keyboard.press('Control+Home');
-    await page.waitForFunction(function () { return document.querySelector('#page h1').textContent === 'Live home'; });
-    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('h');
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('#page h1').textContent(), 'Zed', 'moving keyboard focus must not open a page');
+    assert.equal(await page.evaluate(function () { return history.length; }), entriesBeforeKeys, 'moving keyboard focus must not add history entries');
     assert(await page.locator('#treeRows').getAttribute('aria-activedescendant'), 'tree keyboard focus must be exposed');
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(function () { return document.querySelector('#page h1').textContent === 'Live home'; });
     const headings = Array.from({ length: 80 }, function (_, i) { return '## Section' + i + '\n\n' + 'text '.repeat(100); }).join('\n\n');
     fs.writeFileSync(path.join(tmp, 'data.js'), 'window.PAGES_BUNDLED=' + JSON.stringify([{ slug: 'home', mtime: 1, content: Buffer.from('# Home\n\n' + headings).toString('base64') }]) + ';window.IMAGES_BUNDLED={};');
     await page.goto('about:blank');
@@ -217,6 +354,7 @@ async function main() {
     assert.equal(await page.locator('template#wunderbaum-license').count(), 1);
     assert.equal(remoteRequests.length, 0, remoteRequests.join('\n'));
     assert.equal(errors.length, 0, errors.join('\n'));
+    await runRegressionChecks(browser, tmp);
     console.log('test-sidebar: standalone virtualization, navigation, contents, sorting, tags, folder state, mobile, editing, create/rename/delete, drag/drop and keyboard passed');
   } finally {
     await browser.close();

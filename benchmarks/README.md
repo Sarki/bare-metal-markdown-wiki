@@ -38,7 +38,7 @@ The two-animation-frame measurement in the raw results is around 33 ms for both 
 
 Validation checked that both trees displayed data, Wunderbaum contained the final fixture page, navigation activated a page and expansion opened the intended folder. A separate browser preview contained all 10,100 nodes, displayed folder expanders without an icon font, expanded to show page labels, and made zero resource requests. Both benchmark scripts passed `node --check`. The saved sample count, finite timings, exact extracted sidebar functions, standalone protocol and absence of resource requests were checked separately.
 
-The production application is unchanged. The next step, if integrating Wunderbaum, is to connect its retained tree to live scan updates and existing actions, then measure the complete application with a representative real folder.
+This comparison predates the integration. The application now uses Wunderbaum; its measurements are under [Integrated application verification](#integrated-application-verification).
 
 ## Reproduce
 

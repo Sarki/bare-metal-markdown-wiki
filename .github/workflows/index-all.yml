@@ -17,8 +17,9 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - name: Test
-        run: for t in test-app.js test-render.js test-edit.js test-live.js test-bundle.js; do node "$t"; done
+        run: for t in test-app.js test-render.js test-edit.js test-live.js test-bundle.js test-sidebar.js; do node "$t"; done
 
   bundle:
     strategy:

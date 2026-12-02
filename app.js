@@ -75,7 +75,7 @@
   let liveStamp = '';
   let editing = null;
   let treeOpen = null;         // folders the user opened/closed by hand (path -> bool); survives every sidebar redraw
-  let sidebarTree = null, sidebarState = null, sidebarReady = false, sidebarFolders = [], sidebarPage = null, sidebarToc = '';
+  let sidebarTree = null, sidebarState = null, sidebarReady = false, sidebarSyncing = false, sidebarFolders = [], sidebarPage = null, sidebarToc = '';
   let shownPage = '';
   let loading = null;
   let liveWarned = false;       // the read-from-disk warning rides the first live activation of the page load, once
@@ -115,7 +115,7 @@
         resizer: 'Drag to resize the sidebar',
         linkedFrom: 'Linked from', notFound: 'Not found', noPageAt: 'No page at',
         home: 'Home', recent: 'Recent', allPages: 'All pages', tagPrefix: 'Tagged: ', noPages: 'No pages yet. Add <code>.md</code> files to <code>articles/</code> and run the build, or use',
-        emptyTree: 'No pages.', folderUnread: 'Not read yet', notScanned: 'not scanned yet', loadingFolder: 'Reading your folder\u2026 this can take a while on a network drive.', liveWarning: 'Pages are read straight from the folder when you open them: expect a moment of delay on a slow drive. Titles, tags and search answer from the last build \u2014 run the build script (or open the page) to refresh them.',
+        emptyTree: 'No pages.', treeLabel: 'Pages', folderUnread: 'Not read yet', notScanned: 'not scanned yet', loadingFolder: 'Reading your folder\u2026 this can take a while on a network drive.', liveWarning: 'Pages are read straight from the folder when you open them: expect a moment of delay on a slow drive. Titles, tags and search answer from the last build \u2014 run the build script (or open the page) to refresh them.',
         copyCode: 'Copy code snippet', noResults: '\u2014 no results \u2014',
         matchesNote: '%1 matches &mdash; showing the first %2. Edit <code>maxResults</code> in config.js to see more.',
         edit: 'Edit', newPage: 'New page', newFolder: 'New folder',
@@ -167,7 +167,7 @@
         resizer: 'Faire glisser pour redimensionner la barre lat\u00e9rale',
         linkedFrom: 'Li\u00e9 depuis', notFound: 'Introuvable', noPageAt: 'Aucune page \u00e0',
         home: 'Accueil', recent: 'R\u00e9cents', allPages: 'Toutes les pages', tagPrefix: 'Tag\u00e9 : ', noPages: 'Aucune page pour l\u2019instant. Ajoutez des fichiers <code>.md</code> dans <code>articles/</code> et lancez le build, ou utilisez',
-        emptyTree: 'Aucune page.', folderUnread: 'Pas encore lu', notScanned: 'pas encore explor\u00e9', loadingFolder: 'Lecture de votre dossier\u2026 cela peut \u00eatre long sur un lecteur r\u00e9seau.', liveWarning: 'Les pages sont lues sur le disque quand vous les ouvrez : comptez un court d\u00e9lai sur un lecteur lent. Titres, tags et recherche r\u00e9pondent avec la derni\u00e8re compilation \u2014 lancez le script de build (ou ouvrez la page) pour les rafra\u00eechir.',
+        emptyTree: 'Aucune page.', treeLabel: 'Pages', folderUnread: 'Pas encore lu', notScanned: 'pas encore explor\u00e9', loadingFolder: 'Lecture de votre dossier\u2026 cela peut \u00eatre long sur un lecteur r\u00e9seau.', liveWarning: 'Les pages sont lues sur le disque quand vous les ouvrez : comptez un court d\u00e9lai sur un lecteur lent. Titres, tags et recherche r\u00e9pondent avec la derni\u00e8re compilation \u2014 lancez le script de build (ou ouvrez la page) pour les rafra\u00eechir.',
         copyCode: 'Copier le code', noResults: '\u2014 aucun r\u00e9sultat \u2014',
         matchesNote: '%1 r\u00e9sultats \u2014 voici les %2 premiers. Modifiez <code>maxResults</code> dans config.js pour en voir plus.',
         edit: 'Modifier', newPage: 'Nouvelle page', newFolder: 'Nouveau dossier',
@@ -706,7 +706,7 @@
     const changed = !sidebarState || state.some(function (value, i) { return value !== sidebarState[i]; });
     if (!sidebarTree) {
       const source = sidebarSource();
-      el('tree').innerHTML = '<div id="treeActions" class="side-new">' + source.buttons + '</div><div id="treeRows"></div>';
+      el('tree').innerHTML = '<div id="treeActions" class="side-new">' + source.buttons + '</div><div id="treeEmpty" class="empty"' + (source.children.length ? ' hidden' : '') + '>' + escapeHtml(tr('emptyTree')) + '</div><div id="treeRows"></div>';
       sidebarTree = new mar10.Wunderbaum({
         element: el('treeRows'), source: source.children, rowHeightPx: 34, debugLevel: 1,
         emptyChildListExpandable: true, scrollIntoViewOnExpandClick: false,
@@ -718,13 +718,14 @@
           if (e.node.data.folder && e.info.region !== 'expander') { e.node.setExpanded(!e.node.expanded); return false; }
         },
         dblclick: function () { return false; },
-        activate: function (e) { if (e.event) openSidebarNode(e.node); },
+        activate: function (e) { if (e.event && e.event.type === 'click') openSidebarNode(e.node); },
         keydown: function (e) {
-          if (e.event.target.closest('a,button')) { e.event.stopPropagation(); return false; }
+          if (e.event.target.closest('a,button')) return false;
           if (e.event.key === 'Enter' && e.node && !e.node.data.folder) { openSidebarNode(e.node); e.event.preventDefault(); return false; }
         },
-        expand: function (e) { if (e.node.data.folder) sidebarExpanded(e.node.data.path, e.flag); }
+        expand: function (e) { if (e.node.data.folder && !sidebarSyncing) sidebarExpanded(e.node.data.path, e.flag); }
       });
+      el('treeRows').setAttribute('aria-label', tr('treeLabel'));
       sidebarState = state;
       sidebarTree.ready.then(function () { sidebarReady = true; sidebarTree.visit(function (node) { if (node.data.folder) sidebarFolders.push(node); }); renderSidebar(); }).catch(function (error) { toast(error.message); });
       return;
@@ -733,40 +734,45 @@
     const scroll = sidebarTree.element.scrollTop;
     const focus = sidebarTree.focusNode && sidebarTree.focusNode.key;
     sidebarTree.enableUpdate(false);
-    if (changed) {
-      const source = sidebarSource();
-      sidebarTree.root.removeChildren();
-      sidebarTree.root.addChildren(source.children);
-      sidebarFolders = [];
-      sidebarTree.visit(function (node) { if (node.data.folder) sidebarFolders.push(node); });
-      el('treeActions').innerHTML = source.buttons;
-      sidebarState = state;
-      sidebarPage = null; sidebarToc = '';
-      const focused = focus && sidebarTree.findKey(focus);
-      if (focused) focused.setFocus();
-    }
-    const shown = shownPage || (landingPage && PAGES[landingPage] ? landingPage : '');
-    const node = sidebarTree.findKey('entry:' + shown);
-    const chain = node ? node.getParentList(false, false).filter(function (parent) { return parent.data.folder; }).map(function (parent) { return parent.data.path; }) : [];
-    sidebarFolders.forEach(function (folder) {
-      const path = folder.data.path;
-      const open = treeOpen && path in treeOpen ? treeOpen[path] : chain.length ? chain.indexOf(path) !== -1 : foldersOpen;
-      folder.setExpanded(open, { noEvents: true });
-    });
-    const toc = shownPage && (tocSide === 'left' || narrowMq.matches) ? tocHtml : '';
-    if (sidebarPage !== node || sidebarToc !== toc) {
-      if (sidebarPage) sidebarPage.removeChildren();
-      if (node && toc) {
-        const box = document.createElement('div'); box.innerHTML = toc;
-        node.addChildren(Array.from(box.querySelectorAll('a')).map(function (a, i) {
-          return { key: 'heading:' + i, title: a.textContent, icon: false, heading: a.getAttribute('href').slice(1), html: a.outerHTML, classes: 'page-toc toc-row' };
-        }));
-        node.setExpanded(true, { noEvents: true });
+    sidebarSyncing = true;
+    try {
+      if (changed) {
+        const source = sidebarSource();
+        sidebarTree.root.removeChildren();
+        sidebarTree.root.addChildren(source.children);
+        sidebarFolders = [];
+        sidebarTree.visit(function (node) { if (node.data.folder) sidebarFolders.push(node); });
+        el('treeActions').innerHTML = source.buttons;
+        el('treeEmpty').hidden = source.children.length > 0;
+        sidebarState = state;
+        sidebarPage = null; sidebarToc = '';
+        const focused = focus && sidebarTree.findKey(focus);
+        if (focused) focused.setFocus();
       }
-      sidebarPage = node; sidebarToc = toc;
+      const shown = shownPage || (landingPage && PAGES[landingPage] ? landingPage : '');
+      const node = sidebarTree.findKey('entry:' + shown);
+      const toc = shownPage && (tocSide === 'left' || narrowMq.matches) ? tocHtml : '';
+      if (sidebarPage !== node || sidebarToc !== toc) {
+        if (sidebarPage) sidebarPage.removeChildren();
+        if (node && toc) {
+          const box = document.createElement('div'); box.innerHTML = toc;
+          node.addChildren(Array.from(box.querySelectorAll('a')).map(function (a, i) {
+            return { key: 'heading:' + i, title: a.textContent, tooltip: a.textContent, icon: false, heading: a.getAttribute('href').slice(1), html: a.outerHTML, classes: 'page-toc toc-row' };
+          }));
+          node.setExpanded(true, { noEvents: true });
+        }
+        sidebarPage = node; sidebarToc = toc;
+      }
+      const chain = node ? node.getParentList(false, false).filter(function (parent) { return parent.data.folder; }).map(function (parent) { return parent.data.path; }) : [];
+      sidebarFolders.forEach(function (folder) {
+        const path = folder.data.path;
+        const open = treeOpen && path in treeOpen ? treeOpen[path] : chain.length ? chain.indexOf(path) !== -1 : foldersOpen;
+        folder.setExpanded(open, { noEvents: true });
+      });
+    } finally {
+      sidebarSyncing = false;
+      sidebarTree.enableUpdate(true);
     }
-    sidebarTree.enableUpdate(true);
-    sidebarTree.update('structure', { immediate: true });
     sidebarTree.element.scrollTop = scroll;
     markActive();
   }
