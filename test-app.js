@@ -212,10 +212,10 @@ for (const [name, ok] of pageCases) {
   if (!ok) { bad++; console.log('FAIL: page ' + name + ':\n  ' + cutPage.replace(/<svg[\s\S]*?<\/svg>/g, '') + '\n  ' + wholePage.replace(/<svg[\s\S]*?<\/svg>/g, '')); }
 }
 const searchFactory = (0, eval)('(function (env) {\n' +
-  'let PAGES = env.pages, FILES = env.files, liveHandle = env.root, folderTexts = { folder: null, items: [] };\n' +
-  'const WIKI = {}; const els = { searchResults: { innerHTML: "", classList: { add() {}, remove() {} } }, clearSearch: { classList: { toggle() {} } } }; function el(id) { return els[id]; }\n' +
+  'let PAGES = env.pages, FILES = env.files, liveHandle = env.root, folderTexts = { folder: null, items: [] }, lastAction = 0;\n' +
+  'const WIKI = {}; const els = { searchResults: { innerHTML: "", classList: { add() {}, remove() {}, contains() { return true; } } }, clearSearch: { classList: { toggle() {} } } }; function el(id) { return els[id]; }\n' +
   'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null;\n' + ['looseStepsMax', 'logStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '\n' +
-  [grab('escapeHtml'), grab('markHits'), grab('snippet'), grab('intSetting'), grab('heavyTextBytes'), grab('fileAt'), grab('loadFolderTexts'), grab('doSearch')].join('\n') +
+  [grab('escapeHtml'), grab('markHits'), grab('snippet'), grab('intSetting'), grab('heavyTextBytes'), grab('fileAt'), grab('idleAfterMs'), grab('idleIn'), grab('idleWork'), grab('loadFolderTexts'), grab('doSearch')].join('\n') +
   '\nreturn async function (folder, q) { await loadFolderTexts(folder); doSearch(q); return els.searchResults.innerHTML; }; })');
 function fakeDir(node) {
   return {
@@ -239,6 +239,58 @@ const searchCases = [
 for (const [name, folder, want] of searchCases) {
   const got = await searchIn(folder, 'needle');
   if (got !== want) { bad++; console.log('FAIL: search ' + name + ': got ' + got + ', want ' + want); }
+}
+const idleSearchFactory = (0, eval)('(function (env) {\n' +
+  'let PAGES = env.pages, FILES = env.files, liveHandle = env.root, folderTexts = { folder: null, items: [] }, lastAction = 0;\n' +
+  'function classes(on) { const s = new Set(on); return { add(c) { s.add(c); }, remove(c) { s.delete(c); }, contains(c) { return s.has(c); }, toggle(c, v) { if (v === undefined ? !s.has(c) : v) s.add(c); else s.delete(c); } }; }\n' +
+  'const box = { classList: classes(["hidden"]), html: "", rebuilt: 0 };\n' +
+  'Object.defineProperty(box, "innerHTML", { get() { return box.html; }, set(v) { box.html = v; box.rebuilt++; } });\n' +
+  'const WIKI = {}, els = { searchResults: box, clearSearch: { classList: classes([]) }, search: { value: "" } };\n' +
+  'function el(id) { return els[id]; } function tr(k) { return k; }\n' +
+  'const setTimeout = function (work) { env.timers.push(work); return 0; };\n' +
+  'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null;\n' +
+  ['looseStepsMax', 'logStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote', 'escapeHtml', 'markHits', 'snippet', 'intSetting', 'heavyTextBytes', 'fileAt', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'loadFolderTexts', 'doSearch'].map(grab).join('\n') +
+  '\nreturn {\n' +
+  '  showPageIn(folder) { noteAction(); return loadFolderTexts(folder); },\n' + // the click that opens a page, and what showPage starts for its folder (app.js showPage, last lines)
+  '  type(q) { noteAction(); els.search.value = q; doSearch(q); },\n' + // keydown, then the search box input listener
+  '  pause() { lastAction = 0; env.timers.splice(0).forEach(function (work) { work(); }); },\n' +
+  '  get rebuilt() { return box.rebuilt; },\n' +
+  '  get indexed() { return folderTexts.items.map(function (item) { return item.key; }).join(); },\n' +
+  '  get panel() { return els.searchResults.classList.contains("hidden") ? "(closed)" : els.searchResults.innerHTML; }\n' +
+  '}; })');
+
+async function settleSearch() { for (let i = 0; i < 30; i++) await new Promise(function (r) { setImmediate(r); }); }
+{
+  const disk = { Guides: { 'notes.txt': 'a needle here' } };
+  const files = { '/Guides/notes.txt': { key: '/Guides/notes.txt', path: 'Guides/notes.txt', folder: 'Guides', name: 'notes.txt' } };
+  const pages = { 'Guides/Intro': { slug: 'Guides/Intro', title: 'Intro', folder: 'Guides', haystack: 'intro words', plain: 'intro words' } };
+  const app = idleSearchFactory({ pages: pages, files: files, root: fakeDir(disk), timers: [] });
+  const late = [];
+  const indexing = app.showPageIn('Guides'); await settleSearch(); // the user opens Guides/Intro
+  app.type('needle'); await settleSearch(); // and searches straight away
+  if (app.indexed !== '') late.push('setup: the sibling file was indexed while the user was active: ' + app.indexed);
+  if (app.panel.indexOf('noResults') === -1) late.push('setup: panel while typing: ' + app.panel);
+  app.pause(); await indexing; await settleSearch(); // the user stops and looks at the results
+  if (app.indexed !== '/Guides/notes.txt') late.push('setup: after the pause the index holds: ' + app.indexed);
+  if (app.panel.indexOf('#%2FGuides%2Fnotes.txt') === -1) late.push('the open result panel never got the sibling file hit; it still shows: ' + app.panel);
+  if (late.length) { bad++; console.log('FAIL: a search typed before the sibling text files were indexed shows their hits once the index arrives\n  ' + late.join('\n  ')); }
+}
+{
+  const disk = { Guides: { 'notes.txt': 'nothing relevant' } };
+  const files = { '/Guides/notes.txt': { key: '/Guides/notes.txt', path: 'Guides/notes.txt', folder: 'Guides', name: 'notes.txt' } };
+  const hit = function (folder, title) { return { slug: folder + '/' + title, title: title, folder: folder, haystack: 'needle ' + title, plain: 'needle ' + title }; };
+  const pages = { 'Guides/Intro': hit('Guides', 'Intro'), 'Ref/Api': hit('Ref', 'Api') };
+  const app = idleSearchFactory({ pages: pages, files: files, root: fakeDir(disk), timers: [] });
+  const kept = [];
+  await app.showPageIn(''); app.type('needle'); await settleSearch();
+  const typed = app.rebuilt;
+  await app.showPageIn('Ref'); await settleSearch(); // Enter on the Ref / Api hit: a folder with no text files
+  if (app.rebuilt !== typed) kept.push('opening a hit in a folder with no text files rebuilt the panel ' + (app.rebuilt - typed) + ' time(s)');
+  const indexing = app.showPageIn('Guides'); await settleSearch(); // Enter on Guides / Intro: its sibling file holds no hit
+  app.pause(); await indexing; await settleSearch();
+  if (app.indexed !== '/Guides/notes.txt') kept.push('setup: after the pause the index holds: ' + app.indexed);
+  if (app.rebuilt !== typed) kept.push('indexing a sibling file with no hit rebuilt the panel ' + (app.rebuilt - typed) + ' time(s)');
+  if (kept.length) { bad++; console.log('FAIL: opening a search hit, or indexing a file without one, leaves the open result panel and its focus alone\n  ' + kept.join('\n  ')); }
 }
 const builtinWiki = (0, eval)('(function (window) {\n' +
   'let RAW, TEXTRAW, IMAGES, PAGES, STEM, FILES, folderTexts, mode = "bundled", showAllText = false, sidebarSort = "title", activeTag = "", treeOpen = null, shownPage = "", landingPage = "", foldersOpen = false, sidebarOrder = "files";\n' +

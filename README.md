@@ -143,20 +143,22 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   gets slower
 - The first walk of a folder is a queue of **single calls to the share**,
   up to 8 in flight: listing one folder, or statting one file. A folder's
-  folder and page names go on screen straight from its listing, and its
+  folder, page and known text-file names go on screen straight from its listing, and its
   subfolders join the queue at once. Among calls of the same standing,
   listings go before stats, so names arrive before dates. Until its stat
-  lands a page shows without a date, and a non-`.md` text file is not
-  listed yet. With *All text files* on, the files whose name does not say
+  lands a page or text file shows without a date. Background metadata
+  checks wait until one second after the last click, key, wheel or touch scroll,
+  including checks for the folder you are browsing. With *All text files* on, the files whose name does not say
   what they are get sampled last of all, once every folder is listed and
   every file statted, and only while you are not clicking or typing. The
   folder of the page you open, or of the sidebar folder you unfold, goes
   to the front of the queue together with the path
   down to it and the folders directly inside it; the queue is re-sorted the
   moment you move, so a deep page waits for one call to come back, not for
-  a folder to finish. While you are clicking or typing, the walk reads only
-  that front part; the rest of the tree is read once a second has passed
-  without a click or a key, and stops again at the next one. A folder whose
+  a folder to finish. While you are active, the walk lists only
+  that front part; metadata and the rest of the tree wait for idle time.
+  Background checks pause again when activity resumes; calls already in
+  flight can finish. A folder whose
   own files are not all in yet shows greyed with a dot in the sidebar; the
   mark goes once that folder is read, whether or not the folders inside it
   are. Calls to the share are served in three ranks: a page you open and a
@@ -181,7 +183,12 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   link to a page not reached yet shows as missing, and search covers only
   what has been read. A first walk that dies half-way takes what it showed
   back and returns to the bundled snapshot; the folder stays remembered.
-  Rescans (the poll, **↻**, tab focus) still land all at once
+  Rescans (the poll, **↻**, tab focus) still land all at once, with metadata
+  deferred until idle; the rescan after a page, file or folder you create,
+  rename, move or delete does not wait. A poll skipped because you were active
+  runs at the next idle second. Periodic editor change checks and text-file
+  reads for search also wait for idle, and an open search redraws when they
+  finish; explicit opening, editing and saving stay immediate
 - A page **over 1 MB** opens showing its first 1 MB, with a note saying so,
   and has no Edit button: saving a partly loaded page would cut the file
 - The scan **never reads a `.md` file's content**: it stats every file, and the
@@ -226,16 +233,25 @@ In live mode the sidebar has an **All text files** checkbox. With it on, the
 wiki also lists every other text file in the folder (`.txt`, `.js`, `.json`,
 `.csv`, …) and opens it as highlighted source. The file name decides first:
 a known text extension (`.txt`, `.log`, `.csv`, `.json`, `.xml`, `.sql`,
-`.svg`, source code, …) is listed for the cost of one stat, and images and
+`.svg`, source code, …) is listed straight from its directory entry, and images and
 known binary types (`.zip`, `.pdf`, Office files, media, …) are left out
-without being touched. Only a file whose extension says nothing is read: it
-counts as text when its first 4 KB contain no NUL byte and are valid UTF-8,
-checked the first time and again whenever its time or size changes; the
-background poll only stats. A binary file wearing a text extension is
-therefore listed, and shows as garbage. Files
+without being touched. For an unknown extension, the first file sampled
+counts as text when its first 4 KB contain no NUL byte and are valid UTF-8.
+Every other file with that extension shares the verdict, ignoring case and
+including files in subfolders, without another content read. Once an unknown
+extension has a verdict, its text filenames can also be listed before metadata.
+Refreshes and
+new files keep that verdict until you reopen the folder through the folder
+picker or leave live mode. Files without an extension are checked individually
+and checked again when their time or size changes; the background poll only
+stats. This shortcut assumes each extension has one kind of content: mixed
+text and binary files with the same extension can be listed or hidden
+incorrectly. A binary file wearing a known text extension is also listed,
+and shows as garbage. Files
 whose name starts with a dot (`.env`) and files inside a dot folder (`.git`)
 are left out of this, not checked and not listed, unless they are `.md` pages. Search covers these
-files only in the folder of the file on screen; a file over 1 MB matches by
+files only in the folder of the file on screen, after their contents load
+while idle; a file over 1 MB matches by
 its name only, and opens showing its first 1 MB. The
 choice is remembered in this browser.
 

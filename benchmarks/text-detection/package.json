@@ -1,0 +1,14 @@
+{
+  "name": "wiki-text-detection-benchmark",
+  "private": true,
+  "scripts": {
+    "test": "node test.js",
+    "benchmark": "node run.js"
+  },
+  "dependencies": {
+    "buffer": "6.0.3",
+    "esbuild": "0.27.0",
+    "istextorbinary": "9.5.0",
+    "path-browserify": "1.0.1"
+  }
+}
