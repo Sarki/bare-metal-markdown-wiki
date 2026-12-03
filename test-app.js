@@ -319,7 +319,7 @@ for (const [name, change] of [
   if (app.panel.indexOf('#%2FGuides%2Fa.txt') === -1) gone.push('setup: the a.txt hit is not shown: ' + app.panel);
   change(disk, files);
   app.rescan(); indexing = app.showPageIn('Guides'); app.pause(); await indexing; await settleSearch(); // the rescan that notices it lands and the folder is indexed again
-  if (app.panel.indexOf('#%2FGuides%2Fa.txt') !== -1) gone.push('the open result panel still lists a.txt: ' + app.panel);
+  if (app.panel !== '<a>noResults</a>') gone.push('the open result panel should say there are no results, it shows: ' + app.panel);
   if (gone.length) { bad++; console.log('FAIL: after ' + name + ', the open result panel drops its hit once the folder is indexed again\n  ' + gone.join('\n  ')); }
 }
 const builtinWiki = (0, eval)('(function (window) {\n' +
