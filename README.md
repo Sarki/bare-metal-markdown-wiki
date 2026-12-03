@@ -145,6 +145,27 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   first read has not reached yet waits for that read, with its steps. A button beside the panel's close button
   copies the whole log to the clipboard, one step per line. `node make-stress-folder.js <folder>` writes
   a folder to try it on: four 200 MB files and 10,000 small ones
+- Each step ends with `timing:`: its start clock time and `io`, the number
+  of traced storage input/output (I/O) calls in flight when it started,
+  including that call for a storage step. `get directory handle`,
+  `get file handle` and `stat selected file` split the lookup behind
+  `find page` or `find file`; `stat search file` exposes search metadata
+  access. `ungated` identifies a call made outside the share-slot limit.
+  Calls using that limit show their `rank`, occupied slots as `share active`,
+  and waiting counts in user/focus/background order. These are snapshots,
+  not continuously updated counters. `share queue` measures the wait for a
+  slot; `scheduler queue` measures the time from discovering a folder or
+  listing a file until it asks for a slot, including deliberate activity
+  pauses. `wait for idle` makes those pauses visible, and a blocked slot
+  request shows `wait for share` while pending. File-operation durations
+  exclude those queue waits. `render text file` times preview construction
+  separately from reading its content. Failures include the browser error.
+  Composite steps such as `open folder` and `find file` contain other
+  steps, and concurrent operations overlap: their durations must not be
+  added together. Start times and durations use the system clock. Browser
+  file-call timings include browser scheduling and cannot separate network,
+  server, operating-system or antivirus delays; render timings measure
+  synchronous page construction, not the browser's later paint.
 - The walk reads **up to 8 files at a time**, in folders too: on a share where
   every "does this file exist / when did it change" is a round-trip, that is
   the difference between minutes and seconds. The cap is deliberately modest —

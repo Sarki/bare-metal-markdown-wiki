@@ -553,23 +553,26 @@
     try {
       f = await logged('find file', file.path, async function () {
         if (mine.handle) {
-          try { return await mine.handle.getFile(); }
+          try { return await logged('stat selected file', file.path, function () { return mine.handle.getFile(); }, bytesNote, undefined, ask, true); }
           catch (e) { if (!isNotFoundErr(e)) throw e; }
         }
-        return (await fileAt(h, file.path)).getFile();
+        const handle = await fileAt(h, file.path, { ask: ask });
+        return logged('stat selected file', file.path, function () { return handle.getFile(); }, bytesNote, undefined, ask, true);
       }, bytesNote, undefined, ask);
       mine.ms = f.lastModified; mine.size = f.size;
-      text = await logged('read text file', file.path, function () { return cappedText(f); }, function () { return readNote(f); }, undefined, ask);
+      text = await logged('read text file', file.path, function () { return cappedText(f); }, function () { return readNote(f); }, undefined, ask, true);
     } catch (e) { text = null; }
     if (textRender !== mine) return;
     if (text === null) textRender = null;
     if (shownPage !== key || liveHandle !== h || editing) return;
     if (text === null) { page.innerHTML = crumbHtml(file.path) + '<p>Could not read <code>' + escapeHtml(file.path) + '</code>.</p>'; endAsk(ask, 'could not read'); return; }
-    const lang = window.hljs && hljs.getLanguage(file.ext) ? file.ext : 'plaintext';
-    const cut = f.size > heavyTextBytes ? '<p class="meta">This file is ' + f.size.toLocaleString() + ' bytes; only the first ' + heavyTextBytes.toLocaleString() + ' are shown.</p>' : '';
-    page.innerHTML = crumbHtml(file.path) + cut + '<pre class="text-file"><code class="language-' + escapeHtml(lang) + '">' + escapeHtml(text) + '</code></pre>';
-    if (!cut) highlightCode(page);
-    addCopyButtons(page);
+    loggedNow('render text file', file.path, function () {
+      const lang = window.hljs && hljs.getLanguage(file.ext) ? file.ext : 'plaintext';
+      const cut = f.size > heavyTextBytes ? '<p class="meta">This file is ' + f.size.toLocaleString() + ' bytes; only the first ' + heavyTextBytes.toLocaleString() + ' are shown.</p>' : '';
+      page.innerHTML = crumbHtml(file.path) + cut + '<pre class="text-file"><code class="language-' + escapeHtml(lang) + '">' + escapeHtml(text) + '</code></pre>';
+      if (!cut) highlightCode(page);
+      addCopyButtons(page);
+    }, ask);
     endAsk(ask, 'shown');
   }
 
@@ -845,13 +848,13 @@
     const files = Object.keys(FILES).map(function (k) { return FILES[k]; }).filter(function (file) { return file.folder === folder && file.isText !== false; });
     for (const file of files) {
       let text = null;
-      const pace = { alive: function () { return folderTexts === mine && liveHandle === h; }, idleIn: idleIn };
+      const pace = { path: file.path, alive: function () { return folderTexts === mine && liveHandle === h; }, idleIn: idleIn };
       try {
-        const handle = await idleWork(function () { return fileAt(h, file.path); }, pace);
+        const handle = await idleWork(function () { return fileAt(h, file.path, {}); }, pace);
         if (!handle) return;
-        const f = await idleWork(function () { return handle.getFile(); }, pace);
+        const f = await idleWork(function () { return logged('stat search file', file.path, function () { return handle.getFile(); }, bytesNote, undefined, undefined, true); }, pace);
         if (!f) return;
-        text = f.size > heavyTextBytes ? '' : await idleWork(function () { return logged('read text for search', file.path, function () { return f.text(); }, function () { return bytesNote(f); }); }, pace);
+        text = f.size > heavyTextBytes ? '' : await idleWork(function () { return logged('read text for search', file.path, function () { return f.text(); }, function () { return bytesNote(f); }, undefined, undefined, true); }, pace);
       }
       catch (e) { text = null; }
       if (folderTexts !== mine || liveHandle !== h) return;
@@ -965,8 +968,20 @@
   function shareGate(n) { // n share round-trips at a time, whichever walk asked for them, and one more that only a page you open or a change you make may take: on a drive where every stat costs 15 ms the only way to speed a scan up is to have several in flight, and past ~16 an SMB share starts thrashing and it only gets slower
     let free = n + keptForUser; const waiting = [[], [], []];
     function freeFor(rank) { return free > (rank === userCall ? 0 : keptForUser); }
+    function state() { return { active: n + keptForUser - free, waiting: waiting.map(function (queue) { return queue.length; }) }; }
     return {
-      take: async function (rank) { if (freeFor(rank)) { free--; return; } await new Promise(function (r) { waiting[rank || 0].push(r); }); }, // waiting for a token, never holding one
+      take: async function (rank, row) {
+        const at = Date.now(), timing = { rank: rank || 0 };
+        if (row && row.queuedAt !== undefined) timing.schedulerMs = at - row.queuedAt;
+        let token = null;
+        if (freeFor(rank)) free--;
+        else token = new Promise(function (r) { waiting[rank || 0].push(r); });
+        timing.state = state();
+        const step = row && (row.ask || token) ? logStep('wait for share', row.path, row.load, row.ask, timing) : null;
+        if (token) await token;
+        endStep(step, '');
+        return Object.assign({}, timing, { shareMs: Date.now() - at, state: state() });
+      },
       give: function () {
         free++;
         const rank = waiting[userCall].length ? userCall : waiting[focusScan].length ? focusScan : 0;
@@ -977,10 +992,10 @@
   const focusScan = 1, userCall = 2, keptForUser = 1;
   const share = shareGate(8);
   const looseStepsMax = 2000;
-  function logStep(what, path, load, ask) {
+  function logStep(what, path, load, ask, storage) {
     if (path === undefined || (load && !load.alive())) return null;
     const owner = load || (!ask && loading && loading.load), joined = ask || (owner && owner.ask);
-    return keepStep({ what: what, path: path || '/', at: Date.now(), ask: joined && joined === openAsk ? joined : undefined }, owner);
+    return keepStep({ what: what, path: path || '/', at: Date.now(), io: logged.active || 0, storage: storage, ask: joined && joined === openAsk ? joined : undefined }, owner);
   }
   function logLine(line) { return keepStep({ line: line, at: Date.now(), ms: 0 }); }
   function keepStep(step, load) {
@@ -1017,20 +1032,27 @@
   function loggedNow(what, path, work, ask) {
     const step = logStep(what, path, undefined, ask);
     try { const result = work(); endStep(step, ''); return result; }
-    catch (e) { endStep(step, 'failed'); throw e; }
+    catch (e) { if (step) step.error = String(e).replace(/\s+/g, ' '); endStep(step, 'failed'); throw e; }
   }
   function endStep(step, note) { if (!step) return; step.ms = Date.now() - step.at; step.note = note; if (step.row) step.row.textContent = stepText(step); }
   function stepText(s) {
     if (s.line) return s.line;
     const text = s.what + '  ' + s.path + '  ' + (s.ms === undefined ? 'not finished' : s.ms + ' ms') + (s.note ? '  ' + s.note : '');
-    if (!s.ask) return text;
-    return '  ' + text + (s.ms === undefined ? '' : '  done +' + (s.at + s.ms - s.ask.at) + ' ms');
+    const storage = s.storage;
+    const timing = '  timing: start ' + clockOf(s.at) + '; io ' + s.io + (storage === true ? '; ungated' : storage ?
+      '; rank ' + ['background', 'focus', 'user'][storage.rank] + '; share active ' + storage.state.active + '; waiting ' + storage.state.waiting.slice().reverse().join('/') +
+      (storage.schedulerMs === undefined ? '' : '; scheduler queue ' + storage.schedulerMs + ' ms') +
+      (storage.shareMs === undefined ? '' : '; share queue ' + storage.shareMs + ' ms') : '') + (s.error ? '; error ' + s.error : '');
+    if (!s.ask) return text + timing;
+    return '  ' + text + (s.ms === undefined ? '' : '  done +' + (s.at + s.ms - s.ask.at) + ' ms') + timing;
   }
   function addLogRow(step) { step.row = document.createElement('div'); step.row.textContent = stepText(step); el('loadLog').appendChild(step.row); }
-  async function logged(what, path, work, noteOf, load, ask) {
-    const step = logStep(what, path, load, ask);
+  async function logged(what, path, work, noteOf, load, ask, storage) {
+    if (storage) logged.active = (logged.active || 0) + 1;
+    const step = logStep(what, path, load, ask, storage);
     try { const result = await work(); endStep(step, step && noteOf ? noteOf(result) : ''); return result; }
-    catch (e) { endStep(step, 'failed'); throw e; }
+    catch (e) { if (step) step.error = String(e).replace(/\s+/g, ' '); endStep(step, 'failed'); throw e; }
+    finally { if (storage) logged.active--; }
   }
   function showLoadLog() { loadLogOpen = true; el('loadLogBox').classList.remove('hidden'); loadLog.forEach(function (s) { if (!s.row) addLogRow(s); }); }
   function hideLoadLog() { loadLogOpen = false; el('loadLogBox').classList.add('hidden'); }
@@ -1045,14 +1067,14 @@
   async function cappedText(f) { return f.size > heavyTextBytes ? new TextDecoder().decode(await f.slice(0, heavyTextBytes).arrayBuffer(), { stream: true }) : f.text(); }
   function readNote(f) { return f.size > heavyTextBytes ? 'first ' + heavyTextBytes.toLocaleString('en-US') + ' of ' + bytesNote(f) : bytesNote(f); }
   async function onShare(what, row, work, noteOf, rank) {
-    if (row && row.ask) await logged('wait for share', row.path, function () { return share.take(rank); }, undefined, row.load, row.ask);
-    else await share.take(rank);
-    try { return await logged(what, row ? row.path : undefined, work, noteOf, row ? row.load : undefined, row ? row.ask : undefined); } finally { share.give(); }
+    const timing = await share.take(rank, row);
+    try { return await logged(what, row ? row.path : undefined, work, noteOf, row ? row.load : undefined, row ? row.ask : undefined, timing); } finally { share.give(); }
   }
   async function statOf(e, row, rank, pace) {
     if (!pace) return onShare('stat file', row, function () { return e.getFile(); }, bytesNote, rank);
-    if (!await tokenWhenIdle(rank, pace)) return;
-    try { return await logged('stat file', row ? row.path : undefined, function () { return e.getFile(); }, bytesNote, row ? row.load : undefined); } finally { share.give(); }
+    const timing = await tokenWhenIdle(rank, pace, row);
+    if (!timing) return;
+    try { return await logged('stat file', row ? row.path : undefined, function () { return e.getFile(); }, bytesNote, row ? row.load : undefined, undefined, timing); } finally { share.give(); }
   }
   async function readOf(f, row) { return onShare('read page', row, function () { return cappedText(f); }, function () { return readNote(f); }, userCall); }
   async function entriesOf(dir, row, rank) { return onShare('list folder', row, async function () { const a = []; for await (const e of dir.values()) a.push(e); return a; }, function (a) { return a.length + (a.length === 1 ? ' entry' : ' entries'); }, rank); } // the whole listing first, so the per-file calls after it can all be in flight
@@ -1103,11 +1125,14 @@
       if (f) acc.files[path] = { ms: f.lastModified };
     }));
   }
-  async function fileAt(root, path) {
+  async function fileAt(root, path, row) {
     const parts = path.split('/');
     let dir = root;
-    for (const part of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(part);
-    return dir.getFileHandle(parts[parts.length - 1]);
+    for (let i = 0; i < parts.length - 1; i++) {
+      const part = parts[i];
+      dir = row ? await logged('get directory handle', parts.slice(0, i + 1).join('/'), function () { return dir.getDirectoryHandle(part); }, undefined, row.load, row.ask, true) : await dir.getDirectoryHandle(part);
+    }
+    return row ? logged('get file handle', path, function () { return dir.getFileHandle(parts[parts.length - 1]); }, undefined, row.load, row.ask, true) : dir.getFileHandle(parts[parts.length - 1]);
   }
   function versionOf(modified, raw) { return { modified: modified, raw: raw, text: raw.replace(/\r\n/g, '\n') }; }
   async function readForEdit(root, path) {
@@ -1297,7 +1322,7 @@
   function pageNamed(path, ms) { return { slug: path.replace(/\.md$/i, ''), path: path, mtime: Math.floor(ms / 1000) }; } // no src until pageText brings one: the whole-KB scan costs one stat per page, never a read
   function readBeforeItChanged(page, f) { return !!page.readStat && (page.readStat.ms !== f.lastModified || page.readStat.size !== f.size); }
   async function statFile(file, live, scan, rank, pace) {
-    const path = file.path, row = { path: path, load: live.load }, isPage = /\.md$/i.test(path);
+    const path = file.path, row = { path: path, load: live.load, queuedAt: file.queuedAt }, isPage = /\.md$/i.test(path);
     if (!isPage && !textExtRe.test(path) && (binaryExtRe.test(path) || imgExtRe.test(path))) {
       const entry = { isText: false, ms: 0, handle: file.handle };
       if (shownPage === '/' + path) {
@@ -1336,16 +1361,18 @@
     const wait = pace.idleIn();
     if (!wait) return work();
     if (pace.waiting !== undefined && !pace.waiting++) pace.since = Date.now();
+    const step = logStep('wait for idle', pace.path, pace.load);
     return new Promise(function (done) { setTimeout(done, wait); }).then(function () {
+      endStep(step, pace.alive() ? '' : 'abandoned');
       if (pace.waiting !== undefined && !--pace.waiting) pace.waited += Date.now() - pace.since;
       return idleWork(work, pace);
     });
   }
-  async function tokenWhenIdle(rank, pace) {
+  async function tokenWhenIdle(rank, pace, row) {
     while (pace.alive()) {
       if (pace.idleIn()) { await idleWork(function () {}, pace); continue; }
-      await share.take(rank);
-      if (pace.alive() && !pace.idleIn()) return true;
+      const timing = await share.take(rank, row);
+      if (pace.alive() && !pace.idleIn()) return timing;
       share.give();
     }
     return false;
@@ -1385,7 +1412,7 @@
     function nextTurn(prefix) { return latestAsk[prefix] = (latestAsk[prefix] || 0) + 1; }
     function newJob(dir, fromChange, asked) {
       open++;
-      return { dir: dir, folder: dir.prefix.slice(0, -1), fromChange: fromChange, asked: !!asked, order: jobsMade++, turn: nextTurn(dir.prefix), files: null, statting: 0, closed: false };
+      return { dir: dir, folder: dir.prefix.slice(0, -1), queuedAt: Date.now(), fromChange: fromChange, asked: !!asked, order: jobsMade++, turn: nextTurn(dir.prefix), files: null, statting: 0, closed: false };
     }
     function latest(job) { return latestAsk[job.dir.prefix] === job.turn; }
     function current(job) { return latest(job) && !forgotten(live, job.folder); }
@@ -1442,7 +1469,7 @@
     async function list(job) {
       if (scan) scan.enter(job.folder);
       let entries;
-      try { entries = await entriesOf(job.dir.handle, { path: job.folder, load: live.load }, job.asked || leadsToFocus(job.dir.prefix, walk.focus()) ? userCall : rankOf(job)); }
+      try { entries = await entriesOf(job.dir.handle, { path: job.folder, load: live.load, queuedAt: job.queuedAt }, job.asked || leadsToFocus(job.dir.prefix, walk.focus()) ? userCall : rankOf(job)); }
       catch (e) {
         if (!job.folder || !isNotFoundErr(e)) throw e;
         const vanished = current(job);
@@ -1452,6 +1479,8 @@
       }
       if (!current(job) || !walk.alive()) { close(job); return; }
       const listed = placeListing(job.dir, entries, live, job.asked);
+      const listedAt = Date.now();
+      listed.files.forEach(function (file) { file.queuedAt = listedAt; });
       listed.subs.forEach(function (dir) { enqueue(newJob(dir, job.asked ? !!arrivals[dir.prefix] : job.fromChange)); });
       job.files = listed.files;
       if (job.files.length) enqueue(job);
@@ -1514,7 +1543,8 @@
     function wakeWhenIdle() {
       if (waking) return;
       waking = true;
-      setTimeout(function () { waking = false; pump(); }, walk.idleIn());
+      const step = logStep('wait for idle', root.name, live.load);
+      setTimeout(function () { waking = false; endStep(step, walk.alive() ? '' : 'abandoned'); pump(); }, walk.idleIn());
     }
     async function whenIdle() { for (let wait = walk.idleIn(); wait > 0 && walk.alive(); wait = walk.idleIn()) await new Promise(function (waited) { setTimeout(waited, wait); }); }
     function settled() { return new Promise(function (done, fail) { whole = { done: done, fail: fail }; pump(); }); }
@@ -1589,7 +1619,7 @@
     if (p.src !== undefined) return Promise.resolve();
     if (p.read) return p.read; // a second view while a read is in flight joins that read instead of hammering the share
     const folder = liveHandle;
-    return p.read = logged('find page', p.path, function () { return fileAt(folder, p.path).then(function (h) { return h.getFile(); }); }, bytesNote, undefined, ask).then(function (f) { if (liveHandle !== folder) throw new Error('another folder was opened'); p.readStat = { ms: f.lastModified, size: f.size }; return readOf(f, { path: p.path, ask: ask }); }).then(function (t) { p.src = t; p.fullBytes = p.readStat.size; delete p.read; if (PAGES[p.slug] === p) buildIndex(ask); }, function () { delete p.read; }); // a newer scan already owns the index, its own view re-reads; gone between the walk and the view: the last-build copy stays on screen and the next poll redraws it away
+    return p.read = logged('find page', p.path, function () { return fileAt(folder, p.path, { ask: ask }).then(function (h) { return logged('stat selected file', p.path, function () { return h.getFile(); }, bytesNote, undefined, ask, true); }); }, bytesNote, undefined, ask).then(function (f) { if (liveHandle !== folder) throw new Error('another folder was opened'); p.readStat = { ms: f.lastModified, size: f.size }; return readOf(f, { path: p.path, ask: ask }); }).then(function (t) { p.src = t; p.fullBytes = p.readStat.size; delete p.read; if (PAGES[p.slug] === p) buildIndex(ask); }, function () { delete p.read; }); // a newer scan already owns the index, its own view re-reads; gone between the walk and the view: the last-build copy stays on screen and the next poll redraws it away
   }
   function imageBytes(abs, entry) { // the walk never touches an image, so this is where one shows up: every view of it costs one stat, and the bytes are re-read only when that stat differs from the last view's — a picture someone replaced on the share appears the next time a page shows it, and an unchanged one costs nothing beside the stat; live mode has no articles/ URL to point at
     if (entry.p) return entry.p; // while a call for this image is in flight, the other <img> asking for it joins that one instead of starting another
