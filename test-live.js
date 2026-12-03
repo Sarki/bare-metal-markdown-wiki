@@ -3097,6 +3097,39 @@ t('a page opened while the walk has stats queued is read before the stats still 
   return bad;
 });
 
+t('a mermaid diagram in a hidden tab pane or a closed fold waits to be drawn, and is drawn when it opens', async function () {
+  const mk = function (tag, cls, attrs, kids) { // the smallest node tree that speaks the two selector calls mermaidPending makes: '.mermaid[data-src]' below, '[hidden], details:not([open])' upward
+    const n = { tagName: tag.toUpperCase(), className: cls || '', attrs: attrs || {}, kids: kids || [], parent: null };
+    n.hasAttribute = function (a) { return a in this.attrs; };
+    n.closest = function (sel) { const want = sel.split(', '); for (let c = this; c; c = c.parent) if (want.some(function (s) { return s === '[hidden]' ? c.hasAttribute('hidden') : c.tagName === 'DETAILS' && !c.hasAttribute('open'); })) return c; return null; };
+    n.querySelectorAll = function () { const all = []; (function add(x) { x.kids.forEach(function (k) { all.push(k); add(k); }); })(n); return all.filter(function (x) { return x.className === 'mermaid' && x.hasAttribute('data-src'); }); };
+    (kids || []).forEach(function (k) { k.parent = n; });
+    return n;
+  };
+  const dia = function (id, done) { return mk('div', 'mermaid', done ? { 'data-src': id, 'data-processed': '' } : { 'data-src': id }); };
+  const seen = [];
+  const mm = { run: function (o) { o.nodes.forEach(function (n) { seen.push(n.attrs['data-src']); n.attrs['data-processed'] = ''; }); } };
+  const api = (0, eval)('(function (window, mermaid) { let mermaidQueue = Promise.resolve(); ' + ['queueMermaid', 'mermaidPending', 'runPendingMermaid'].map(grab).join('\n') + '; return { runPendingMermaid: runPendingMermaid }; })')({ mermaid: mm }, mm);
+  const a = dia('shown'), b = dia('in hidden pane'), c = dia('in closed fold'), d = dia('already drawn', true);
+  const wrap = mk('div', '', {}, [
+    mk('div', 'tab-pane', {}, [a]),
+    mk('div', 'tab-pane', { hidden: '' }, [b]),
+    mk('details', 'fold', {}, [c]),
+    d,
+  ]);
+  const bad = [];
+  api.runPendingMermaid(wrap); await settle();
+  check(bad, seen.join(',') === 'shown', 'first draw ran: ' + seen.join(',')); // hidden pane and closed fold wait; the processed one never runs twice
+  const pane = wrap.kids[1]; delete pane.attrs.hidden; // the tab click unhides its pane
+  api.runPendingMermaid(wrap); await settle();
+  check(bad, seen.join(',') === 'shown,in hidden pane', 'after opening the tab: ' + seen.join(',')); // the closed fold still waits
+  wrap.kids[2].attrs.open = ''; // the fold toggle
+  api.runPendingMermaid(wrap); await settle();
+  check(bad, seen.join(',') === 'shown,in hidden pane,in closed fold', 'after opening the fold: ' + seen.join(','));
+  check(bad, !wrap.querySelectorAll().some(function (n) { return !('data-processed' in n.attrs); }), 'a diagram is still pending after every box was shown');
+  return bad;
+});
+
 (async function () {
   let bad = 0;
   for (const [name, fn] of tests) {

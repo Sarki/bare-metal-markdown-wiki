@@ -426,14 +426,19 @@
   }
   let mermaidQueue = Promise.resolve();
   function queueMermaid(job) { mermaidQueue = mermaidQueue.then(job).catch(function () {}); }
+  function mermaidPending(scope) { // diagrams in there that sit on screen un-drawn: a page render skips the ones inside hidden tab panes and closed folds because mermaid measures its labels in the target's box, and a hidden box measures nothing — this is where they wait until their pane or fold opens
+    return Array.prototype.filter.call(scope.querySelectorAll('.mermaid[data-src]'), function (n) { return !n.hasAttribute('data-processed') && !n.closest('[hidden], details:not([open])'); });
+  }
   function runMermaid(pageNode) {
     const nodes = [];
     pageNode.querySelectorAll('pre code.language-mermaid').forEach(function (code) {
       const div = document.createElement('div'); div.className = 'mermaid'; div.textContent = div.dataset.src = code.textContent;
-      const pre = code.closest('pre'); pre.replaceWith(div); nodes.push(div);
+      const pre = code.closest('pre'); pre.replaceWith(div);
+      if (!pre.closest('[hidden], details:not([open])')) nodes.push(div);
     });
     if (nodes.length && window.mermaid) queueMermaid(function () { return mermaid.run({ nodes: nodes }); });
   }
+  function runPendingMermaid(scope) { const nodes = mermaidPending(scope); if (nodes.length && window.mermaid) queueMermaid(function () { return mermaid.run({ nodes: nodes }); }); } // called when a tab pane or fold opens and its diagrams are finally on screen
   function redrawMermaid() { // mermaid bakes its theme into the SVG: when the mode flips, draw the page's diagrams again from their source
     const theme = currentMermaidTheme();
     if (theme === mermaidTheme) return;
@@ -442,7 +447,8 @@
       initMermaid(mermaidTheme);
       const nodes = Array.from(el('page').querySelectorAll('.mermaid[data-src]'));
       nodes.forEach(function (n) { n.removeAttribute('data-processed'); n.textContent = n.dataset.src; });
-      if (nodes.length && window.mermaid) return mermaid.run({ nodes: nodes });
+      const seen = nodes.filter(function (n) { return !n.closest('[hidden], details:not([open])'); }); // hidden ones stay pending instead of drawing blind into a box that measures nothing: opening their pane runs them in the new theme
+      if (seen.length && window.mermaid) return mermaid.run({ nodes: seen });
     });
   }
   function addCopyButtons(pageNode) {
@@ -1692,12 +1698,16 @@
     el('clearSearch').addEventListener('click', function () {
       el('search').value = ''; doSearch(''); el('search').focus();
     });
+    el('page').addEventListener('toggle', function (e) { // capture phase: the toggle event does not bubble. a ::: fold opened by hand is where its waiting diagrams finally get a measured box
+      if (e.target.tagName === 'DETAILS' && e.target.open) runPendingMermaid(e.target);
+    }, true);
     el('page').addEventListener('click', function (e) { // delegated: page content is re-rendered constantly
       const tb = e.target.closest('.tabs-bar button'); // ::: tabs switching
       if (tb) {
         const bar = tb.parentElement, wrap = bar.parentElement;
         bar.querySelectorAll('button').forEach(function (x) { x.classList.toggle('active', x === tb); });
         wrap.querySelectorAll('.tab-pane').forEach(function (p) { p.hidden = p.getAttribute('data-i') !== tb.getAttribute('data-i'); });
+        runPendingMermaid(wrap); // diagrams that waited in the pane just opened get drawn now that the box has a size
         return;
       }
       const pa = e.target.closest('#editPreviewBox a'); // wiki links in the preview would route() away and close the editor; the box is a preview, so its links stay dead
