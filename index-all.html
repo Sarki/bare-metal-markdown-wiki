@@ -830,6 +830,7 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
+.mermaid:not([data-processed]) { visibility: hidden; } /* until mermaid swaps in the SVG the box holds its raw source; visibility (not display:none) keeps the box sized, which is exactly what mermaid measures to draw into */
 
 /* ::: name block containers (vendor/mdit-extras.js) — any name works,
    rendered as <div class="container name"> */
