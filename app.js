@@ -1249,8 +1249,7 @@
   }
   async function looksLikeText(f, row) { return onShare('read first 4 KB', row, async function () { return isTextSample(new Uint8Array(await f.slice(0, 4096).arrayBuffer())); }, function (isText) { return isText ? 'text' : 'not text'; }); }
   function isTextSample(bytes) {
-    if (bytes.indexOf(0) !== -1) return false;
-    try { new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: true }); return true; } catch (e) { return false; }
+    return window.WikiTextDetector.isTextSample(bytes);
   }
   const fileExtRe = extRe(WIKI.fileExts, 'zip|tar|gz|tgz|bz2|xz|7z|rar|msg|eml|xls|xlsx|doc|docx|csv|pdf'); // extensions offered as attachments: bundled hrefs point straight at the articles/ files, live mode reads the bytes only when the link is clicked
   // both walks share this filter, so the stamp and the content can never disagree about what counts; images are deliberately out — see placeListing and imageBytes
@@ -1555,6 +1554,11 @@
       try { return await joined; } catch (err) { if (live.sampling[ext] === joined) delete live.sampling[ext]; }
     }
     if (ext && typeof live.extensions[ext] === 'boolean') return live.extensions[ext];
+    const named = window.WikiTextDetector.isText(file.prefix);
+    if (typeof named === 'boolean') {
+      if (ext) live.extensions[ext] = named;
+      return named;
+    }
     const own = looksLikeText(file.file, { path: file.prefix, load: live.load });
     if (!ext) return own;
     live.sampling[ext] = own;

@@ -2,6 +2,8 @@
 
 
 const grab = require('./test-grab.js');
+const detectorContext = {};
+require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node:path').join(__dirname, 'vendor/istextorbinary.min.js'), 'utf8'), detectorContext);
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
   'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'viewName', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'tokenWhenIdle', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'focusScan', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText',
@@ -131,7 +133,7 @@ function makeApp(opts) {
     set(v) { html = v; editorEls = {}; ['editText', 'editMsg', 'editSave', 'editCancel', 'editAlert', 'editConflicts', 'editPreview', 'editPreviewBox'].forEach(function (id) { if (v.indexOf('id="' + id + '"') !== -1) editorEls[id] = mk(); }); }
   });
   const env = {
-    showAllText: opts.showAllText, location: { hash: opts.hash || '' }, document: { hidden: false, title: '', createElement: mk }, landingPage: opts.landingPage || '', label: '', pick: null, window: opts.window || {},
+    showAllText: opts.showAllText, location: { hash: opts.hash || '' }, document: { hidden: false, title: '', createElement: mk }, landingPage: opts.landingPage || '', label: '', pick: null, window: Object.assign({ WikiTextDetector: detectorContext.WikiTextDetector }, opts.window),
     el(id) { if (id === 'page') return pageEl; if (/^edit(Text|Msg|Save|Cancel|Alert|Conflicts|Preview|PreviewBox)$/.test(id)) return (editorEls && editorEls[id]) || null; return els[id] || (els[id] = mk()); }
   };
   const app = factory(env);
@@ -4537,6 +4539,16 @@ t('opening another root while a text read is pending displays the new root at th
   await w.app.start(b.root); await settle();
   a.releaseAll(); await settle();
   check(bad, w.screen().includes('second root'), 'screen: ' + w.screen());
+  return bad;
+});
+
+t('library filename detection accepts known legacy source without a content probe', async function () {
+  const f = fakeFolder('A', { 'legacy.bas': page(Buffer.from('REM Grüße', 'latin1')), 'unknown.memo': page('plain text'), 'binary.dat': page(Buffer.from([0, 1])) });
+  const w = makeApp({ showAllText: true }), bad = [];
+  await w.app.start(f.root); await settle();
+  check(bad, w.app.files.includes('/legacy.bas'), 'legacy source missing');
+  check(bad, !f.ctl.samples['legacy.bas'], 'known source was sampled');
+  check(bad, w.app.files.includes('/unknown.memo') && !w.app.files.includes('/binary.dat'), 'content classification: ' + w.app.files);
   return bad;
 });
 

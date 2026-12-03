@@ -98,6 +98,7 @@ async function main() {
     browser = await chromium.launch();
     const page = await browser.newPage();
     await page.goto('http://127.0.0.1:' + server.address().port);
+    await page.addScriptTag({ path: path.join(__dirname, '../../vendor/istextorbinary.min.js') });
     await page.addScriptTag({ content: 'window.scanners = { baseline: ' + scanner(extracted.baseline) + ', shortcut: ' + scanner(extracted.shortcut) + ' };' });
     const scenarios = [
       { name: '100 files, 2 unknown extensions', kind: 'repeated', count: 100, extensions: 2, delayMs: 0 },

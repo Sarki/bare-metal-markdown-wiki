@@ -106,6 +106,7 @@ async function main() {
     const page = await browser.newPage();
     await page.setContent('<input type="file" multiple>');
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
+    await page.addScriptTag({ path: path.join(__dirname, '../../vendor/istextorbinary.min.js') });
     const extracted = ['extRe', 'isTextSample', 'textExtRe', 'binaryExtRe'].map(grab).join('\n');
     const config = fs.readFileSync(path.join(__dirname, '../../config.js'), 'utf8');
     await page.addScriptTag({ content: config + '\n' + extracted + '\nconst imgExtRe = extRe(WIKI.imageExts); window.ours = isTextSample;' });

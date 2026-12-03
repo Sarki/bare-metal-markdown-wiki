@@ -30,6 +30,7 @@ async function test() {
   check('only data.js is loaded by src, got ' + JSON.stringify(scriptSrcs), JSON.stringify(scriptSrcs) === '["data.js"]');
   check('no stylesheet links remain', !/<link\b[^>]*rel="stylesheet"/.test(html));
   check('Wunderbaum and its license are embedded', html.includes('Wunderbaum') && /id="?wunderbaum-license/.test(html) && html.includes('Copyright (c) 2021-2025 Martin Wendt'));
+  check('text detector and dependency licenses are embedded', html.includes('WikiTextDetector') && /id="?istextorbinary-license/.test(html) && html.includes('istextorbinary 9.5.0') && html.includes('buffer 6.0.3'));
   check('no katex font file urls remain', !/url\(fonts\//.test(html));
   check('katex fonts are embedded', /url\(data:font\/woff2;base64,/.test(html));
 
