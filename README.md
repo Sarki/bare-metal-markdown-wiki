@@ -133,7 +133,13 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   the folder plus the latest re-read, both whole whatever the folder's size
   and each including whatever else ran while it did, and the last 2,000
   steps of page views made between loads; opening another folder starts it
-  afresh. The 5 s poll is left out. A button beside the panel's close button
+  afresh. The 5 s poll is left out. Opening a page, picking a folder and
+  typing a search are each logged as a request: a row with the clock time
+  of the click (`click`, `pick folder` or `search`), the steps taken toward
+  it indented under it with `done +N ms` counted from the click, and a
+  `shown` row once what you asked for is in the page, with the total wait.
+  A request cut short by a newer one reads `replaced`; a folder that could
+  not be read reads `not shown`. A button beside the panel's close button
   copies the whole log to the clipboard, one step per line. `node make-stress-folder.js <folder>` writes
   a folder to try it on: four 200 MB files and 10,000 small ones
 - The walk reads **up to 8 files at a time**, in folders too: on a share where

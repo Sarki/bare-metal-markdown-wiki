@@ -5,7 +5,7 @@ const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
   'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'tokenWhenIdle', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'focusScan', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText',
-  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
+  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'keepStep', 'logLine', 'clockOf', 'startAsk', 'askFor', 'endAsk', 'searchTyped', 'doSearch', 'markHits', 'snippet', 'intSetting', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
   const el = env.el, location = env.location, document = env.document, window = env.window || {};
@@ -17,7 +17,8 @@ const factory = (0, eval)(`(function (env) {
   const navigator = { clipboard: { writeText: async function (text) { env.clipboard = text; } } };
   const setTimeout = function (work) { if (env.timers) env.timers.push(work); return 0; }, clearTimeout = function () {}; // no timer really runs, so the toast's 2.5s auto-hide cannot keep the test process awake; with env.timers set a test fires them itself
   let landingPage = env.landingPage || '';
-  let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null;
+  let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, openAsk = null, shownResults = '';
+  const WIKI = {};
   let lastAction = 0, folderFocus = '', FILES = {}, TEXTRAW = [], showAllText = !!env.showAllText, folderTexts = { folder: null, items: [] }, textRender = null;
   function highlightCode() {} function addCopyButtons() {}
   function closeNav() {} function renderSidebar() { env.sidebarRenders = (env.sidebarRenders || 0) + 1; } function renderTags() {} function placeToc() {} function markActive() {}
@@ -40,7 +41,7 @@ const factory = (0, eval)(`(function (env) {
     mergeIncoming: mergeIncoming, showChanges: showChanges, pickConflict: pickConflict, previewEditor: previewEditor, createEntry: createEntry, deleteEntry: deleteEntry, folderStamp: folderStamp, moveEntry: moveEntry, hintTrigger: hintTrigger, imageBytes: imageBytes, pageText: pageText,
     async start(h) { loadBundled(); applyLive(await loadLive(h)); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); return route(); }, // loadBundled first, like boot: the data.js text is what indexes live pages nobody has opened yet; route's promise resolves once the lazy read of the page on screen has landed
     async restore(h) { loadBundled(); buildIndex(); setMode('bundled'); route(); await showFolder(h); }, // the startup auto-restore path, mirror of app.js start(): snapshot GUI first, folder walk second
-    loadBundled: loadBundled, showLoadLog: showLoadLog, hideLoadLog: hideLoadLog, copyLoadLog: copyLoadLog,
+    loadBundled: loadBundled, searchTyped: searchTyped, showLoadLog: showLoadLog, hideLoadLog: hideLoadLog, copyLoadLog: copyLoadLog,
     async boot() { loadBundled(); buildIndex(); setMode(mode); route(); const h = await IDB.get(dirKey); if (h) await showFolder(h, true); },
     forceRefresh(showProgress) { lastRefresh = 0; return refreshLive(showProgress); },
     clickFolderRow(path, isOpen) { sidebarExpanded(path, !isOpen); },
@@ -113,6 +114,7 @@ function fakeFolder(name, tree) {
     releaseAll() { ctl.hold.clear(); ctl.holdWrite.clear(); ctl.pending.splice(0).forEach(function (x) { x.res(); }); ctl.pendingWrites.splice(0).forEach(function (r) { r(); }); }
   };
 }
+function isAskRow(l) { return /^(click|pick folder|search|shown|replaced|not shown)  /.test(l); }
 async function settle() { for (let i = 0; i < 30; i++) await new Promise(function (r) { setImmediate(r); }); }
 
 function makeApp(opts) {
@@ -143,8 +145,10 @@ function makeApp(opts) {
     noteMsg() { const n = els.loadNote; return n && n.textContent && !n.classList.has('hidden') ? n.textContent : null; },
     alert() { const a = env.el('editAlert'); return a ? a.innerHTML : null; },
     conflicts() { const c = env.el('editConflicts'); return c ? c.innerHTML : null; },
-    logLines() { return env.el('loadLog').children.map(function (row) { return row.textContent; }); },
-    go(hash) { env.location.hash = hash; return app.route(); } // route's promise: it resolves once the lazy read of the new page has landed
+    traceLines() { return env.el('loadLog').children.map(function (row) { return row.textContent; }); },
+    logLines() { return this.traceLines().filter(function (l) { return !isAskRow(l); }).map(function (l) { return l.replace(/^  /, '').replace(/  done \+\d+ ms$/, ''); }); },
+    go(hash) { env.location.hash = hash; return app.route(); }, // route's promise: it resolves once the lazy read of the new page has landed
+    click(hash) { env.location.hash = hash; return app.route(true); }
   };
 }
 
@@ -2230,7 +2234,7 @@ t('a live page asks the folder for an image only as it shows it, blank while wai
   const f = fakeFolder('KB', tree);
   const IMAGES = { 'Guides/pic.png': {}, 'Guides/deep space.png': {} }; // what the scan leaves behind now: the name, nothing else
   let reads = 0;
-  const api = (0, eval)('(function (IMAGES, mode, liveHandle, fileToDataURI) { let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null;' + ['fixMdLinks', 'absPath', 'normalizeParts', 'decodeLinkRef', 'imageBytes', 'fileAt', 'looseStepsMax', 'logStep', 'dropFromLoadLog', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '; return { fixMdLinks: fixMdLinks }; })')(
+  const api = (0, eval)('(function (IMAGES, mode, liveHandle, fileToDataURI) { let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null, openAsk = null;' + ['fixMdLinks', 'absPath', 'normalizeParts', 'decodeLinkRef', 'imageBytes', 'fileAt', 'looseStepsMax', 'logStep', 'keepStep', 'dropFromLoadLog', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '; return { fixMdLinks: fixMdLinks }; })')(
     IMAGES, 'live', f.root, async function (file, name) { reads++; return 'data:' + file.bytes.toString('utf8'); }); // the real fileToDataURI needs a FileReader; the stub stands in with the same signature
   const mk = function (s) { const im = { src: s, getAttribute: function (k) { return k === 'src' ? im.src : null; }, removeAttribute: function (k) { if (k === 'src') im.src = ''; } }; return im; };
   const a = mk('pic.png'), b = mk('deep%20space.png'), gone = mk('elsewhere.png'); // a page in Guides/ showing a plain name, a spaced name, and an image the folder does not even have
@@ -2489,6 +2493,118 @@ t('a page read from the listing, then rewritten on the share before its stat lan
 });
 
 function rowsOf(w, step) { return w.logLines().filter(function (l) { return l.indexOf(step + '  ') === 0; }); }
+function fakeClock(at) { const realNow = Date.now; const clock = { now: at, restore() { Date.now = realNow; } }; Date.now = function () { return clock.now; }; return clock; }
+t('load log: opening a page logs the click with its clock time, each step toward it with when it was done, and when the page was shown', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('v1'), 'Other.md': page('two') });
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root); await settle();
+  w.app.showLoadLog();
+  const before = w.traceLines().length, bad = [];
+  const clock = fakeClock(new Date(2026, 11, 3, 14, 2, 7, 512).getTime());
+  try {
+    f.ctl.hold.add('Other.md');
+    const opening = w.click('#Other'); await settle();
+    clock.now += 40; f.releaseAll(); await opening; await settle();
+  } finally { clock.restore(); }
+  const rows = w.traceLines().slice(before);
+  const want = [
+    'click  Other  at 14:02:07.512',
+    '  find page  Other.md  0 ms  3 bytes  done +0 ms',
+    '  wait for share  Other.md  0 ms  done +0 ms',
+    '  read page  Other.md  40 ms  3 bytes  done +40 ms',
+    '  index pages  2 pages  0 ms  done +40 ms',
+    '  render page  Other  0 ms  done +40 ms',
+    'shown  Other  40 ms after click'
+  ];
+  check(bad, JSON.stringify(rows) === JSON.stringify(want), 'rows after the click:\n    ' + rows.join('\n    '));
+  return bad;
+});
+t('load log: a click replaced by a newer one before its page arrived says so, and only the newer page is logged as shown', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('v1'), 'Other.md': page('two'), 'Third.md': page('three') });
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root); await settle();
+  w.app.showLoadLog();
+  const before = w.traceLines().length, bad = [];
+  const clock = fakeClock(new Date(2026, 11, 3, 14, 0, 0, 0).getTime());
+  try {
+    f.ctl.hold.add('Other.md');
+    const first = w.click('#Other'); await settle();
+    clock.now += 30; const second = w.click('#Third'); await second; await settle();
+    clock.now += 10; f.releaseAll(); await first; await settle();
+  } finally { clock.restore(); }
+  const rows = w.traceLines().slice(before);
+  check(bad, rows.indexOf('replaced  Other  by a newer request after 30 ms') !== -1, 'no replaced row for Other:\n    ' + rows.join('\n    '));
+  check(bad, rows.indexOf('shown  Third  0 ms after click') !== -1, 'Third was not logged as shown:\n    ' + rows.join('\n    '));
+  check(bad, !rows.some(function (l) { return /^shown  Other/.test(l); }), 'Other was logged as shown although it was never painted:\n    ' + rows.join('\n    '));
+  check(bad, rows.indexOf('  read page  Other.md  40 ms  3 bytes  done +40 ms') !== -1, 'the replaced read is not traced to its own click:\n    ' + rows.join('\n    '));
+  check(bad, /PAGE Third/.test(w.screen()), 'screen: ' + w.screen());
+  return bad;
+});
+t('load log: picking a folder logs the pick with its clock time, the walk steps up to the first page under it, and when that page was shown', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('v1'), notes: { 'a.md': page('four') } });
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; };
+  w.app.loadBundled(); await w.go('#Home');
+  const bad = [];
+  const clock = fakeClock(new Date(2026, 11, 3, 8, 30, 15, 250).getTime());
+  try { await w.app.chooseFolder(); await settle(); } finally { clock.restore(); }
+  w.app.showLoadLog();
+  const rows = w.traceLines(), shown = rows.indexOf('shown  A  0 ms after pick folder');
+  check(bad, rows[0] === 'pick folder  A  at 08:30:15.250', 'first row: ' + rows[0]);
+  check(bad, shown > 0, 'no shown row for the folder:\n    ' + rows.join('\n    '));
+  const toward = rows.slice(1, shown);
+  ['  list folder  /  ', '  stat file  Home.md  ', '  read page  Home.md  ', '  render page  Home  '].forEach(function (start) {
+    check(bad, toward.some(function (l) { return l.indexOf(start) === 0 && / done \+0 ms$/.test(l); }), 'no "' + start.trim() + '" step under the pick:\n    ' + rows.join('\n    '));
+  });
+  check(bad, rows.filter(function (l) { return /^shown  /.test(l); }).length === 1, 'shown more than once:\n    ' + rows.join('\n    '));
+  const g = fakeFolder('B', { 'Home.md': page('v2') }); g.root.queryPermission = async function () { return 'denied'; };
+  w.env.pick = async function () { return g.root; };
+  await w.app.chooseFolder(); await settle();
+  check(bad, w.traceLines().some(function (l) { return /^not shown  B  no permission after \d+ ms$/.test(l); }), 'a pick that could not be read is not logged as not shown:\n    ' + w.traceLines().join('\n    '));
+  return bad;
+});
+t('load log: a search logs when it was typed and when its results were shown, without cutting short the trace of a page still loading', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('v1'), 'Other.md': page('two') });
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root); await settle();
+  w.app.showLoadLog();
+  const before = w.traceLines().length, bad = [];
+  const clock = fakeClock(new Date(2026, 11, 3, 16, 45, 9, 90).getTime());
+  try {
+    f.ctl.hold.add('Other.md');
+    const opening = w.click('#Other'); await settle();
+    clock.now += 5; w.app.searchTyped('  v1 ');
+    clock.now += 15; f.releaseAll(); await opening; await settle();
+  } finally { clock.restore(); }
+  const rows = w.traceLines().slice(before);
+  const typed = rows.indexOf('search  "v1"  at 16:45:09.095');
+  check(bad, typed !== -1 && rows[typed + 1] === 'shown  "v1"  0 ms after search', 'no search rows:\n    ' + rows.join('\n    '));
+  check(bad, rows.indexOf('shown  Other  20 ms after click') !== -1, 'the page still loading lost its shown row:\n    ' + rows.join('\n    '));
+  check(bad, /Home/.test(w.env.el('searchResults').innerHTML), 'results: ' + w.env.el('searchResults').innerHTML);
+  const quiet = w.traceLines().length; w.app.searchTyped('   ');
+  check(bad, w.traceLines().length === quiet, 'clearing the search box logged rows: ' + JSON.stringify(w.traceLines().slice(quiet)));
+  return bad;
+});
+function askRows(rows) { return rows.filter(function (l) { return isAskRow(l) || /^  /.test(l); }); }
+t('load log: opening a text file logs finding the file and reading it under the click, and shown once its text is on screen', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('v1'), 'notes.memo': page('hello') });
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  w.app.showLoadLog();
+  const before = w.traceLines().length, bad = [];
+  const clock = fakeClock(new Date(2026, 11, 3, 9, 5, 0, 7).getTime());
+  try {
+    f.ctl.hold.add('notes.memo');
+    w.click('#/notes.memo'); await settle();
+    check(bad, !/hello/.test(w.screen()), 'setup: the text is on screen while its read hangs');
+    clock.now += 25; f.releaseAll(); await settle();
+  } finally { clock.restore(); }
+  check(bad, /hello/.test(w.screen()), 'the text never reached the screen: ' + w.screen());
+  const rows = askRows(w.traceLines().slice(before));
+  const want = [
+    'click  notes.memo  at 09:05:00.007',
+    '  find file  notes.memo  0 ms  5 bytes  done +0 ms',
+    '  read text file  notes.memo  25 ms  5 bytes  done +25 ms',
+    'shown  notes.memo  25 ms after click'
+  ];
+  check(bad, JSON.stringify(rows) === JSON.stringify(want), 'rows after the click:\n    ' + rows.join('\n    '));
+  return bad;
+});
 t('load log: the load that opened the folder stays in the log however often the folder is re-read, and only the latest re-read is kept beside it', async function () {
   const f = fakeFolder('A', { 'Home.md': page('v1') });
   const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; };
@@ -3044,9 +3160,9 @@ t('load log: the copy button puts every row of the log on the clipboard, one per
   w.app.loadBundled(); await w.go('#Home'); await w.app.chooseFolder(); await settle();
   const bad = [];
   w.app.copyLoadLog(); await settle();
-  check(bad, typeof w.env.clipboard === 'string' && /^open folder  A  \d+ ms\nlist folder  \/  \d+ ms  2 entries\n/.test(w.env.clipboard), 'copied with the panel closed: ' + JSON.stringify((w.env.clipboard || '').slice(0, 120)));
+  check(bad, typeof w.env.clipboard === 'string' && /^pick folder  A  at \d\d:\d\d:\d\d\.\d{3}\n  open folder  A  \d+ ms  done \+\d+ ms\n  list folder  \/  \d+ ms  2 entries  done \+\d+ ms\n/.test(w.env.clipboard), 'copied with the panel closed: ' + JSON.stringify((w.env.clipboard || '').slice(0, 120)));
   w.app.showLoadLog();
-  check(bad, w.env.clipboard === w.logLines().join('\n'), 'the clipboard and the panel differ: ' + (w.env.clipboard || '').split('\n').length + ' lines copied, ' + w.logLines().length + ' rows shown');
+  check(bad, w.env.clipboard === w.traceLines().join('\n'), 'the clipboard and the panel differ: ' + (w.env.clipboard || '').split('\n').length + ' lines copied, ' + w.traceLines().length + ' rows shown');
   check(bad, w.env.el('loadLogCopy').classList.has('copied'), 'the button does not show that the log was copied');
   return bad;
 });
