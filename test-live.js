@@ -33,7 +33,7 @@ const factory = (0, eval)(`(function (env) {
     el('editNote').textContent = ''; // the real renderPage rebuilds that slot empty every render
   }
   function renderHome() { el('page').innerHTML = 'HOME ' + Object.keys(PAGES).sort().join(','); }
-  function renderMarkdown(t) { return 'MD[' + t + ']'; } function fixMdLinks() {} function highlightCode() {} function runKaTeX() {} function runMermaid() {} // previewEditor's friends, stubbed so the test checks the wiring, not the renderer
+  function renderMarkdown(t) { return 'MD[' + t + ']'; } function fixMdLinks() {} function highlightCode() {} function runKaTeX() {} function runMermaid(node) { env.mermaidSawHidden = !!(node && node.hidden); } // previewEditor's friends, stubbed so the test checks the wiring, not the renderer; runMermaid records whether its box was on screen, since a hidden box now means "wait forever"
   ${GRABBED}
   return {
     route: route, refreshLive: refreshLive, pollLive: pollLive, openEditor: openEditor, saveEditor: saveEditor, cancelEditor: cancelEditor, chooseFolder: chooseFolder, leaveLive: leaveLive,
@@ -204,6 +204,7 @@ test('Preview renders the draft through the wiki engine and toggles off; it neve
   check(bad, /Click outside/.test(box.innerHTML) && box.innerHTML.endsWith('MD[draft [[X]]]'), 'the box did not get the draft through the wiki engine: ' + JSON.stringify(box.innerHTML));
   check(bad, !/title: Home/.test(box.innerHTML), 'the front matter leaked into the preview: ' + JSON.stringify(box.innerHTML));
   check(bad, box.hidden === false, 'the box stayed hidden after Preview');
+  check(bad, w.env.mermaidSawHidden === false, 'runMermaid ran while the preview box was still hidden, so every diagram in it would wait forever');
   w.app.previewEditor();
   check(bad, box.hidden === true, 'a second Preview click did not hide the box');
   check(bad, textOf(tree['Home.md']) === 'v1', 'preview wrote to disk');
