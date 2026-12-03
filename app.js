@@ -542,16 +542,28 @@
   }
 
   async function renderTextFile(key, keepShownText) {
-    const page = el('page'), h = liveHandle, file = FILES[key], mine = textRender = {};
+    const page = el('page'), h = liveHandle, file = FILES[key], entry = scanCache[file.path];
+    if (keepShownText && textRender && textRender.root === h && textRender.key === key && entry &&
+        textRender.handle === entry.handle && (textRender.ms === undefined || (textRender.ms === entry.ms && textRender.size === entry.size))) return;
+    const mine = textRender = { root: h, key: key, handle: entry && entry.handle, ms: entry && entry.ms, size: entry && entry.size };
     tocHtml = ''; el('backlinks').innerHTML = ''; placeToc();
     if (!keepShownText) page.innerHTML = crumbHtml(file.path);
     const ask = askFor(key);
     let f = null, text = null;
     try {
-      f = await logged('find file', file.path, async function () { return (await fileAt(h, file.path)).getFile(); }, bytesNote, undefined, ask);
+      f = await logged('find file', file.path, async function () {
+        if (mine.handle) {
+          try { return await mine.handle.getFile(); }
+          catch (e) { if (!isNotFoundErr(e)) throw e; }
+        }
+        return (await fileAt(h, file.path)).getFile();
+      }, bytesNote, undefined, ask);
+      mine.ms = f.lastModified; mine.size = f.size;
       text = await logged('read text file', file.path, function () { return cappedText(f); }, function () { return readNote(f); }, undefined, ask);
     } catch (e) { text = null; }
-    if (textRender !== mine || shownPage !== key || liveHandle !== h || editing) return;
+    if (textRender !== mine) return;
+    if (text === null) textRender = null;
+    if (shownPage !== key || liveHandle !== h || editing) return;
     if (text === null) { page.innerHTML = crumbHtml(file.path) + '<p>Could not read <code>' + escapeHtml(file.path) + '</code>.</p>'; endAsk(ask, 'could not read'); return; }
     const lang = window.hljs && hljs.getLanguage(file.ext) ? file.ext : 'plaintext';
     const cut = f.size > heavyTextBytes ? '<p class="meta">This file is ' + f.size.toLocaleString() + ' bytes; only the first ' + heavyTextBytes.toLocaleString() + ' are shown.</p>' : '';
@@ -911,6 +923,7 @@
   async function showPage(slug, sameFolderRedraw) {
     if (editing && editing.cm) editing.cm.toTextArea();
     const leavesEditor = !!editing;
+    if (shownPage !== slug || !FILES[slug]) textRender = null;
     shownPage = slug; editing = null;
     if (leavesEditor) wakeWalk();
     syncLeave(); // an editor was maybe just torn down: the Back to bundled entry hidden with it comes back here
@@ -1255,7 +1268,7 @@
       else {
         const match = /\.([^.\/]+)$/.exec(path), ext = match ? match[1].toLowerCase() : '';
         const verdict = textExtRe.test(path) ? true : ext ? live.extensions[ext] : undefined;
-        if (typeof verdict === 'boolean') live.cache[path] = live.cache[path] || live.prev[path] || { isText: verdict };
+        if (typeof verdict === 'boolean') live.cache[path] = Object.assign({}, live.cache[path] || live.prev[path] || { isText: verdict }, { handle: e });
       }
     });
     if (forgetsMissing) forgetWhere(live, function (path) {
@@ -1289,6 +1302,7 @@
       if (!entry.page) { entry.page = hit || readBeforeItChanged(named, f) ? pageNamed(path, entry.ms) : named; entry.page.mtime = Math.floor(entry.ms / 1000); }
       live.pages[path] = entry.page;
     } else {
+      entry.handle = file.handle;
       if (entry.isText === undefined && textExtRe.test(path)) entry.isText = true;
       if (entry.isText === undefined) live.unsampled.push({ prefix: path, file: f, entry: entry });
     }

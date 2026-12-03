@@ -1597,12 +1597,11 @@ t('SONNET-3: opening a second file in the same folder does not re-read the folde
   const w = makeApp({ hash: '#/a.txt', showAllText: true }); await w.app.start(f.root); await settle();
   const bad = [];
   check(bad, w.app.folderTexts.items.length === 2, 'setup: both files should be searchable: ' + w.app.folderTexts.items.length);
-  const orig = f.root.getFileHandle.bind(f.root); const reads = [];
-  f.root.getFileHandle = async function (n) { reads.push(n); return orig(n); };
+  f.ctl.reads = {};
   w.go('#/b.txt');
   check(bad, w.app.folderTexts.items.length === 2, 'right after the click, searchable text files in the folder: ' + w.app.folderTexts.items.length + ' (a search typed now finds none of them)');
   await settle();
-  check(bad, reads.join() === 'b.txt', 'files read for one click in the same folder: ' + reads.join());
+  check(bad, Object.keys(f.ctl.reads).join() === 'b.txt' && f.ctl.reads['b.txt'] === 1, 'content reads: ' + JSON.stringify(f.ctl.reads));
   return bad;
 });
 
@@ -4479,6 +4478,65 @@ t('a page created while its rescan is slow is still listed at once when the refr
     check(bad, pagesOf(w) === 'Home,New,Other', 'pages while still active: ' + pagesOf(w));
     w.app.pause(); await settle();
   } finally { Date.now = realNow; }
+  return bad;
+});
+
+t('finishing the first scan reuses the pending text viewer read and the listed handle', async function () {
+  const path = 'sub/test11.json', f = fakeFolder('A', { sub: { 'test11.json': page('selected') }, 'odd.xyz': page('other') });
+  const w = makeApp({ showAllText: true }), bad = [];
+  w.env.pick = async function () { return f.root; };
+  w.env.timers = [];
+  f.ctl.holdSamples = true;
+  const opening = w.app.chooseFolder(); await settle();
+  const resolveDir = f.root.getDirectoryHandle;
+  let lookups = 0;
+  f.root.getDirectoryHandle = function (name) { lookups++; return resolveDir(name); };
+  f.ctl.hold.add(path);
+  w.app.act();
+  await w.click('#/' + path); await settle();
+  f.ctl.holdSamples = false; f.ctl.heldSamples.splice(0).forEach(function (release) { release(); });
+  await opening; await settle();
+  check(bad, lookups === 0, 'directory lookups: ' + lookups);
+  check(bad, f.ctl.pending.length === 1, 'pending reads: ' + f.ctl.pending.length);
+  f.releaseAll(); await settle();
+  check(bad, w.screen().includes('selected'), 'selected text missing');
+  return bad;
+});
+
+t('finishing a scan keeps the already displayed version of a text file', async function () {
+  const f = fakeFolder('A', { sub: { 'file.txt': page('displayed') }, 'odd.xyz': page('other') });
+  const w = makeApp({ showAllText: true }), bad = [];
+  w.env.pick = async function () { return f.root; };
+  w.env.timers = []; f.ctl.holdSamples = true;
+  const opening = w.app.chooseFolder(); await settle();
+  w.app.act(); await w.click('#/sub/file.txt'); await settle();
+  f.ctl.holdSamples = false; f.ctl.heldSamples.splice(0).forEach(function (release) { release(); });
+  await opening; await settle();
+  check(bad, f.ctl.reads['sub/file.txt'] === 1 && w.screen().includes('displayed'), 'reads: ' + f.ctl.reads['sub/file.txt']);
+  return bad;
+});
+
+t('a missing scanned text handle retries the path for a replacement', async function () {
+  const tree = { sub: { 'file.txt': page('old') } }, f = fakeFolder('A', tree);
+  const w = makeApp({ showAllText: true }), bad = [];
+  await w.app.start(f.root); await settle();
+  tree.sub['file.txt'] = page('replacement');
+  w.env.timers = []; w.app.act();
+  let calls = 0;
+  f.ctl.slowStat = async function () { if (++calls === 1) throw new Error('NotFoundError'); };
+  await w.click('#/sub/file.txt'); await settle();
+  check(bad, calls === 2 && w.screen().includes('replacement'), 'calls: ' + calls + ', screen: ' + w.screen());
+  return bad;
+});
+
+t('opening another root while a text read is pending displays the new root at the same path', async function () {
+  const a = fakeFolder('A', { 'same.txt': page('first root') }), b = fakeFolder('B', { 'same.txt': page('second root') });
+  const w = makeApp({ hash: '#/same.txt', showAllText: true }), bad = [];
+  a.ctl.hold.add('same.txt');
+  await w.app.start(a.root); await settle();
+  await w.app.start(b.root); await settle();
+  a.releaseAll(); await settle();
+  check(bad, w.screen().includes('second root'), 'screen: ' + w.screen());
   return bad;
 });
 
