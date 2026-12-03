@@ -4,7 +4,7 @@
 const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
   'applyLive', 'sameTextFiles', 'syncLeave', 'folderOf', 'showPage', 'listDir', 'pageNamed', 'readBeforeItChanged', 'statFile', 'dirsAtOnce', 'wholeWalk', 'nearFocus', 'inTurn', 'walkLayers', 'showLayer', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
-  'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText',
+  'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText', 'kbIsWikiFolder',
   'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'focusClickedFolder', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
@@ -248,6 +248,18 @@ test('editing writes nothing beside the page', async function () {
   if (Object.keys(tree).join(',') !== 'A.md') throw new Error('folder while editing: ' + Object.keys(tree));
 });
 
+test('while editing, a poll picks up an image dropped into the folder so the link autocomplete can name it', async function () {
+  const tree = { 'Home.md': page('v1'), Guides: { 'pic.png': page('pdata') } }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
+  await w.app.openEditor();
+  tree.Guides['shot.png'] = page('sdata'); // a full refresh is off-limits mid-edit, but the picture has to reach the completion map anyway
+  await w.app.pollLive();
+  const bad = [];
+  check(bad, w.app.images['Guides/shot.png'], 'the image added while editing never reached the completion map: ' + Object.keys(w.app.images).join(','));
+  check(bad, w.app.images['Guides/pic.png'], 'the merge lost an image the folder still has: ' + Object.keys(w.app.images).join(','));
+  if (bad.length) throw new Error(bad.join('\n  '));
+});
+
 test('while editing, a poll notices their save and offers a merge without touching my text', async function () {
   const tree = { 'Home.md': page('v1\n') }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
@@ -443,12 +455,22 @@ test('hintTrigger spots a half-typed link right at the caret: [[word gives pages
   return bad;
 });
 
+test('an attachment link reads as a real file only when the wiki page was opened from the picked folder itself', function () {
+  const bad = [];
+  const at = function (protocol, pathname) { return (0, eval)('(function (location) { ' + grab('kbIsWikiFolder') + '; return kbIsWikiFolder; })')({ protocol: protocol, pathname: pathname }); };
+  check(bad, at('file:', '/home/u/My%20KB/index.html')({ name: 'My KB' }) === true, 'the wiki opened from the picked folder was not recognized');
+  check(bad, at('file:', '/home/u/Other/index.html')({ name: 'My KB' }) === false, 'a picked folder elsewhere was mistaken for the wiki folder: a relative link there points at nothing');
+  check(bad, at('http:', '/docs/index.html')({ name: 'docs' }) === false, 'an http-served wiki was promised a file:/// path it cannot have');
+  check(bad, at('file:', '/home/u/MyKB/index.html')(null) === false, 'no folder picked and still a true');
+  return bad;
+});
+
 test('the popup lists what the link form can point at: [[ pages, ![ images, ]( both, and a pick closes the link', function () {
   const bad = [];
   const boxes = [], h = {};
   const PAGES = { 'Guides/Basics': {}, 'My Page': {}, 'Guides/Deep': {} }; // keys without an extension, exactly like the real index
   const IMAGES = { 'My Pic.png': {}, 'Guides/Sub Dir/Deep.png': {} }; // name-only entries, exactly as the live scan stores them now
-  const api = (0, eval)('(function (escapeHtml, PAGES, IMAGES, document) { ' + ['hintTrigger', 'attachLinkHint'].map(grab).join('\n') + '; return { attachLinkHint: attachLinkHint }; })')(function (s) { return s; }, PAGES, IMAGES, { createElement: function () { const b = { className: '', style: {}, innerHTML: '', addEventListener: function () {}, remove: function () { b.gone = true; } }; boxes.push(b); return b; } });
+  const api = (0, eval)('(function (escapeHtml, PAGES, IMAGES, document) { ' + ['hintTrigger', 'attachLinkHint'].map(grab).join('\n') + '; return { attachLinkHint: attachLinkHint }; })')(function (s) { return s; }, PAGES, IMAGES, { createElement: function () { const b = { className: '', style: {}, innerHTML: '', addEventListener: function () {}, remove: function () { b.gone = true; }, querySelector: function (sel) { return sel === '.cm-hint-sel' && b.innerHTML.indexOf('cm-hint-sel') !== -1 ? { scrollIntoView: function (o) { b.scrolledTo = o; } } : null; } }; boxes.push(b); return b; } });
   let text = '';
   const cm = {
     on: function (ev, fn) { h[ev] = fn; },
@@ -480,6 +502,9 @@ test('the popup lists what the link form can point at: [[ pages, ![ images, ]( b
   check(bad, deep.indexOf('Guides/Deep') < deep.indexOf('Sub Dir') && deep.indexOf('Sub Dir') < deep.indexOf('Aardvark'), 'the edited page folder does not lead the list: ' + deep);
   const g = shown('](guides').join(',');
   check(bad, g.indexOf('guides.png') < g.indexOf('Notes'), 'the match moved by the folder-name match: ' + g);
+  text = '](Deep'; h.cursorActivity(); h.keydown(null, { key: 'ArrowDown', preventDefault: function () {} });
+  const scrolled = boxes.filter(function (x) { return !x.gone; }).pop();
+  check(bad, scrolled.scrolledTo && scrolled.scrolledTo.block === 'nearest', 'the list never follows the highlighted entry down: ' + JSON.stringify(scrolled.scrolledTo));
   return bad;
 });
 
@@ -2175,7 +2200,7 @@ t('the scan never reads image bytes, one view reads them once, and the next view
   return bad;
 });
 
-t('no walk ever stats an image, and image changes cannot move the stamp', async function () {
+t('no walk ever stats an image, but image names do move the stamp and image bytes never do', async function () {
   const tree = { 'Home.md': page('h'), Guides: { 'pic.png': page('pdata'), 'sub.png': page('sdata') } }; const f = fakeFolder('A', tree);
   const statted = [];
   f.ctl.slowStat = async function (p) { statted.push(p); };
@@ -2184,8 +2209,10 @@ t('no walk ever stats an image, and image changes cannot move the stamp', async 
   const before = await w.app.folderStamp(f.root);
   check(bad, !statted.some(function (p) { return /\.png$/.test(p); }), 'a walk statted an image: ' + statted.join(','));
   check(bad, Object.keys(w.app.images).sort().join(',') === 'Guides/pic.png,Guides/sub.png', 'the scan did not name the images it listed: ' + Object.keys(w.app.images).join(',')); // the editor completes from this list, names only
-  tree.Guides['pic.png'] = page('swapped'); delete tree.Guides['sub.png']; tree.Guides['new.png'] = page('new');
-  check(bad, (await w.app.folderStamp(f.root)) === before, 'an image swap, delete or add moved the stamp');
+  tree.Guides['pic.png'] = page('swapped');
+  check(bad, (await w.app.folderStamp(f.root)) === before, 'an in-place image swap moved the stamp: bytes must stay invisible to the poll');
+  delete tree.Guides['sub.png']; tree.Guides['new.png'] = page('new');
+  check(bad, (await w.app.folderStamp(f.root)) !== before, 'an image deleted or added did not move the stamp: the poll would never learn it and the editor could not complete it');
   return bad;
 });
 
@@ -3028,7 +3055,7 @@ t('with All text files on, the file name decides first: images and known binary 
   check(bad, w.app.files.slice().sort().join() === '/README,/data.csv,/memo.xyz,/notes.txt,/query.sql', 'text files listed: ' + w.app.files.slice().sort().join());
   check(bad, !!w.app.images['pic.png'], 'the image is no longer known to pages');
   const stamp = await w.app.folderStamp(f.root);
-  check(bad, !/pic\.png|pack\.zip|manual\.pdf/.test(stamp) && /notes\.txt/.test(stamp), 'the poll\'s stamp: ' + JSON.stringify(stamp));
+  check(bad, /\npic\.png\n/.test(stamp) && !/pic\.png:|pack\.zip|manual\.pdf/.test(stamp) && /notes\.txt/.test(stamp), 'the poll\'s stamp: ' + JSON.stringify(stamp)); // the image is named (no stat, no ':') so a new picture moves the stamp; the real binaries stay out entirely
   return bad;
 });
 
