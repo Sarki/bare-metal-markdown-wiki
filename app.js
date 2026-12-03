@@ -899,13 +899,14 @@
     let slug = location.hash.slice(1);
     try { if (slug) slug = decodeURIComponent(slug); } catch (e) {} // a hand-typed hash like #a% is bad percent-encoding: keep it raw, it just misses every page and the not-found view shows
     if (slug && /^(fn|fnref)-/.test(slug)) return; // in-page footnote anchor
-    if (byUser) startAsk('click', slug, FILES[slug] ? FILES[slug].path : slug || landingPage || 'home');
+    if (byUser) startAsk('click', slug, viewName(slug));
     closeNav(); // picking a page in the drawer closes it
     focusOn(folderOf(slug));
     const p = showPage(slug);
     el('content').scrollTop = 0; // hash-only navigation: the browser never resets the article container, so do it here
     return p; // the lazy read's promise: startup and the tests await it, a plain click ignores it
   }
+  function viewName(slug) { return FILES[slug] ? FILES[slug].path : slug || landingPage || 'home'; }
   function folderOf(key) { const path = key.replace(/^\//, ''), cut = path.lastIndexOf('/'); return cut < 0 ? '' : path.slice(0, cut); }
   async function showPage(slug, sameFolderRedraw) {
     if (editing && editing.cm) editing.cm.toTextArea();
@@ -915,13 +916,19 @@
     syncLeave(); // an editor was maybe just torn down: the Back to bundled entry hidden with it comes back here
     el('page').classList.remove('home');
     const ask = askFor(slug);
+    if (!ask) endAsk(openAsk, 'page changed to ' + viewName(slug));
     if (mode === 'live') { const key = slug || landingPage; const p = PAGES[key]; if (p) { await pageText(p, ask); if (shownPage !== slug || editing || PAGES[key] !== p) return; } } // lazy md (the image pattern): the page you open is read here, the old one stays on screen while the share answers — the wait the liveWarning toast promised; if navigation, an editor or a fresh scan took over meanwhile, whoever won the race paints the screen
     loggedNow('render page', FILES[slug] ? undefined : slug || landingPage || 'home', function () {
     if (!slug) { document.title = renderLanding() + ' — ' + wikiName; }
     else if (FILES[slug]) { renderTextFile(slug, sameFolderRedraw); document.title = FILES[slug].name + ' — ' + wikiName; }
     else { renderPage(slug); document.title = titleOf(slug) + ' — ' + wikiName; }
     }, ask);
-    if (!FILES[slug]) endAsk(ask, 'shown');
+    const target = slug || landingPage;
+    if (!FILES[slug]) {
+      if (!target || PAGES[target]) endAsk(ask, 'shown');
+      else if (loading && loading.firstWalk && !liveStamp) { if (ask) loading.load.ask = ask; }
+      else endAsk(ask, slug && ask && ask.what === 'click' ? 'page not found' : 'shown');
+    }
     const onScreen = slug || (landingPage && PAGES[landingPage] ? landingPage : '');
     loadFolderTexts(PAGES[onScreen] ? PAGES[onScreen].folder : FILES[onScreen] ? FILES[onScreen].folder : '');
     renderSidebar(); // re-renders with the active page's folder chain open; ends with markActive()
@@ -950,8 +957,8 @@
   const looseStepsMax = 2000;
   function logStep(what, path, load, ask) {
     if (path === undefined || (load && !load.alive())) return null;
-    const owner = load || (!ask && loading && loading.load);
-    return keepStep({ what: what, path: path || '/', at: Date.now(), ask: ask || (owner && owner.ask === openAsk ? openAsk : undefined) }, owner);
+    const owner = load || (!ask && loading && loading.load), joined = ask || (owner && owner.ask);
+    return keepStep({ what: what, path: path || '/', at: Date.now(), ask: joined && joined === openAsk ? joined : undefined }, owner);
   }
   function logLine(line) { return keepStep({ line: line, at: Date.now(), ms: 0 }); }
   function keepStep(step, load) {
@@ -1691,6 +1698,7 @@
     showBundled();
   }
   function showBundled() {
+    endAsk(openAsk, 'back to bundled');
     liveHandle = null; liveDirs = []; liveListed = null; liveUnread = Object.create(null); liveStamp = ''; scanCache = Object.create(null); extensionSamples = Object.create(null); mode = 'bundled'; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
     loadBundled();
     buildIndex(); renderTags(); renderSidebar(); setMode('bundled');
@@ -1927,6 +1935,7 @@
       }
       if (loading && loading.h === h && loading.walk && loading.walk.showAll) loading.walk.showAll();
       editing = { root: h, slug: slug, path: p.path, version: opened.version, saving: false, incoming: null, conflict: null, cm: null };
+      endAsk(openAsk, 'editor opened');
       syncLeave();
       const page = el('page');
       page.innerHTML = crumbHtml(slug + '.md') + '<div class="editor"><div id="editAlert" class="edit-alert"></div><div id="editConflicts" class="edit-conflicts"></div>' +

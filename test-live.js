@@ -3,7 +3,7 @@
 
 const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
-  'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'tokenWhenIdle', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
+  'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'viewName', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'tokenWhenIdle', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'focusScan', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText',
   'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'keepStep', 'logLine', 'clockOf', 'startAsk', 'askFor', 'endAsk', 'searchTyped', 'doSearch', 'markHits', 'snippet', 'intSetting', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
@@ -2579,6 +2579,140 @@ t('load log: a search logs when it was typed and when its results were shown, wi
   check(bad, /Home/.test(w.env.el('searchResults').innerHTML), 'results: ' + w.env.el('searchResults').innerHTML);
   const quiet = w.traceLines().length; w.app.searchTyped('   ');
   check(bad, w.traceLines().length === quiet, 'clearing the search box logged rows: ' + JSON.stringify(w.traceLines().slice(quiet)));
+  return bad;
+});
+t('load log: a click whose page another view takes over before it arrives is closed as not shown, naming what took over, and is not later reported as replaced', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('v1'), 'Other.md': page('two'), 'notes.memo': page('hello') });
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  w.app.showLoadLog();
+  const before = w.traceLines().length, bad = [];
+  const clock = fakeClock(new Date(2026, 11, 3, 10, 0, 0, 0).getTime());
+  try {
+    f.ctl.hold.add('notes.memo');
+    w.click('#/notes.memo'); await settle();
+    clock.now += 30; await w.go('#Home'); await settle();
+    clock.now += 10; f.releaseAll(); await settle();
+    await w.click('#Other'); await settle();
+  } finally { clock.restore(); }
+  const rows = w.traceLines().slice(before);
+  check(bad, rows.indexOf('not shown  notes.memo  page changed to Home after 30 ms') !== -1, 'the click on notes.memo was not closed when Home took the screen:\n    ' + rows.join('\n    '));
+  check(bad, !rows.some(function (l) { return /^(replaced|shown)  notes\.memo/.test(l); }), 'notes.memo got a second outcome:\n    ' + rows.join('\n    '));
+  check(bad, rows.indexOf('shown  Other  0 ms after click') !== -1, 'the next click was not traced:\n    ' + rows.join('\n    '));
+  return bad;
+});
+t('load log: a click whose page read is still out when the editor opens is closed as not shown, and the late read does not log it as shown', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('v1'), 'Other.md': page('two') });
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root); await settle();
+  w.app.showLoadLog();
+  const before = w.traceLines().length, bad = [];
+  const clock = fakeClock(new Date(2026, 11, 3, 10, 0, 0, 0).getTime());
+  try {
+    f.ctl.hold.add('Other.md');
+    const opening = w.click('#Other'); await settle();
+    f.ctl.hold.delete('Other.md');
+    clock.now += 50; await w.app.openEditor(); await settle();
+    check(bad, !!w.app.editing, 'setup: the editor did not open');
+    clock.now += 10; f.releaseAll(); await opening; await settle();
+  } finally { clock.restore(); }
+  const rows = w.traceLines().slice(before);
+  check(bad, rows.indexOf('not shown  Other  editor opened after 50 ms') !== -1, 'the click was not closed when the editor opened:\n    ' + rows.join('\n    '));
+  check(bad, !rows.some(function (l) { return /^(replaced|shown)  Other/.test(l); }), 'the click got a second outcome:\n    ' + rows.join('\n    '));
+  return bad;
+});
+t('load log: leaving live render while a click is still loading closes it as not shown, not as shown on the bundled view', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('v1'), 'notes.memo': page('hello') });
+  const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
+  w.app.showLoadLog();
+  const before = w.traceLines().length, bad = [];
+  const clock = fakeClock(new Date(2026, 11, 3, 10, 0, 0, 0).getTime());
+  try {
+    f.ctl.hold.add('notes.memo');
+    w.click('#/notes.memo'); await settle();
+    clock.now += 20; w.app.leaveLive(); await settle();
+    f.releaseAll(); await settle();
+  } finally { clock.restore(); }
+  const rows = w.traceLines().slice(before);
+  check(bad, rows.indexOf('not shown  notes.memo  back to bundled after 20 ms') !== -1, 'leaving live did not close the click:\n    ' + rows.join('\n    '));
+  check(bad, !rows.some(function (l) { return /^shown  notes\.memo/.test(l); }), 'the click was logged as shown:\n    ' + rows.join('\n    '));
+  return bad;
+});
+t('load log: a click on a page a first walk has not reached yet stays open past the not-found screen and is shown once the walk draws the page', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), Sub: { 'c.md': page('c') } });
+  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.go('#Home');
+  const releaseSub = holdList(f, ['Sub']);
+  const opening = w.app.chooseFolder(); await settle();
+  const bad = [];
+  const clock = fakeClock(new Date(2026, 11, 3, 10, 0, 0, 0).getTime());
+  try {
+    w.click('#Sub/c'); await settle();
+    check(bad, /NOTFOUND Sub\/c/.test(w.screen()), 'setup: the page should not be found yet: ' + w.screen());
+    clock.now += 70; releaseSub(); await opening; await settle();
+  } finally { clock.restore(); }
+  check(bad, /PAGE Sub\/c/.test(w.screen()), 'the page never reached the screen: ' + w.screen());
+  w.app.showLoadLog();
+  const rows = w.traceLines(), shown = rows.filter(function (l) { return /^shown  Sub\/c  /.test(l); });
+  check(bad, shown.length === 1 && shown[0] === 'shown  Sub/c  70 ms after click', 'shown rows for Sub/c: ' + JSON.stringify(shown) + '\n    ' + rows.join('\n    '));
+  return bad;
+});
+t('load log: steps a replaced click starts after it was replaced are background rows, not indented under the newer click', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('v1'), 'Other.md': page('two'), 'Third.md': page('three') });
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root); await settle();
+  w.app.showLoadLog();
+  const before = w.traceLines().length, bad = [];
+  const releaseOther = holdStat(f, 'Other.md');
+  const first = w.click('#Other'); await settle();
+  await w.click('#Third'); await settle();
+  releaseOther(); await first; await settle();
+  const rows = w.traceLines().slice(before);
+  check(bad, rows.some(function (l) { return /^read page  Other\.md  \d+ ms  3 bytes$/.test(l); }), 'the late read of Other.md is not a background row:\n    ' + rows.join('\n    '));
+  check(bad, !rows.some(function (l) { return /^  (wait for share|read page)  Other\.md/.test(l); }), 'a late step of the replaced click is indented:\n    ' + rows.join('\n    '));
+  return bad;
+});
+async function clickDuringFirstWalk(opts, hash, finish) {
+  const f = fakeFolder('A', { 'Home.md': page('home'), Sub: { 'c.md': page('c') } });
+  const w = makeApp(Object.assign({ hash: '#Home' }, opts)); w.env.pick = async function () { return f.root; }; w.go('#Home');
+  const release = finish(f);
+  const opening = w.app.chooseFolder(); await settle();
+  const clock = fakeClock(new Date(2026, 11, 3, 10, 0, 0, 0).getTime());
+  let early;
+  try {
+    w.click(hash); await settle(); w.app.showLoadLog(); early = w.traceLines().slice(); w.app.hideLoadLog();
+    clock.now += 70; release(); await opening; await settle();
+  } finally { clock.restore(); }
+  w.app.showLoadLog();
+  return { w: w, early: early, rows: w.traceLines() };
+}
+function outcomesOf(rows, path) { return rows.filter(function (l) { return /^(shown|replaced|not shown)  /.test(l) && l.split('  ')[1] === path; }); }
+t('load log: a click on the empty address while a first walk has not reached the landing page stays open and is shown once the walk draws it', async function () {
+  const r = await clickDuringFirstWalk({ landingPage: 'Sub/c' }, '#', function (f) { return holdList(f, ['Sub']); });
+  const bad = [];
+  check(bad, !outcomesOf(r.early, 'Sub/c').length, 'closed while the generated home stood in for the landing page: ' + JSON.stringify(outcomesOf(r.early, 'Sub/c')));
+  check(bad, JSON.stringify(outcomesOf(r.rows, 'Sub/c')) === JSON.stringify(['shown  Sub/c  70 ms after click']), 'outcomes: ' + JSON.stringify(outcomesOf(r.rows, 'Sub/c')) + '\n    ' + r.rows.join('\n    '));
+  return bad;
+});
+t('load log: a click on a page a first walk never finds closes as not shown once the walk ends, with the walk steps under it', async function () {
+  const r = await clickDuringFirstWalk({}, '#Ghost', function (f) { return holdList(f, ['Sub']); });
+  const bad = [];
+  check(bad, JSON.stringify(outcomesOf(r.rows, 'Ghost')) === JSON.stringify(['not shown  Ghost  page not found after 70 ms']), 'outcomes: ' + JSON.stringify(outcomesOf(r.rows, 'Ghost')) + '\n    ' + r.rows.join('\n    '));
+  check(bad, r.rows.some(function (l) { return /^  stat file  Sub\/c\.md  \d+ ms  1 bytes  done \+70 ms$/.test(l); }), 'the walk step the click waited on is not under it:\n    ' + r.rows.join('\n    '));
+  return bad;
+});
+t('load log: a click waiting on a first walk whose folder permission is refused closes as not shown with that reason', async function () {
+  const r = await clickDuringFirstWalk({}, '#Ghost', function (f) {
+    let answer; f.root.queryPermission = function () { return new Promise(function (res) { answer = res; }); };
+    return function () { answer('denied'); };
+  });
+  const bad = [];
+  check(bad, JSON.stringify(outcomesOf(r.rows, 'Ghost')) === JSON.stringify(['not shown  Ghost  no permission after 70 ms']), 'outcomes: ' + JSON.stringify(outcomesOf(r.rows, 'Ghost')) + '\n    ' + r.rows.join('\n    '));
+  return bad;
+});
+t('load log: picking a folder that does not hold the page on screen is still logged as shown once the folder is read', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home') });
+  const w = makeApp({ hash: '#Gone' }); w.env.pick = async function () { return f.root; }; w.go('#Gone');
+  await w.app.chooseFolder(); await settle();
+  w.app.showLoadLog();
+  const bad = [], rows = w.traceLines(), outcomes = outcomesOf(rows, 'A');
+  check(bad, outcomes.length === 1 && /^shown  A  \d+ ms after pick folder$/.test(outcomes[0]), 'outcomes for the pick: ' + JSON.stringify(outcomes) + '\n    ' + rows.join('\n    '));
   return bad;
 });
 function askRows(rows) { return rows.filter(function (l) { return isAskRow(l) || /^  /.test(l); }); }

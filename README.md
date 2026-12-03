@@ -138,8 +138,11 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   of the click (`click`, `pick folder` or `search`), the steps taken toward
   it indented under it with `done +N ms` counted from the click, and a
   `shown` row once what you asked for is in the page, with the total wait.
-  A request cut short by a newer one reads `replaced`; a folder that could
-  not be read reads `not shown`. A button beside the panel's close button
+  A request cut short by a newer one reads `replaced`; one whose view
+  never arrived reads `not shown` with the reason: another page took the
+  screen, the editor opened, the page was not found once the folder was
+  read, or the folder could not be read. A click on a page the folder's
+  first read has not reached yet waits for that read, with its steps. A button beside the panel's close button
   copies the whole log to the clipboard, one step per line. `node make-stress-folder.js <folder>` writes
   a folder to try it on: four 200 MB files and 10,000 small ones
 - The walk reads **up to 8 files at a time**, in folders too: on a share where
