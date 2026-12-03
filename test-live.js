@@ -5,7 +5,7 @@ const grab = require('./test-grab.js');
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
   'applyLive', 'sameTextFiles', 'syncLeave', 'folderOf', 'showPage', 'listDir', 'pageNamed', 'readBeforeItChanged', 'statFile', 'dirsAtOnce', 'wholeWalk', 'nearFocus', 'inTurn', 'walkLayers', 'showLayer', 'showFolder', 'chooseFolder', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText', 'kbIsWikiFolder',
-  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'focusClickedFolder', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
+  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'focusClickedFolder', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'clockOf', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
   const el = env.el, location = env.location, document = env.document, window = env.window || {};
@@ -140,7 +140,8 @@ function makeApp(opts) {
     noteMsg() { const n = els.loadNote; return n && n.textContent && !n.classList.has('hidden') ? n.textContent : null; },
     alert() { const a = env.el('editAlert'); return a ? a.innerHTML : null; },
     conflicts() { const c = env.el('editConflicts'); return c ? c.innerHTML : null; },
-    logLines() { return env.el('loadLog').children.map(function (row) { return row.textContent; }); },
+    logLines() { return env.el('loadLog').children.map(function (row) { return row.textContent.replace(/^\d\d:\d\d:\d\d  /, ''); }); }, // the harness rows carry the wall clock like the real log; most assertions below speak the pre-clock shape, and one test checks the clock on the raw rows
+    rawLogLines() { return env.el('loadLog').children.map(function (row) { return row.textContent; }); },
     go(hash) { env.location.hash = hash; return app.route(); } // route's promise: it resolves once the lazy read of the new page has landed
   };
 }
@@ -2221,7 +2222,7 @@ t('a live page asks the folder for an image only as it shows it, blank while wai
   const f = fakeFolder('KB', tree);
   const IMAGES = { 'Guides/pic.png': {}, 'Guides/deep space.png': {} }; // what the scan leaves behind now: the name, nothing else
   let reads = 0;
-  const api = (0, eval)('(function (IMAGES, mode, liveHandle, fileToDataURI) { let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null;' + ['fixMdLinks', 'absPath', 'normalizeParts', 'decodeLinkRef', 'imageBytes', 'fileAt', 'looseStepsMax', 'logStep', 'dropFromLoadLog', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '; return { fixMdLinks: fixMdLinks }; })')(
+  const api = (0, eval)('(function (IMAGES, mode, liveHandle, fileToDataURI) { let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null;' + ['fixMdLinks', 'absPath', 'normalizeParts', 'decodeLinkRef', 'imageBytes', 'fileAt', 'looseStepsMax', 'logStep', 'dropFromLoadLog', 'endStep', 'stepText', 'clockOf', 'logged', 'bytesNote'].map(grab).join('\n') + '; return { fixMdLinks: fixMdLinks }; })')(
     IMAGES, 'live', f.root, async function (file, name) { reads++; return 'data:' + file.bytes.toString('utf8'); }); // the real fileToDataURI needs a FileReader; the stub stands in with the same signature
   const mk = function (s) { const im = { src: s, getAttribute: function (k) { return k === 'src' ? im.src : null; }, removeAttribute: function (k) { if (k === 'src') im.src = ''; } }; return im; };
   const a = mk('pic.png'), b = mk('deep%20space.png'), gone = mk('elsewhere.png'); // a page in Guides/ showing a plain name, a spaced name, and an image the folder does not even have
@@ -2390,6 +2391,7 @@ t('load log: a read that has not come back shows as not finished, and gets its d
   w.app.showLoadLog();
   const stuck = ioSteps(w).pop();
   check(bad, stuck.step === 'read page Home.md' && stuck.time === 'not finished', 'while the read hangs: ' + JSON.stringify(stuck));
+  check(bad, w.rawLogLines().every(function (l) { return /^\d\d:\d\d:\d\d  /.test(l); }), 'the log rows carry no wall-clock stamp: ' + JSON.stringify(w.rawLogLines()));
   f.releaseAll(); await started;
   const landed = ioSteps(w).pop();
   check(bad, landed.step === 'read page Home.md' && / ms$/.test(landed.time), 'after the read landed, with the panel left open: ' + JSON.stringify(landed));
@@ -3036,9 +3038,9 @@ t('load log: the copy button puts every row of the log on the clipboard, one per
   w.app.loadBundled(); await w.go('#Home'); await w.app.chooseFolder(); await settle();
   const bad = [];
   w.app.copyLoadLog(); await settle();
-  check(bad, typeof w.env.clipboard === 'string' && /^open folder  A  \d+ ms\nlist folder  \/  \d+ ms  2 entries\n/.test(w.env.clipboard), 'copied with the panel closed: ' + JSON.stringify((w.env.clipboard || '').slice(0, 120)));
+  check(bad, typeof w.env.clipboard === 'string' && /^\d\d:\d\d:\d\d  open folder  A  \d+ ms\n\d\d:\d\d:\d\d  list folder  \/  \d+ ms  2 entries\n/.test(w.env.clipboard), 'copied with the panel closed: ' + JSON.stringify((w.env.clipboard || '').slice(0, 120))); // the clipboard copy carries the wall clock too
   w.app.showLoadLog();
-  check(bad, w.env.clipboard === w.logLines().join('\n'), 'the clipboard and the panel differ: ' + (w.env.clipboard || '').split('\n').length + ' lines copied, ' + w.logLines().length + ' rows shown');
+  check(bad, w.env.clipboard === w.rawLogLines().join('\n'), 'the clipboard and the panel differ: ' + (w.env.clipboard || '').split('\n').length + ' lines copied, ' + w.rawLogLines().length + ' rows shown');
   check(bad, w.env.el('loadLogCopy').classList.has('copied'), 'the button does not show that the log was copied');
   return bad;
 });

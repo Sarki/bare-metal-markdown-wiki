@@ -836,7 +836,8 @@
     catch (e) { endStep(step, 'failed'); throw e; }
   }
   function endStep(step, note) { if (!step) return; step.ms = Date.now() - step.at; step.note = note; if (step.row) step.row.textContent = stepText(step); }
-  function stepText(s) { return s.what + '  ' + s.path + '  ' + (s.ms === undefined ? 'not finished' : s.ms + ' ms') + (s.note ? '  ' + s.note : ''); }
+  function clockOf(ms) { const d = new Date(ms), p = function (n) { return (n < 10 ? '0' : '') + n; }; return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); } // local wall time, fixed shape: the log line is also what Copy to clipboard gives you, so no locale surprises
+  function stepText(s) { return clockOf(s.at) + '  ' + s.what + '  ' + s.path + '  ' + (s.ms === undefined ? 'not finished' : s.ms + ' ms') + (s.note ? '  ' + s.note : ''); } // the stamp is when the step started, which is what tells you when things happened, not just in what order
   function addLogRow(step) { step.row = document.createElement('div'); step.row.textContent = stepText(step); el('loadLog').appendChild(step.row); }
   async function logged(what, path, work, noteOf, load) {
     const step = logStep(what, path, load);
