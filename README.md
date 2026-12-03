@@ -123,7 +123,7 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   empty directories and the selected root), and the current directory. Listing
   the same directory again does not increase its count. A directory you unfold,
   or the directories leading to a page you open, can use the reserved user slot
-  even while all eight background scan calls are waiting on the drive.
+  even while all four background scan calls are waiting on the drive.
 - **Load log** in the mode menu opens a panel that lists, in the order they
   ran, every step the wiki took on the folder: each folder listing, each file
   stat with its size, each 4 KB sample, each full read, each index build and
@@ -156,7 +156,8 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   not continuously updated counters. `share queue` measures the wait for a
   slot; `scheduler queue` measures the time from discovering a folder or
   listing a file until it asks for a slot, including deliberate activity
-  pauses. `wait for idle` makes those pauses visible, and a blocked slot
+  and page-loading pauses. `wait for idle` and `wait for page` make those
+  pauses visible, and a blocked slot
   request shows `wait for share` while pending. File-operation durations
   exclude those queue waits. `render text file` times preview construction
   separately from reading its content. Failures include the browser error.
@@ -166,13 +167,13 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   file-call timings include browser scheduling and cannot separate network,
   server, operating-system or antivirus delays; render timings measure
   synchronous page construction, not the browser's later paint.
-- The walk reads **up to 8 files at a time**, in folders too: on a share where
+- The walk reads **up to 4 files at a time**, in folders too: on a share where
   every "does this file exist / when did it change" is a round-trip, that is
   the difference between minutes and seconds. The cap is deliberately modest —
   past a dozen or so operations one SMB share starts thrashing and it only
   gets slower
 - The first walk of a folder is a queue of **single calls to the share**,
-  up to 8 in flight: listing one folder, or statting one file. A folder's
+  up to 4 in flight: listing one folder, or statting one file. A folder's
   folder, page and known text-file names go on screen straight from its listing, and its
   subfolders join the queue at once. Among calls of the same standing,
   listings go before stats, so names arrive before dates. Until its stat
@@ -188,7 +189,14 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   a folder to finish. While you are active, the walk lists only
   that front part; metadata and the rest of the tree wait for idle time.
   Background checks pause again when activity resumes; calls already in
-  flight can finish. A folder whose
+  flight can finish. While a selected page or text preview is loading, new
+  background listings, metadata checks, samples and search reads also wait.
+  They resume when the view finishes, fails or is replaced. Listings
+  requested directly by a create, rename, move or delete retain their user
+  priority. Foreground waits do not increase the poll's storage-based delay.
+  Search reuses the displayed preview when its folder and file version match;
+  a preview over the size limit still contributes only its filename to search.
+  A folder whose
   own files are not all in yet shows greyed with a dot in the sidebar; the
   mark goes once that folder is read, whether or not the folders inside it
   are. Calls to the share are served in three ranks: a page you open and a

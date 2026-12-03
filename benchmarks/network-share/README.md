@@ -70,3 +70,29 @@ docker rm -f wiki-network-lab
 The generated files and results stay in `lab_dir` for inspection. Docker Desktop and the local image stay available for subsequent runs.
 
 References are the [Docker port-publishing documentation](https://docs.docker.com/engine/network/port-publishing/) and the [netem manual](https://www.man7.org/linux/man-pages/man8/tc-netem.8.html).
+
+## Navigation and background concurrency
+
+`navigation.js` compares the tracing baseline at `2ec6734` with foreground pausing and preview reuse at scan limits of 1, 2, 4 and 8. It runs the actual application with native browser directory handles on the mounted share. Only the folder picker is replaced after granting access: it returns a native child handle for each trial's fresh fixture folder. Each fixture contains 130 files in 10 directories, including a 788,015-byte XML preview. The script verifies the complete preview, every scan listing and metadata row, and search-read counts.
+
+Measured on 2026-12-03 with Chromium 159.0.8154.6, 100 ms outbound delay and no bandwidth limit. Each value is the median of three trials; variant order rotates between rounds. Raw observations, selected-file traces, completion status and the tested application hash are in [navigation-results.json](navigation-results.json).
+
+| Application | Background scan limit | Click to preview | Full scan | Duplicate preview read for search |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 8 | 4.724 s | 7.190 s | 1 |
+| Pause and reuse | 1 | 1.065 s | 21.198 s | 0 |
+| Pause and reuse | 2 | 1.490 s | 12.895 s | 0 |
+| Pause and reuse | 4 | 2.014 s | 9.209 s | 0 |
+| Pause and reuse | 8 | 3.676 s | 7.378 s | 0 |
+
+At eight calls, median click time fell 22.2%; scan time rose 2.6%, with overlapping observed ranges. The user selected four as the production default: its median preview time was 2.014 s and scan time 9.209 s. All trials clicked while background calls were in flight. The baseline reached ten traced storage calls; the changed application reached at most its scan limit plus the foreground call. The recorded source hash identifies the application before selecting the new default; the runner substituted each trial's limit. These observations support the pause and reuse changes, but do not establish the best concurrency for the original Archive drive. Its server, latency, cache and antivirus behavior may differ.
+
+To repeat the comparison, start and mount the Docker share as described above, then run:
+
+```sh
+node benchmarks/network-share/navigation.js
+```
+
+Select the mounted share in the test browser's native folder picker and allow read access. The script creates disposable fixtures through the Docker bind source and removes them when it exits normally or throws. It restores zero added delay and unlimited bandwidth. If forcibly terminated, reset the network profile using the earlier reset command. An optional first argument connects to an existing test browser's debugging endpoint; its benchmark parent page must already hold the granted native directory handle.
+
+Periodic polling is disabled in the served application during these trials so the measurements isolate the initial scan and preview. Poll pausing and interval accounting are covered separately by `test-live.js`. Fresh file paths reduce client cache reuse, but cache warmth is not fully controlled, there are only three trials per variant, and this local share does not reproduce every cause of the original delay.

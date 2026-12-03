@@ -5,7 +5,7 @@ const grab = require('./test-grab.js');
 const detectorContext = {};
 require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node:path').join(__dirname, 'vendor/istextorbinary.min.js'), 'utf8'), detectorContext);
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
-  'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'viewName', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'tokenWhenIdle', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
+  'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'viewName', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'pendingForeground', 'cancelForegroundRead', 'readInFront', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'tokenWhenIdle', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'focusScan', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText',
   'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'keepStep', 'logLine', 'clockOf', 'startAsk', 'askFor', 'endAsk', 'searchTyped', 'doSearch', 'markHits', 'snippet', 'intSetting', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
@@ -21,7 +21,7 @@ const factory = (0, eval)(`(function (env) {
   let landingPage = env.landingPage || '';
   let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, openAsk = null, shownResults = '';
   const WIKI = {};
-  let lastAction = 0, folderFocus = '', FILES = {}, TEXTRAW = [], showAllText = !!env.showAllText, folderTexts = { folder: null, items: [] }, textRender = null;
+  let lastAction = 0, folderFocus = '', FILES = {}, TEXTRAW = [], showAllText = !!env.showAllText, folderTexts = { folder: null, items: [] }, textRender = null, foregroundRead = null;
   function highlightCode() {} function addCopyButtons() {}
   function closeNav() {} function renderSidebar() { env.sidebarRenders = (env.sidebarRenders || 0) + 1; } function renderTags() {} function placeToc() {} function markActive() {}
   function setMode(m) { env.label = m === 'live' ? liveHandle.name : 'bundled'; el('mode').textContent = m === 'live' ? 'live · ' + liveHandle.name : 'bundled'; el('refresh').classList.toggle('hidden', m !== 'live'); syncLeave(); } // mirrors the real setMode's button states
@@ -594,7 +594,7 @@ test('a reload interrupted by opening an editor is not counted as shown', async 
   const r = w.app.pollLive(); await settle();
   await w.app.openEditor();
   f.releaseAll(); await r; await settle();
-  w.go('#A');
+  await w.go('#A');
   await w.app.pollLive();
   if (!w.screen().includes('a v2')) throw new Error('A is stale after a healthy poll: ' + w.screen());
 });
@@ -1468,7 +1468,7 @@ t('control: the same poll keeps the scroll position of an open Markdown page', a
   return s.el.scrollTop === 500 ? [] : ['md page scroll is ' + s.el.scrollTop];
 });
 
-t('OPUS-2 / SONNET-5 / SOL-3: an older read of the same text file that finishes last does not replace the newer text', async function () {
+t('a poll defers while a text preview is pending and observes changes after the preview finishes', async function () {
   const tree = { 'Home.md': page('home'), 'notes.txt': page('v1') }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
   f.ctl.hold.add('notes.txt');
@@ -1479,8 +1479,8 @@ t('OPUS-2 / SONNET-5 / SOL-3: an older read of the same text file that finishes 
   mine.reverse().forEach(function (x) { f.ctl.pending.splice(f.ctl.pending.indexOf(x), 1); x.res(); });
   await settle();
   const bad = [];
-  check(bad, mine.length >= 2, 'setup: expected the view read and the refresh read both in flight, got ' + mine.length);
-  check(bad, w.screen().includes('v2'), 'disk has v2, screen shows: ' + w.screen());
+  check(bad, mine.length === 1, 'the poll started another read while the preview was pending: ' + mine.length);
+  check(bad, w.screen().includes('v1'), 'the pending preview failed to finish: ' + w.screen());
   await w.app.pollLive(); await settle();
   check(bad, w.screen().includes('v2'), 'and the next poll does not correct it: ' + w.screen());
   return bad;
@@ -1848,15 +1848,15 @@ t('the folder of the page you open is read before the folders still waiting thei
   const tree = { 'Home.md': page('home') }; const names = [];
   for (let i = 10; i < 30; i++) { names.push('D' + i); tree['D' + i] = { 'x.md': page('x' + i) }; }
   const f = fakeFolder('A', tree); const statted = [], held = [];
-  f.ctl.slowStat = function (p) { if (p === 'Home.md') return null; statted.push(p.split('/')[0]); if (statted.length <= 8) return new Promise(function (r) { held.push(r); }); return null; };
+  f.ctl.slowStat = function (p) { if (p === 'Home.md') return null; statted.push(p.split('/')[0]); if (statted.length <= 4) return new Promise(function (r) { held.push(r); }); return null; };
   const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; };
   const opening = w.app.chooseFolder(); await settle();
   const bad = [];
-  check(bad, statted.length === 8, 'folders being read at once: ' + statted.length);
+  check(bad, statted.length === 4, 'folders being read at once: ' + statted.length);
   const waiting = names.filter(function (n) { return statted.indexOf(n) === -1; }), wanted = waiting[waiting.length - 1];
   w.go('#' + wanted + '/x'); await settle();
   held.splice(0).forEach(function (r) { r(); }); await opening; await settle();
-  check(bad, statted[8] === wanted, 'read first after the click on ' + wanted + ': ' + statted[8]);
+  check(bad, statted[4] === wanted, 'read first after the click on ' + wanted + ': ' + statted[4]);
   check(bad, Object.keys(w.app.pages).length === 21, 'pages after the walk: ' + Object.keys(w.app.pages).length);
   return bad;
 });
@@ -2190,7 +2190,7 @@ t('the scan reads several files at once, never more than its share budget, and k
   await w.app.start(f.root);
   const bad = [];
   check(bad, peak > 1, 'no two stats were ever in flight: peak ' + peak);
-  check(bad, peak <= 8, 'the walk left its budget and hammered the share with ' + peak + ' stats at once');
+  check(bad, peak <= 4, 'the walk left its budget and hammered the share with ' + peak + ' stats at once');
   let wrong = 0;
   for (const s in want) if (!w.app.pages[s] || w.app.pages[s].content !== want[s]) wrong++;
   check(bad, wrong === 0, 'pages whose body came out wrong after the concurrent walk: ' + wrong);
@@ -2463,7 +2463,7 @@ t('a page over 1 MB is read and shown only up to the first 1 MB, and cannot be o
 
 t('a freshly picked folder is walked one folder at a time: a folder is on screen from its listing before its files are statted, and its subfolders are listed without waiting for those stats', async function () {
   const f = fakeFolder('A', { 'Home.md': page('home'), Sub: { 'c.md': page('c'), Deep: { 'd.md': page('d') } }, Other: { 'o.md': page('o') } });
-  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.go('#Home');
+  const w = makeApp({ hash: '#Missing' }); w.env.pick = async function () { return f.root; }; w.go('#Missing');
   const releaseHome = holdStat(f, 'Home.md'), releaseDeep = holdList(f, ['Sub/Deep']);
   const opening = w.app.chooseFolder(); await settle();
   const bad = [];
@@ -2498,6 +2498,121 @@ t('a page read from the listing, then rewritten on the share before its stat lan
 
 function rowsOf(w, step) { return w.logLines().filter(function (l) { return l.indexOf(step + '  ') === 0; }); }
 function fakeClock(at) { const realNow = Date.now; const clock = { now: at, restore() { Date.now = realNow; } }; Date.now = function () { return clock.now; }; return clock; }
+t('opening a text preview pauses new scan and search calls until its text is shown', async function () {
+  const tree = { 'Home.md': page('home'), 'memo.txt': page('preview'), Bulk: {} };
+  for (let i = 0; i < 24; i++) tree.Bulk['p' + i + '.md'] = page('bulk');
+  const f = fakeFolder('A', tree), w = makeApp({ hash: '#Home', showAllText: true }), held = [], bad = [];
+  w.env.pick = async function () { return f.root; }; w.env.timers = [];
+  f.ctl.slowStat = function (path) { if (path.indexOf('Bulk/') === 0) return new Promise(function (done) { held.push(done); }); };
+  const opening = w.app.chooseFolder(); await settle();
+  w.app.showLoadLog();
+  const beforeClick = w.traceLines().length;
+  f.ctl.hold.add('memo.txt'); w.click('#/memo.txt'); await settle();
+  w.app.pause(); await settle();
+  const before = { ...f.ctl.stats };
+  held.splice(0).forEach(function (done) { done(); }); await settle();
+  w.app.showLoadLog();
+  check(bad, f.ctl.pending.some(function (read) { return read.path === 'memo.txt'; }) && !w.screen().includes('preview'), 'setup: selected preview is not waiting for its content');
+  check(bad, JSON.stringify(f.ctl.stats) === JSON.stringify(before), 'new scan or search metadata started while the preview was waiting');
+  check(bad, !w.traceLines().slice(beforeClick).some(function (row) { return /read text for search  memo\.txt/.test(row); }), 'search read the selected file before its preview was shown');
+  f.ctl.slowStat = null; f.releaseAll(); held.splice(0).forEach(function (done) { done(); }); await opening; await settle();
+  check(bad, w.screen().includes('preview') && !!w.app.stamp, 'preview or scan failed to resume');
+  return bad;
+});
+t('switching away from a pending preview resumes the scan before the old preview finishes', async function () {
+  const tree = { 'Home.md': page('home'), 'memo.txt': page('old preview'), Bulk: {} };
+  for (let i = 0; i < 24; i++) tree.Bulk['p' + i + '.md'] = page('bulk');
+  const f = fakeFolder('A', tree), w = makeApp({ showAllText: true }), held = [], bad = [];
+  w.env.pick = async function () { return f.root; }; w.env.timers = [];
+  f.ctl.slowStat = function (path) { if (path.indexOf('Bulk/') === 0) return new Promise(function (done) { held.push(done); }); };
+  const opening = w.app.chooseFolder(); await settle();
+  f.ctl.hold.add('memo.txt'); w.click('#/memo.txt'); await settle(); w.app.pause(); await settle();
+  const before = Object.keys(f.ctl.stats).filter(function (path) { return path.indexOf('Bulk/') === 0; }).length;
+  held.splice(0).forEach(function (done) { done(); }); await settle();
+  await w.click('#Home'); await settle();
+  const after = Object.keys(f.ctl.stats).filter(function (path) { return path.indexOf('Bulk/') === 0; }).length;
+  check(bad, after > before && f.ctl.pending.some(function (read) { return read.path === 'memo.txt'; }), 'the old preview still holds up the scan after navigation');
+  f.ctl.slowStat = null; f.releaseAll(); held.splice(0).forEach(function (done) { done(); }); await opening; await settle();
+  check(bad, w.screen().includes('PAGE Home') && !w.screen().includes('old preview'), 'the old preview took over after navigation');
+  return bad;
+});
+t('a running poll pauses metadata for a selected preview without charging that wait to storage', async function () {
+  const tree = { 'Home.md': page('home'), 'memo.txt': page('preview'), Bulk: {} };
+  for (let i = 0; i < 24; i++) tree.Bulk['p' + i + '.md'] = page('bulk');
+  const f = fakeFolder('A', tree), w = makeApp({ hash: '#Home', showAllText: true }), held = [], bad = [];
+  await w.app.start(f.root); await settle(); w.env.timers = [];
+  f.ctl.slowStat = function (path) { if (path.indexOf('Bulk/') === 0) return new Promise(function (done) { held.push(done); }); };
+  const clock = fakeClock(Date.now());
+  try {
+  const polling = w.app.pollLive(); await settle();
+  f.ctl.hold.add('memo.txt'); w.click('#/memo.txt'); await settle(); w.app.pause(); await settle();
+  const before = { ...f.ctl.stats };
+  held.splice(0).forEach(function (done) { done(); }); await settle();
+  check(bad, JSON.stringify(f.ctl.stats) === JSON.stringify(before), 'queued poll metadata started while the preview was pending');
+  clock.now += 30000;
+  f.ctl.slowStat = null; f.releaseAll(); held.splice(0).forEach(function (done) { done(); }); await polling; await settle();
+  check(bad, w.screen().includes('preview') && !w.env.el('refresh').classList.has('scanning'), 'the preview or poll failed to finish');
+  check(bad, w.app.pollEvery === 5000, 'the foreground wait was charged to storage latency: ' + w.app.pollEvery);
+  } finally { clock.restore(); }
+  return bad;
+});
+t('directory listings queued by a new folder recheck the foreground before starting', async function () {
+  const oldTree = { 'Home.md': page('home'), Bulk: {} }, newTree = { 'memo.txt': page('preview') };
+  for (let i = 0; i < 16; i++) oldTree.Bulk['p' + i + '.md'] = page('old');
+  for (let i = 0; i < 8; i++) newTree['Sub' + i] = { 'p.md': page('new') };
+  const a = fakeFolder('A', oldTree), b = fakeFolder('B', newTree), w = makeApp({ hash: '#Home', showAllText: true }), held = [], listed = [], bad = [];
+  await w.app.start(a.root); await settle(); w.env.timers = [];
+  a.ctl.slowStat = function (path) { if (path.indexOf('Bulk/') === 0) return new Promise(function (done) { held.push(done); }); };
+  b.ctl.slowList = function (prefix) { listed.push(prefix); };
+  const polling = w.app.pollLive(); await settle();
+  w.env.pick = async function () { return b.root; }; const opening = w.app.chooseFolder(); await settle();
+  b.ctl.hold.add('memo.txt'); w.click('#/memo.txt'); await settle(); w.app.pause(); await settle();
+  a.ctl.slowStat = null; held.splice(0).forEach(function (done) { done(); }); await settle();
+  check(bad, b.ctl.pending.some(function (read) { return read.path === 'memo.txt'; }), 'setup: preview is not pending');
+  check(bad, listed.join() === '', 'queued directories started during the preview: ' + listed.join());
+  b.releaseAll(); await polling; await opening; await settle();
+  check(bad, !!w.app.stamp && listed.length === 9, 'the new folder scan did not resume');
+  return bad;
+});
+t('unknown-file samples queued for a share slot recheck the foreground before reading bytes', async function () {
+  const oldTree = { 'Home.md': page('home') }, newTree = { 'memo.txt': page('preview') };
+  for (let i = 0; i < 5; i++) oldTree['P' + i + '.md'] = page('old');
+  for (let i = 0; i < 8; i++) newTree['u' + i + '.opaque' + i] = page('unknown text');
+  const a = fakeFolder('A', oldTree), b = fakeFolder('B', newTree), w = makeApp({ hash: '#Home', showAllText: true }), views = [], bad = [];
+  await w.app.start(a.root); await settle();
+  let opening;
+  try {
+    for (let i = 0; i < 5; i++) { a.ctl.hold.add('P' + i + '.md'); views.push(w.click('#P' + i)); await settle(); }
+    await w.click('#Home'); await settle();
+    b.ctl.holdSamples = true; w.env.pick = async function () { return b.root; };
+    opening = w.app.chooseFolder(); await settle();
+    a.releaseOne('P0.md'); await settle(); a.releaseOne('P1.md'); await settle();
+    check(bad, b.ctl.heldSamples.length === 1, 'setup: samples are not queued behind the old reads: ' + b.ctl.heldSamples.length);
+    b.ctl.hold.add('memo.txt'); w.click('#/memo.txt'); await settle();
+    b.ctl.heldSamples.splice(0).forEach(function (done) { done(); }); await settle();
+    check(bad, Object.values(b.ctl.samples).reduce(function (sum, count) { return sum + count; }, 0) === 1, 'a queued sample began reading while the preview was pending');
+  } finally {
+    b.ctl.holdSamples = false; b.ctl.heldSamples.splice(0).forEach(function (done) { done(); });
+    a.releaseAll(); b.releaseAll(); await Promise.all(views); if (opening) await opening; await settle();
+  }
+  check(bad, w.app.files.length === 9 && !!w.app.stamp, 'sampling did not resume after the preview');
+  return bad;
+});
+t('search reuses the displayed text after another file changes and reloads it when its own version changes', async function () {
+  const tree = { 'Home.md': page('home'), 'Other.md': page('other'), 'memo.txt': page('preview needle') };
+  const f = fakeFolder('A', tree), w = makeApp({ hash: '#Home', showAllText: true }), bad = [];
+  await w.app.start(f.root); await settle();
+  await w.go('#/memo.txt'); await settle();
+  w.app.showLoadLog();
+  const reads = rowsOf(w, 'read text for search').length;
+  tree['Other.md'] = page('changed elsewhere'); await w.app.pollLive(); await settle();
+  check(bad, rowsOf(w, 'read text for search').length === reads, 'search reread an unchanged preview');
+  check(bad, w.app.folderTexts.items.some(function (item) { return item.key === '/memo.txt' && item.haystack.includes('preview needle'); }), 'preview content is missing from search');
+  tree['memo.txt'] = page('external replacement'); await w.app.pollLive(); await settle();
+  check(bad, w.screen().includes('external replacement'), 'the old preview survived a changed file version');
+  check(bad, w.app.folderTexts.items.some(function (item) { return item.key === '/memo.txt' && item.haystack.includes('external replacement') && !item.haystack.includes('preview needle'); }), 'search reused text from the old version');
+  return bad;
+});
 t('load log: separates file handle lookup, metadata and content reads with start times and active storage calls', async function () {
   const f = fakeFolder('A', { 'Home.md': page('home'), 'Other.md': page('other') });
   const w = makeApp({ hash: '#Home' }); await w.app.start(f.root); await settle();
@@ -2522,22 +2637,22 @@ t('load log: separates file handle lookup, metadata and content reads with start
 });
 t('load log: separates a saturated share queue from the selected file read', async function () {
   const tree = { 'Home.md': page('home') };
-  for (let i = 0; i < 10; i++) tree['P' + i + '.md'] = page('text');
+  for (let i = 0; i < 6; i++) tree['P' + i + '.md'] = page('text');
   const f = fakeFolder('A', tree), w = makeApp({ hash: '#Home' }), bad = [], openings = [];
   await w.app.start(f.root); await settle();
   const clock = fakeClock(new Date(2026, 11, 3, 14, 0, 0, 0).getTime());
   try {
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 6; i++) {
       f.ctl.hold.add('P' + i + '.md');
       openings.push(w.click('#P' + i)); await settle();
     }
     w.app.showLoadLog();
-    check(bad, w.traceLines().some(function (l) { return /wait for share  P9\.md  not finished.*rank user; share active 9; waiting 1\/0\/0/.test(l); }), 'the pending wait has no share saturation, queued request or priority information');
+    check(bad, w.traceLines().some(function (l) { return /wait for share  P5\.md  not finished.*rank user; share active 5; waiting 1\/0\/0/.test(l); }), 'the pending wait has no share saturation, queued request or priority information');
     clock.now += 40; f.releaseOne('P0.md'); await settle();
     clock.now += 10; f.releaseAll(); await Promise.all(openings); await settle();
-    const row = w.traceLines().find(function (l) { return /read page  P9\.md/.test(l); }) || '';
-    check(bad, /read page  P9\.md  10 ms/.test(row) && /share queue 40 ms/.test(row), 'queue and read time were not separated: ' + row);
-    check(bad, /io 9; rank user; share active 9; waiting 0\/0\/0/.test(row), 'the read has no accurate concurrency and priority snapshot: ' + row);
+    const row = w.traceLines().find(function (l) { return /read page  P5\.md/.test(l); }) || '';
+    check(bad, /read page  P5\.md  10 ms/.test(row) && /share queue 40 ms/.test(row), 'queue and read time were not separated: ' + row);
+    check(bad, /io 5; rank user; share active 5; waiting 0\/0\/0/.test(row), 'the read has no accurate concurrency and priority snapshot: ' + row);
     await w.click('#Home'); await settle();
     check(bad, w.traceLines().some(function (l) { return /render page  Home.*; io 0/.test(l); }), 'completed reads leaked into the active count');
   } finally { f.releaseAll(); await Promise.all(openings); clock.restore(); }
@@ -2569,7 +2684,7 @@ t('load log: failed storage calls identify the error and release their active co
   return bad;
 });
 t('load log: search indexing exposes its activity wait, directory traversal and metadata read', async function () {
-  const f = fakeFolder('A', { Notes: { 'memo.txt': page('hello') } }), w = makeApp({ hash: '#/Notes/memo.txt', showAllText: true }), bad = [];
+  const f = fakeFolder('A', { Notes: { 'memo.txt': page('hello'), 'sibling.txt': page('other') } }), w = makeApp({ hash: '#/Notes/memo.txt', showAllText: true }), bad = [];
   w.env.pick = async function () { return f.root; }; w.env.timers = [];
   await w.go('#/Notes/memo.txt');
   const clock = fakeClock(new Date(2026, 11, 3, 14, 0, 0, 0).getTime());
@@ -2580,7 +2695,7 @@ t('load log: search indexing exposes its activity wait, directory traversal and 
     clock.now += 1000; w.app.pause(); await opening; await settle();
     const rows = w.traceLines();
     check(bad, rows.some(function (l) { return /get directory handle  Notes.*; ungated/.test(l); }), 'search directory traversal is invisible');
-    check(bad, rows.some(function (l) { return /stat search file  Notes\/memo\.txt.*; ungated/.test(l); }), 'search metadata access is invisible');
+    check(bad, rows.some(function (l) { return /stat search file  Notes\/sibling\.txt.*; ungated/.test(l); }), 'search metadata access is invisible');
   } finally { w.app.pause(); clock.restore(); }
   return bad;
 });
@@ -2657,7 +2772,7 @@ t('load log: picking a folder logs the pick with its clock time, the walk steps 
   check(bad, rows[0] === 'pick folder  A  at 08:30:15.250', 'first row: ' + rows[0]);
   check(bad, shown > 0, 'no shown row for the folder:\n    ' + rows.join('\n    '));
   const toward = rows.slice(1, shown);
-  ['  list folder  /  ', '  stat file  Home.md  ', '  read page  Home.md  ', '  render page  Home  '].forEach(function (start) {
+  ['  list folder  /  ', '  stat selected file  Home.md  ', '  read page  Home.md  ', '  render page  Home  '].forEach(function (start) {
     check(bad, toward.some(function (l) { return l.indexOf(start) === 0 && / done \+0 ms$/.test(l); }), 'no "' + start.trim() + '" step under the pick:\n    ' + rows.join('\n    '));
   });
   check(bad, rows.filter(function (l) { return /^shown  /.test(l); }).length === 1, 'shown more than once:\n    ' + rows.join('\n    '));
@@ -3036,12 +3151,13 @@ t('a page rewritten between its first read and its stat is on screen with the ne
   let homeCalls = 0, releaseHome = null;
   f.ctl.slowStat = function (p) { return p === 'Home.md' && ++homeCalls === 2 ? new Promise(function (r) { releaseHome = r; }) : null; }; // the page read asks for Home.md first and passes; the walk's stat of it is the second getFile and hangs
   const releaseC = holdStat(f, 'Sub/c.md'); f.ctl.hold.add('Home.md');
-  const opening = w.app.boot(); await settle(); // Home is listed, its read is in flight with the old size and date, its stat hangs
+  const opening = w.app.boot(); await settle();
   const bad = [];
-  check(bad, f.ctl.pending.length === 1 && !!releaseHome, 'setup: the read of Home.md should be in flight and its stat held: reads pending ' + f.ctl.pending.length + ', getFile calls ' + homeCalls);
+  check(bad, f.ctl.pending.length === 1 && !releaseHome, 'setup: the foreground read should precede the background stat: reads pending ' + f.ctl.pending.length + ', getFile calls ' + homeCalls);
   tree['Home.md'].bytes = Buffer.from('new text'); tree['Home.md'].modified = ++clock;
-  releaseHome(); await settle(); // the stat sees the rewrite and swaps the page object
-  f.releaseAll(); await settle(); // the old read lands on the swapped-out object, and the read of the new one lands too
+  f.releaseAll(); await settle();
+  check(bad, !!releaseHome, 'the background stat did not resume after the foreground read');
+  releaseHome(); await settle();
   check(bad, Object.keys(w.app.pages).sort().join() === 'Home,Sub/c', 'setup: the walk should have listed Sub: ' + Object.keys(w.app.pages).sort().join());
   check(bad, /new text/.test(w.screen()), 'screen while Sub/c.md is still being statted: ' + w.screen());
   releaseC(); await opening; await settle();
@@ -3133,13 +3249,13 @@ async function clickOrder(landing) {
 t('with a landing page on screen, the folder clicked open in the sidebar is listed before the folders still waiting their turn', async function () {
   const r = await clickOrder('Home'), bad = [];
   check(bad, r.shown === 12, 'setup: folders on screen at the click: ' + r.shown);
-  check(bad, r.order[9] === 'F12', 'listing order: ' + r.order.join(' '));
+  check(bad, r.order[5] === 'F12', 'listing order: ' + r.order.join(' '));
   return bad;
 });
 t('on the generated home (landingPage \'\'), the folder clicked open in the sidebar is listed before the folders still waiting their turn', async function () {
   const r = await clickOrder(''), bad = [];
   check(bad, r.shown === 12, 'setup: folders on screen at the click: ' + r.shown + ', screen ' + r.screen);
-  check(bad, r.order[9] === 'F12', 'listing order: ' + r.order.join(' '));
+  check(bad, r.order[5] === 'F12', 'listing order: ' + r.order.join(' '));
   return bad;
 });
 
@@ -3237,7 +3353,7 @@ async function focusOrder(how) {
 t('a folder clicked open while editing stays first in line after Save', async function () {
   const r = await focusOrder('save'), bad = [];
   check(bad, r.shown === 12 && r.note === 'editor true, closed true', 'setup: shown ' + r.shown + ', ' + r.note);
-  check(bad, r.order[9] === 'F12', 'listing order: ' + r.order.join(' '));
+  check(bad, r.order[5] === 'F12', 'listing order: ' + r.order.join(' '));
   return bad;
 });
 t('a folder clicked open before the root listing arrives is the first folder listed after it', async function () {
@@ -3457,7 +3573,7 @@ t('a poll already running stops starting metadata requests when activity resumes
   const polling = w.app.pollLive(); await settle();
   const count = function () { return Object.values(f.ctl.stats).reduce(function (sum, n) { return sum + n; }, 0); };
   const before = count(), bad = [];
-  check(bad, held.length === 8, 'setup: metadata calls in flight ' + held.length);
+  check(bad, held.length === 4, 'setup: metadata calls in flight ' + held.length);
   w.app.act(); f.ctl.slowStat = null; held.splice(0).forEach(function (done) { done(); }); await settle();
   check(bad, count() === before, 'poll started more metadata requests during activity: ' + before + ' -> ' + count());
   await w.go('#page0'); await settle();
@@ -3500,10 +3616,11 @@ t('unknown extensions share one in-flight content verdict across case and folder
   const w = makeApp({ hash: '#Home', showAllText: true }); w.env.pick = async function () { return f.root; };
   const opening = w.app.chooseFolder(); await settle();
   const bad = [];
-  check(bad, f.ctl.heldSamples.length === 6, 'expected one read per extension plus four extensionless files, got ' + f.ctl.heldSamples.length);
+  check(bad, f.ctl.heldSamples.length > 0 && f.ctl.heldSamples.length <= 4, 'sample reads exceeded the four-call budget: ' + f.ctl.heldSamples.length);
   f.ctl.holdSamples = false; f.ctl.heldSamples.splice(0).forEach(function (done) { done(); }); await opening; await settle();
   check(bad, w.app.files.slice().sort().join() === '/README,/Sub/second.MEMO,/first.memo,/trailing.', 'shared verdicts or extensionless results: ' + w.app.files.slice().sort().join());
   check(bad, !f.ctl.samples['Sub/second.MEMO'] && !f.ctl.samples['second.OPAQUE'], 'duplicate extension reads: ' + JSON.stringify(f.ctl.samples));
+  check(bad, Object.values(f.ctl.samples).reduce(function (sum, count) { return sum + count; }, 0) === 6, 'expected one read per extension plus four extensionless files: ' + JSON.stringify(f.ctl.samples));
   return bad;
 });
 
@@ -3602,12 +3719,12 @@ t('a page opened while the walk has stats queued is read before the stats still 
   const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.go('#Home');
   const opening = w.app.chooseFolder(); await settle();
   const bad = [];
-  check(bad, held.length === 8, 'setup: stats in flight: ' + held.length);
+  check(bad, held.length === 4, 'setup: stats in flight: ' + held.length);
   w.go('#Other'); await settle();
   held.splice(0, 1).forEach(function (r) { r(); }); await settle();
   w.app.showLoadLog();
   const started = w.logLines().map(function (l) { return l.split('  ').slice(0, 2).join(' '); }).filter(function (step) { return /^(stat file big\/|read page Other)/.test(step); });
-  check(bad, started[8] === 'read page Other.md', 'what took the first free slot after 8 stats: ' + started[8]);
+  check(bad, started[4] === 'read page Other.md', 'what took the first free slot after 4 stats: ' + started[4]);
   f.ctl.slowStat = null; held.splice(0).forEach(function (r) { r(); }); await opening; await settle();
   check(bad, /other text/.test(w.screen()) && Object.keys(w.app.pages).length === 22, 'screen: ' + w.screen().slice(0, 60) + ', pages ' + Object.keys(w.app.pages).length);
   return bad;
@@ -3635,10 +3752,10 @@ t('the folder of the page you are on is listed before the stats of other folders
   const opening = w.app.chooseFolder(); await settle();
   const bad = [];
   w.app.showLoadLog();
-  check(bad, held.length === 7 && rowsOf(w, 'list folder').length === 3, 'setup: the listing of Up and 7 stats of big should hold the share: stats held ' + held.length + ', listings ' + JSON.stringify(rowsOf(w, 'list folder')));
+  check(bad, held.length === 3 && rowsOf(w, 'list folder').length === 3, 'setup: the listing of Up and 3 stats of big should hold the share: stats held ' + held.length + ', listings ' + JSON.stringify(rowsOf(w, 'list folder')));
   releaseUp(); await settle();
   const started = w.logLines().map(function (l) { return l.split('  ').slice(0, 2).join(' '); }).filter(function (step) { return /^(stat file big\/|list folder Up\/Wanted)/.test(step); });
-  check(bad, started[7] === 'list folder Up/Wanted', 'what took the slot the listing of Up gave back, after 7 stats: ' + started[7]);
+  check(bad, started[3] === 'list folder Up/Wanted', 'what took the slot the listing of Up gave back, after 3 stats: ' + started[3]);
   f.ctl.slowStat = null; held.splice(0).forEach(function (r) { r(); }); await opening; await settle();
   check(bad, /wanted text/.test(w.screen()) && Object.keys(w.app.pages).length === 42, 'screen: ' + w.screen().slice(0, 60) + ', pages ' + Object.keys(w.app.pages).length);
   return bad;
@@ -3839,7 +3956,7 @@ t('a folder deleted while a stat inside it is still out does not end the walk wh
   return bad;
 });
 
-t('a page opened while eight other folders are being statted has its folder listed at the first answer from the share, however many stats are still out', async function () {
+t('a page opened while four other folders are being statted has its folder listed at the first answer from the share, however many stats are still out', async function () {
   const tree = { 'Home.md': page('home') };
   for (let i = 1; i <= 8; i++) tree['F' + i] = { 'p.md': page('p'), 'q.md': page('q') };
   tree.Z = { 'z.md': page('z'), Deep: { 'd.md': page('deep text') } };
@@ -3847,7 +3964,7 @@ t('a page opened while eight other folders are being statted has its folder list
   let holding = true;
   f.ctl.slowStat = function (p) { return holding && /^F\d\//.test(p) ? new Promise(function (r) { held.push(r); }) : null; };
   const opening = w.app.chooseFolder(); await settle();
-  check(bad, held.length === 8 && !w.app.stamp, 'setup: 8 stats of the F folders should hold the share: ' + held.length);
+  check(bad, held.length === 4 && !w.app.stamp, 'setup: 4 stats of the F folders should hold the share: ' + held.length);
   w.go('#Z/Deep/d'); await settle();
   held.splice(0, 1).forEach(function (r) { r(); }); await settle();
   check(bad, /deep text/.test(w.screen()) && !w.app.stamp, 'screen after one stat came back, the walk still running (stamp ' + !!w.app.stamp + '): ' + w.screen());
@@ -3929,7 +4046,7 @@ t('opening a folder of 300 subfolders redraws the sidebar fewer than 100 times',
 
 t('a page opened late in a big walk shows as soon as its folder is listed, without waiting for the next redraw of the rest', async function () {
   const f = fakeFolder('A', manyFolders(300));
-  const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.go('#Home');
+  const w = makeApp({ hash: '#Missing' }); w.env.pick = async function () { return f.root; }; w.go('#Missing');
   const releaseHome = holdStat(f, 'Home.md'), releaseLast = holdList(f, ['F399']);
   const opening = w.app.chooseFolder(); await settle();
   const bad = [];
@@ -3944,8 +4061,8 @@ t('a page opened late in a big walk shows as soon as its folder is listed, witho
 t('a page whose folder a big walk listed but has not drawn yet shows at the next answer from the share once it is opened', async function () {
   const f = fakeFolder('A', manyFolders(260));
   const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.go('#Home');
-  const releaseLast = holdList(f, ['F359']), heldStats = []; let opened = '';
-  f.ctl.slowStat = function (p) { return /^F/.test(p) && p !== opened ? new Promise(function (r) { heldStats.push(r); }) : null; };
+  const releaseLast = holdList(f, ['F359']), heldStats = []; let opened = '', homeCalls = 0;
+  f.ctl.slowStat = function (p) { return (p === 'Home.md' && ++homeCalls === 2) || (/^F/.test(p) && p !== opened) ? new Promise(function (r) { heldStats.push(r); }) : null; };
   const releaseHome = function () { f.ctl.slowStat = null; heldStats.splice(0).forEach(function (r) { r(); }); };
   const opening = w.app.chooseFolder(); await settle();
   const bad = [];
@@ -3964,8 +4081,8 @@ t('a page whose folder a big walk listed but has not drawn yet shows at the next
 t('opening the editor during a big walk first brings in every page the walk has listed so far', async function () {
   const f = fakeFolder('A', manyFolders(260));
   const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.go('#Home');
-  const releaseLast = holdList(f, ['F359']), heldStats = [];
-  f.ctl.slowStat = function (p) { return /^F/.test(p) ? new Promise(function (r) { heldStats.push(r); }) : null; };
+  const releaseLast = holdList(f, ['F359']), heldStats = []; let homeCalls = 0;
+  f.ctl.slowStat = function (p) { return (p === 'Home.md' && ++homeCalls === 2) || /^F/.test(p) ? new Promise(function (r) { heldStats.push(r); }) : null; };
   const opening = w.app.chooseFolder(); await settle();
   const bad = [];
   check(bad, Object.keys(w.app.pages).length < 260 && !w.app.stamp, 'setup: some listed page should not be drawn yet: pages ' + Object.keys(w.app.pages).length + ', stamp ' + !!w.app.stamp);
@@ -3986,13 +4103,13 @@ t('a folder read in the background loses its not-read-yet mark even when you sta
   const opening = w.app.chooseFolder(); await settle();
   w.app.pause(); await settle();
   const bad = [], read = [];
-  check(bad, held.length === 8, 'setup: stats out while you pause: ' + held.length);
+  check(bad, held.length === 4, 'setup: stats out while you pause: ' + held.length);
   for (let k = 0; k < 3; k++) { const call = held.shift(); read.push(call.folder); call.release(); await settle(); }
   w.app.act();
   while (held.length) { const call = held.shift(); read.push(call.folder); call.release(); await settle(); }
   const marked = w.app.unread.split(',');
   const stillMarked = read.filter(function (folder) { return marked.indexOf(folder) !== -1; });
-  check(bad, read.length === 11 && !w.app.stamp, 'setup: folders read with the walk parked: ' + read.length + ', stamp ' + !!w.app.stamp);
+  check(bad, read.length === 7 && !w.app.stamp, 'setup: folders read with the walk parked: ' + read.length + ', stamp ' + !!w.app.stamp);
   check(bad, stillMarked.length === 0, 'read but still marked not read yet: ' + stillMarked.join());
   f.ctl.slowStat = null; w.app.pause(); await opening; await settle();
   return bad;
@@ -4078,7 +4195,7 @@ t('a folder unfolded while the big folder above it is still being statted shows 
   w.app.showLoadLog();
   const listedC = rowsOf(w, 'list folder').some(function (l) { return /  Top\/X\/C  \d+ ms/.test(l); });
   w.app.pause(); await settle(); w.app.act();
-  check(bad, held.length === 8 && listedC && w.app.dirs.indexOf('Top/X/C') !== -1, 'setup: 8 stats of Top/X out (' + held.length + '), Top/X/C listed (' + listedC + ') and its row in the sidebar');
+  check(bad, held.length === 4 && listedC && w.app.dirs.indexOf('Top/X/C') !== -1, 'setup: 4 stats of Top/X out (' + held.length + '), Top/X/C listed (' + listedC + ') and its row in the sidebar');
   w.app.act(); w.app.clickFolderRow('Top/X/C', false); await settle();
   check(bad, !!w.app.pages['Top/X/C/c'], 'right after unfolding Top/X/C, its page (already listed) is not in the sidebar');
   let answered = 0;
@@ -4137,7 +4254,7 @@ t('a folder you unfold is listed immediately while a renamed folder holds every 
   await w.app.moveEntry(f.root, 'folder', 'Top/Big', 'Top', 'Wide'); // a rename: by design the folder is read again at its new place with everything in it
   f.ctl.slowList = function (prefix) { return /^Top\/Wide\/S/.test(prefix) ? new Promise(function (r) { heldLists.push(r); }) : null; };
   await w.app.showChange(['Top'], 'Top/Wide'); await settle();
-  check(bad, heldLists.length === 8 && w.app.dirs.indexOf('Top/Wide/S100') !== -1, 'setup: listings of the folders in Top/Wide holding the share: ' + heldLists.length);
+  check(bad, heldLists.length === 4 && w.app.dirs.indexOf('Top/Wide/S100') !== -1, 'setup: listings of the folders in Top/Wide holding the share: ' + heldLists.length);
   w.app.act(); w.app.clickFolderRow('X/C', false); await settle();
   check(bad, w.app.dirs.indexOf('X/C/D') !== -1, 'X/C was not listed before background calls answered: ' + w.app.dirs.filter(function (d) { return /^X/.test(d); }).join());
   w.app.act(); w.app.clickFolderRow('X/C/D', false); await settle();
@@ -4327,7 +4444,7 @@ t('a renamed folder is read again while the folder you are in still has stats wa
   f.ctl.slowStat = function (p) { return /^Deep\/Here\//.test(p) ? new Promise(function (r) { held.push(r); }) : null; };
   w.app.act(); w.app.clickFolderRow('Deep', false); await settle();
   w.app.pause(); await settle(); w.app.act();
-  check(bad, held.length === 8, 'setup: stats of Here out: ' + held.length);
+  check(bad, held.length === 4, 'setup: stats of Here out: ' + held.length);
   w.app.act();
   await w.app.moveEntry(f.root, 'folder', 'P/X', 'P', 'Y');
   const change = w.app.showChange(['P'], 'P/Y'); await settle();
@@ -4341,8 +4458,8 @@ t('a renamed folder is read again while the folder you are in still has stats wa
 t('a folder unfolded while the walk has folders not drawn yet is still open after the redraw the click causes', async function () {
   const f = fakeFolder('A', manyFolders(260));
   const w = makeApp({ hash: '#Home' }); w.env.pick = async function () { return f.root; }; w.env.timers = []; w.go('#Home');
-  const releaseLast = holdList(f, ['F359']), heldStats = [];
-  f.ctl.slowStat = function (p) { return /^F/.test(p) ? new Promise(function (r) { heldStats.push(r); }) : null; };
+  const releaseLast = holdList(f, ['F359']), heldStats = []; let homeCalls = 0;
+  f.ctl.slowStat = function (p) { return (p === 'Home.md' && ++homeCalls === 2) || /^F/.test(p) ? new Promise(function (r) { heldStats.push(r); }) : null; };
   const opening = w.app.chooseFolder(); await settle(); // nobody is clicking yet: the walk reads in the background
   const bad = [];
   check(bad, Object.keys(w.app.pages).length < 260 && !w.app.stamp, 'setup: some listed page should not be drawn yet: pages ' + Object.keys(w.app.pages).length);
@@ -4408,7 +4525,7 @@ t('in a big tree a renamed folder\'s page is on screen as soon as its listing is
   f.ctl.slowStat = function (p) { return /^Deep\/Here\//.test(p) ? new Promise(function (r) { held.push(r); }) : null; };
   w.app.act(); w.app.clickFolderRow('Deep', false); await settle();
   w.app.pause(); await settle(); w.app.act();
-  check(bad, held.length === 8, 'setup: stats of Here out: ' + held.length);
+  check(bad, held.length === 4, 'setup: stats of Here out: ' + held.length);
   w.app.act();
   await w.app.moveEntry(f.root, 'folder', 'P/X', 'P', 'Y');
   const change = w.app.showChange(['P'], 'P/Y'); await settle();
@@ -4428,10 +4545,10 @@ t('a requested page in an unlisted directory opens while every background scan s
   await w.app.moveEntry(f.root, 'folder', 'Top/Big', 'Top', 'Wide');
   f.ctl.slowList = function (prefix) { return prefix.startsWith('Top/Wide/S') ? new Promise(function (done) { held.push(done); }) : null; };
   await w.app.showChange(['Top'], 'Top/Wide'); await settle();
-  check(bad, held.length === 8 && !w.app.pages['X/C/D/d'], 'setup: held ' + held.length + ', requested page listed ' + !!w.app.pages['X/C/D/d']);
+  check(bad, held.length === 4 && !w.app.pages['X/C/D/d'], 'setup: held ' + held.length + ', requested page listed ' + !!w.app.pages['X/C/D/d']);
   w.app.act(); w.go('#X/C/D/d'); await settle();
   check(bad, /requested page/.test(w.screen()), 'the requested page waited behind blocked background listings: ' + w.screen());
-  check(bad, held.length === 8 && !w.app.stamp, 'background scanning advanced during the page request');
+  check(bad, held.length === 4 && !w.app.stamp, 'background scanning advanced during the page request');
   f.ctl.slowList = null; held.splice(0).forEach(function (done) { done(); }); w.app.pause(); await opening; await settle();
   check(bad, !!w.app.stamp && !!w.app.pages['Top/Wide/S159/p'], 'the scan did not finish whole');
   return bad;
@@ -4490,7 +4607,7 @@ t('time spent waiting for you to pause is not counted as share latency by the po
   try {
     const held = []; f.ctl.slowStat = function () { return new Promise(function (done) { held.push(done); }); };
     const polling = w.app.pollLive(); await settle();
-    check(bad, held.length === 8, 'setup: metadata calls in flight ' + held.length);
+    check(bad, held.length === 4, 'setup: metadata calls in flight ' + held.length);
     w.app.act(); f.ctl.slowStat = null; held.splice(0).forEach(function (done) { done(); }); await settle(); // the share answers at once from here on
     skew += 30000; // the user stays active for 30 s, then pauses
     w.app.pause(); await polling; await settle();

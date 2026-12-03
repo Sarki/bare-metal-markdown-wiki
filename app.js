@@ -60,6 +60,7 @@
   let folderTexts = { folder: null, items: [] };
   let shownResults = '';
   let textRender = null;
+  let foregroundRead = null;
   const heavyTextBytes = 1000000;
   let sidebarSort = 'title';
   let activeTag = '';
@@ -541,11 +542,12 @@
     renderBacklinks(slug);
   }
 
-  async function renderTextFile(key, keepShownText) {
+  function renderTextFile(key, keepShownText) {
     const page = el('page'), h = liveHandle, file = FILES[key], entry = scanCache[file.path];
     if (keepShownText && textRender && textRender.root === h && textRender.key === key && entry &&
-        textRender.handle === entry.handle && (textRender.ms === undefined || (entry.isText === false && entry.ms === 0) || (textRender.ms === entry.ms && textRender.size === entry.size))) return;
+        textRender.handle === entry.handle && (textRender.ms === undefined || (entry.isText === false && entry.ms === 0) || (textRender.ms === entry.ms && textRender.size === entry.size))) return textRender.pending;
     const mine = textRender = { root: h, key: key, handle: entry && entry.handle, ms: entry && entry.ms, size: entry && entry.size };
+    return mine.pending = readInFront(key, async function () {
     tocHtml = ''; el('backlinks').innerHTML = ''; placeToc();
     if (!keepShownText) page.innerHTML = crumbHtml(file.path);
     const ask = askFor(key);
@@ -566,6 +568,7 @@
     if (text === null) textRender = null;
     if (shownPage !== key || liveHandle !== h || editing) return;
     if (text === null) { page.innerHTML = crumbHtml(file.path) + '<p>Could not read <code>' + escapeHtml(file.path) + '</code>.</p>'; endAsk(ask, 'could not read'); return; }
+    mine.text = text;
     loggedNow('render text file', file.path, function () {
       const lang = window.hljs && hljs.getLanguage(file.ext) ? file.ext : 'plaintext';
       const cut = f.size > heavyTextBytes ? '<p class="meta">This file is ' + f.size.toLocaleString() + ' bytes; only the first ' + heavyTextBytes.toLocaleString() + ' are shown.</p>' : '';
@@ -574,6 +577,7 @@
       addCopyButtons(page);
     }, ask);
     endAsk(ask, 'shown');
+    });
   }
 
   function taggedSlugs() { return Object.keys(PAGES).filter(function (s) { return !activeTag || PAGES[s].tags.indexOf(activeTag) !== -1; }); }
@@ -848,13 +852,21 @@
     const files = Object.keys(FILES).map(function (k) { return FILES[k]; }).filter(function (file) { return file.folder === folder && file.isText !== false; });
     for (const file of files) {
       let text = null;
-      const pace = { path: file.path, alive: function () { return folderTexts === mine && liveHandle === h; }, idleIn: idleIn };
+      const pace = { path: file.path, alive: function () { return folderTexts === mine && liveHandle === h; }, idleIn: idleIn, foreground: pendingForeground };
       try {
-        const handle = await idleWork(function () { return fileAt(h, file.path, {}); }, pace);
+        await idleWork(function () {}, pace);
+        if (!pace.alive()) return;
+        const preview = textRender, entry = scanCache[file.path];
+        if (preview && preview.root === h && preview.key === file.key && preview.text !== undefined &&
+            (!entry || entry.ms === undefined || (entry.ms === preview.ms && entry.size === preview.size))) {
+          text = preview.size > heavyTextBytes ? '' : preview.text;
+        } else {
+        const handle = await idleWork(function () { return fileAt(h, file.path, { pace: pace }); }, pace);
         if (!handle) return;
         const f = await idleWork(function () { return logged('stat search file', file.path, function () { return handle.getFile(); }, bytesNote, undefined, undefined, true); }, pace);
         if (!f) return;
         text = f.size > heavyTextBytes ? '' : await idleWork(function () { return logged('read text for search', file.path, function () { return f.text(); }, function () { return bytesNote(f); }, undefined, undefined, true); }, pace);
+        }
       }
       catch (e) { text = null; }
       if (folderTexts !== mine || liveHandle !== h) return;
@@ -925,19 +937,21 @@
     if (slug && /^(fn|fnref)-/.test(slug)) return; // in-page footnote anchor
     if (byUser) startAsk('click', slug, viewName(slug));
     closeNav(); // picking a page in the drawer closes it
-    focusOn(folderOf(slug));
+    folderFocus = folderOf(slug);
     const p = showPage(slug);
+    wakeWalk();
     el('content').scrollTop = 0; // hash-only navigation: the browser never resets the article container, so do it here
     return p; // the lazy read's promise: startup and the tests await it, a plain click ignores it
   }
   function viewName(slug) { return FILES[slug] ? FILES[slug].path : slug || landingPage || 'home'; }
   function folderOf(key) { const path = key.replace(/^\//, ''), cut = path.lastIndexOf('/'); return cut < 0 ? '' : path.slice(0, cut); }
-  async function showPage(slug, sameFolderRedraw) {
+  function showPage(slug, sameFolderRedraw) {
+    if (foregroundRead && (foregroundRead.key !== slug || foregroundRead.root !== liveHandle)) cancelForegroundRead();
     if (editing && editing.cm) editing.cm.toTextArea();
     const leavesEditor = !!editing;
     if (shownPage !== slug || !FILES[slug]) textRender = null;
     shownPage = slug; editing = null;
-    if (leavesEditor) wakeWalk();
+    async function renderView() {
     syncLeave(); // an editor was maybe just torn down: the Back to bundled entry hidden with it comes back here
     el('page').classList.remove('home');
     const ask = askFor(slug);
@@ -956,7 +970,10 @@
     }
     const onScreen = slug || (landingPage && PAGES[landingPage] ? landingPage : '');
     loadFolderTexts(PAGES[onScreen] ? PAGES[onScreen].folder : FILES[onScreen] ? FILES[onScreen].folder : '');
+    if (leavesEditor) wakeWalk();
     renderSidebar(); // re-renders with the active page's folder chain open; ends with markActive()
+    }
+    return mode === 'live' && PAGES[slug || landingPage] ? readInFront(slug, renderView) : renderView();
   }
 
   // ---------- loaders ----------
@@ -990,7 +1007,7 @@
     };
   }
   const focusScan = 1, userCall = 2, keptForUser = 1;
-  const share = shareGate(8);
+  const share = shareGate(4);
   const looseStepsMax = 2000;
   function logStep(what, path, load, ask, storage) {
     if (path === undefined || (load && !load.alive())) return null;
@@ -1066,8 +1083,9 @@
   function bytesNote(f) { return f.size.toLocaleString('en-US') + ' bytes'; }
   async function cappedText(f) { return f.size > heavyTextBytes ? new TextDecoder().decode(await f.slice(0, heavyTextBytes).arrayBuffer(), { stream: true }) : f.text(); }
   function readNote(f) { return f.size > heavyTextBytes ? 'first ' + heavyTextBytes.toLocaleString('en-US') + ' of ' + bytesNote(f) : bytesNote(f); }
-  async function onShare(what, row, work, noteOf, rank) {
-    const timing = await share.take(rank, row);
+  async function onShare(what, row, work, noteOf, rank, pace) {
+    const timing = pace ? await tokenWhenIdle(rank, pace, row) : await share.take(rank, row);
+    if (!timing) return;
     try { return await logged(what, row ? row.path : undefined, work, noteOf, row ? row.load : undefined, row ? row.ask : undefined, timing); } finally { share.give(); }
   }
   async function statOf(e, row, rank, pace) {
@@ -1077,7 +1095,7 @@
     try { return await logged('stat file', row ? row.path : undefined, function () { return e.getFile(); }, bytesNote, row ? row.load : undefined, undefined, timing); } finally { share.give(); }
   }
   async function readOf(f, row) { return onShare('read page', row, function () { return cappedText(f); }, function () { return readNote(f); }, userCall); }
-  async function entriesOf(dir, row, rank) { return onShare('list folder', row, async function () { const a = []; for await (const e of dir.values()) a.push(e); return a; }, function (a) { return a.length + (a.length === 1 ? ' entry' : ' entries'); }, rank); } // the whole listing first, so the per-file calls after it can all be in flight
+  async function entriesOf(dir, row, rank, pace) { return onShare('list folder', row, async function () { const a = []; for await (const e of dir.values()) a.push(e); return a; }, function (a) { return a.length + (a.length === 1 ? ' entry' : ' entries'); }, rank, pace); }
   function stampOf(dirs, files) { // sorted, so two walks — or one folder listing that comes back in another order — can never look like a change; the stat walk and the content walk share this, so their stamps cannot drift apart
     const parts = dirs.concat(Object.keys(files).map(function (p) { return p + ':' + files[p].ms; }));
     return parts.sort().join('\n') + '\n';
@@ -1116,7 +1134,9 @@
   }
   async function walkStats(dir, prefix, acc, pace) {
     if (pace && !pace.alive()) return;
-    await Promise.all((await entriesOf(dir)).map(async function (e) { // every entry starts at once; the gate is what keeps the share at 8 ops
+    const entries = await entriesOf(dir, undefined, undefined, pace);
+    if (!entries) return;
+    await Promise.all(entries.map(async function (e) {
       if (e.kind === 'directory') { acc.dirs.push(prefix + e.name); return walkStats(e, prefix + e.name + '/', acc, pace); } // folder names in the stamp too: an empty folder appearing or vanishing has to count as a change
       const path = prefix + e.name;
       if (!isIndexed(path)) return;
@@ -1128,11 +1148,16 @@
   async function fileAt(root, path, row) {
     const parts = path.split('/');
     let dir = root;
+    function getHandle(what, path, work) {
+      const read = function () { return row ? logged(what, path, work, undefined, row.load, row.ask, true) : work(); };
+      return row && row.pace ? idleWork(read, row.pace) : read();
+    }
     for (let i = 0; i < parts.length - 1; i++) {
       const part = parts[i];
-      dir = row ? await logged('get directory handle', parts.slice(0, i + 1).join('/'), function () { return dir.getDirectoryHandle(part); }, undefined, row.load, row.ask, true) : await dir.getDirectoryHandle(part);
+      dir = await getHandle('get directory handle', parts.slice(0, i + 1).join('/'), function () { return dir.getDirectoryHandle(part); });
+      if (!dir) return;
     }
-    return row ? logged('get file handle', path, function () { return dir.getFileHandle(parts[parts.length - 1]); }, undefined, row.load, row.ask, true) : dir.getFileHandle(parts[parts.length - 1]);
+    return getHandle('get file handle', path, function () { return dir.getFileHandle(parts[parts.length - 1]); });
   }
   function versionOf(modified, raw) { return { modified: modified, raw: raw, text: raw.replace(/\r\n/g, '\n') }; }
   async function readForEdit(root, path) {
@@ -1282,7 +1307,7 @@
     if (/\.md$/i.test(path)) return statOf(entry, row, rank, pace);
     try { return await statOf(entry, row, rank, pace); } catch (e) { return null; }
   }
-  async function looksLikeText(f, row) { return onShare('read first 4 KB', row, async function () { return isTextSample(new Uint8Array(await f.slice(0, 4096).arrayBuffer())); }, function (isText) { return isText ? 'text' : 'not text'; }); }
+  async function looksLikeText(f, row, pace) { return onShare('read first 4 KB', row, async function () { return isTextSample(new Uint8Array(await f.slice(0, 4096).arrayBuffer())); }, function (isText) { return isText ? 'text' : 'not text'; }, undefined, pace); }
   function isTextSample(bytes) {
     return window.WikiTextDetector.isTextSample(bytes);
   }
@@ -1352,17 +1377,36 @@
     }
     if (scan) scan.count();
   }
-  const callsAtOnce = 8;
+  const callsAtOnce = 4;
   const idleAfterMs = 1000;
+  function pendingForeground() { return foregroundRead && foregroundRead.ended; }
+  function cancelForegroundRead() {
+    if (!foregroundRead) return;
+    const mine = foregroundRead;
+    foregroundRead = null;
+    mine.resume();
+  }
+  async function readInFront(key, work) {
+    let resume;
+    const mine = { root: liveHandle, key: key, ended: new Promise(function (done) { resume = done; }) };
+    mine.resume = resume;
+    const before = foregroundRead;
+    foregroundRead = mine;
+    if (before) before.resume();
+    try { return await work(); }
+    finally { if (foregroundRead === mine) foregroundRead = null; resume(); wakeWalk(); }
+  }
   function noteAction() { lastAction = Date.now(); }
   function idleIn() { return Math.max(0, lastAction + idleAfterMs - Date.now()); }
   function idleWork(work, pace) {
     if (!pace.alive()) return;
-    const wait = pace.idleIn();
-    if (!wait) return work();
+    const foreground = pace.foreground && pace.foreground();
+    const wait = foreground ? 0 : pace.idleIn();
+    if (!foreground && !wait) return work();
     if (pace.waiting !== undefined && !pace.waiting++) pace.since = Date.now();
-    const step = logStep('wait for idle', pace.path, pace.load);
-    return new Promise(function (done) { setTimeout(done, wait); }).then(function () {
+    const step = logStep(foreground ? 'wait for page' : 'wait for idle', pace.path, pace.load);
+    const pending = foreground || new Promise(function (done) { setTimeout(done, wait); });
+    return pending.then(function () {
       endStep(step, pace.alive() ? '' : 'abandoned');
       if (pace.waiting !== undefined && !--pace.waiting) pace.waited += Date.now() - pace.since;
       return idleWork(work, pace);
@@ -1370,9 +1414,9 @@
   }
   async function tokenWhenIdle(rank, pace, row) {
     while (pace.alive()) {
-      if (pace.idleIn()) { await idleWork(function () {}, pace); continue; }
+      if (pace.idleIn() || (pace.foreground && pace.foreground())) { await idleWork(function () {}, pace); continue; }
       const timing = await share.take(rank, row);
-      if (pace.alive() && !pace.idleIn()) return timing;
+      if (pace.alive() && !pace.idleIn() && !(pace.foreground && pace.foreground())) return timing;
       share.give();
     }
     return false;
@@ -1406,7 +1450,7 @@
   }
   async function walkFolders(root, live, scan, walk) {
     const latestAsk = Object.create(null), arrivals = Object.create(null), frontScore = broughtByChange * 2;
-    let queues = [], queuedFor = walk.focus(), jobsMade = 0, open = 0, inFlight = 0, frontInFlight = 0, failure = null, whole = null, waking = false;
+    let queues = [], queuedFor = walk.focus(), jobsMade = 0, open = 0, inFlight = 0, frontInFlight = 0, failure = null, whole = null, waking = false, waitingForPage = null;
     let landed = 0, showAt = 0, shownFocus = walk.focus(), unshown = false, frontUnshown = false, showOwed = false, askers = [];
     function emptyQueues() { return Array.from({ length: (inFront + 1) * 2 }, function () { return []; }); }
     function nextTurn(prefix) { return latestAsk[prefix] = (latestAsk[prefix] || 0) + 1; }
@@ -1469,7 +1513,7 @@
     async function list(job) {
       if (scan) scan.enter(job.folder);
       let entries;
-      try { entries = await entriesOf(job.dir.handle, { path: job.folder, load: live.load, queuedAt: job.queuedAt }, job.asked || leadsToFocus(job.dir.prefix, walk.focus()) ? userCall : rankOf(job)); }
+      try { entries = await entriesOf(job.dir.handle, { path: job.folder, load: live.load, queuedAt: job.queuedAt }, job.asked || leadsToFocus(job.dir.prefix, walk.focus()) ? userCall : rankOf(job), { alive: function () { return walk.alive() && current(job); }, idleIn: wholeWalk.idleIn, foreground: job.asked ? undefined : walk.foreground }); }
       catch (e) {
         if (!job.folder || !isNotFoundErr(e)) throw e;
         const vanished = current(job);
@@ -1477,7 +1521,7 @@
         if (vanished) { forgetFolder(live, job.folder); showLanded(job); }
         return;
       }
-      if (!current(job) || !walk.alive()) { close(job); return; }
+      if (!entries || !current(job) || !walk.alive()) { close(job); return; }
       const listed = placeListing(job.dir, entries, live, job.asked);
       const listedAt = Date.now();
       listed.files.forEach(function (file) { file.queuedAt = listedAt; });
@@ -1490,7 +1534,7 @@
     }
     async function statOne(job, file) {
       job.statting++;
-      try { await statFile(file, live, scan, rankOf(job), { alive: function () { return walk.alive() && current(job); }, idleIn: walk.idleIn }); }
+      try { await statFile(file, live, scan, rankOf(job), { alive: function () { return walk.alive() && current(job); }, idleIn: walk.idleIn, foreground: walk.foreground }); }
       catch (e) {
         if (current(job)) {
           if (!isNotFoundErr(e)) throw e;
@@ -1506,6 +1550,15 @@
       call.catch(function (e) { failure = failure || e; }).then(function () { inFlight--; if (front) frontInFlight--; pump(); });
     }
     function startCalls() {
+      const foreground = walk.foreground && walk.foreground();
+      if (foreground && walk.alive()) {
+        if (waitingForPage !== foreground) {
+          waitingForPage = foreground;
+          const step = logStep('wait for page', root.name, live.load);
+          foreground.then(function () { endStep(step, ''); if (waitingForPage === foreground) waitingForPage = null; pump(); });
+        }
+        return;
+      }
       while (!failure && walk.alive() && inFlight < callsAtOnce + keptForUser) {
         let next = nextCall();
         if (!next) break;
@@ -1546,7 +1599,7 @@
       const step = logStep('wait for idle', root.name, live.load);
       setTimeout(function () { waking = false; endStep(step, walk.alive() ? '' : 'abandoned'); pump(); }, walk.idleIn());
     }
-    async function whenIdle() { for (let wait = walk.idleIn(); wait > 0 && walk.alive(); wait = walk.idleIn()) await new Promise(function (waited) { setTimeout(waited, wait); }); }
+    async function whenIdle() { await idleWork(function () {}, { alive: walk.alive, idleIn: walk.idleIn, foreground: walk.foreground, path: root.name, load: live.load }); }
     function settled() { return new Promise(function (done, fail) { whole = { done: done, fail: fail }; pump(); }); }
     async function listAgain(folder, prefix, turn) {
       let handle = root;
@@ -1591,7 +1644,7 @@
           await whenIdle();
           if (!walk.alive() || live.cache[file.prefix] !== file.entry || file.entry.isText !== undefined) return;
           const match = /\.([^.\/]+)$/.exec(file.prefix), ext = match ? match[1].toLowerCase() : '';
-          try { file.entry.isText = await extensionVerdict(live, ext, file); } catch (err) {} // a sample that could not be read is asked for again at the next scan
+          try { file.entry.isText = await extensionVerdict(live, ext, file, { alive: walk.alive, idleIn: walk.idleIn, foreground: walk.foreground }); } catch (err) {}
         });
       }
     } finally {
@@ -1599,7 +1652,7 @@
       askers.splice(0).forEach(function (asker) { asker.shown(); });
     }
   }
-  async function extensionVerdict(live, ext, file) {
+  async function extensionVerdict(live, ext, file, pace) {
     for (let joined = ext && live.sampling[ext]; joined; joined = live.sampling[ext]) {
       try { return await joined; } catch (err) { if (live.sampling[ext] === joined) delete live.sampling[ext]; }
     }
@@ -1609,7 +1662,7 @@
       if (ext) live.extensions[ext] = named;
       return named;
     }
-    const own = looksLikeText(file.file, { path: file.prefix, load: live.load });
+    const own = looksLikeText(file.file, { path: file.prefix, load: live.load }, pace);
     if (!ext) return own;
     live.sampling[ext] = own;
     try { return live.extensions[ext] = await own; }
@@ -1693,6 +1746,7 @@
   }
   async function showFolder(h, showProgress, now, picked) {
     const firstWalk = h !== liveHandle;
+    if (firstWalk) cancelForegroundRead();
     let ended;
     const mine = loading = { h: h, showProgress: showProgress, firstWalk: firstWalk, now: now, ended: new Promise(function (done) { ended = done; }) };
     el('refresh').classList.add('scanning'); // the ↻ turns and changes colour for as long as this scan owns the loading slot
@@ -1709,6 +1763,7 @@
         alive: function () { return loading === mine; },
         focus: function () { return folderFocus; },
         idleIn: now ? wholeWalk.idleIn : idleIn,
+        foreground: pendingForeground,
         load: load,
         show: function (soFar) { if (firstWalk && editing) return false; if (firstWalk) showSoFar(h, soFar); return true; } // a rescan stays all-or-nothing: its stamp is what tells the poll nothing changed
       });
@@ -1754,7 +1809,7 @@
       extensionSamples = Object.create(null);
       scanCache = Object.create(null);
       liveStamp = '';
-      await showFolder(h, true, undefined, true);
+      if (!await showFolder(h, true, undefined, true)) return;
       if (liveHandle !== h) return;
       closeNav();
       await IDB.set(dirKey, h);
@@ -1769,6 +1824,7 @@
     showBundled();
   }
   function showBundled() {
+    cancelForegroundRead();
     endAsk(openAsk, 'back to bundled');
     liveHandle = null; liveDirs = []; liveListed = null; liveUnread = Object.create(null); liveStamp = ''; scanCache = Object.create(null); extensionSamples = Object.create(null); mode = 'bundled'; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
     loadBundled();
@@ -1790,12 +1846,12 @@
     return showFolder(liveHandle, showProgress, now || !!(loading && loading.now));
   }
   async function pollLive() {
-    if (idleIn() > 0) return;
+    if (idleIn() > 0 || pendingForeground()) return;
     if (editing) { await checkEditedPage(); return; }
     if (mode !== 'live' || loading || document.hidden) return;
     const mine = loading = { h: liveHandle };
     el('refresh').classList.add('scanning'); // the stamp walk over a slow drive is the wait here, so the ↻ spins through it too
-    let changed = false; const t0 = Date.now(), pace = { alive: function () { return loading === mine; }, idleIn: idleIn, waiting: 0, waited: 0 };
+    let changed = false; const t0 = Date.now(), pace = { alive: function () { return loading === mine; }, idleIn: idleIn, foreground: pendingForeground, waiting: 0, waited: 0 };
     try { changed = (await folderStamp(liveHandle, pace)) !== liveStamp; } catch (e) {}
     pollEvery = Math.min(60000, 5000 + (Date.now() - t0 - pace.waited) * 2); // 5 s as usual, plus twice what this walk took: on a share where a walk costs 20 s, a fixed 5 s timer just queues walks back to back and slows down everyone on the drive
     if (loading !== mine) return;
@@ -2006,6 +2062,7 @@
       }
       if (loading && loading.h === h && loading.walk && loading.walk.showAll) loading.walk.showAll();
       editing = { root: h, slug: slug, path: p.path, version: opened.version, saving: false, incoming: null, conflict: null, cm: null };
+      cancelForegroundRead(); wakeWalk();
       endAsk(openAsk, 'editor opened');
       syncLeave();
       const page = el('page');
