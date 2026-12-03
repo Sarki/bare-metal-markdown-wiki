@@ -58,6 +58,7 @@
   let mode = 'bundled';
   let showAllText = false;
   let folderTexts = { folder: null, items: [] };
+  let shownResults = '';
   let textRender = null;
   const heavyTextBytes = 1000000;
   let sidebarSort = 'title';
@@ -845,10 +846,11 @@
       .concat(folderTexts.items)
       .filter(function (h) { return h.haystack.indexOf(q) !== -1; });
     const hits = all.slice(0, max);
-    box.innerHTML = hits.length ? hits.map(function (h) {
+    let html = hits.length ? hits.map(function (h) {
       return '<a href="#' + encodeURIComponent(h.key) + '"><span class="crumb">' + markHits(h.crumb, q) + '</span>' + markHits(snippet(h.plain, q), q) + '</a>';
     }).join('') : '<a>' + tr('noResults') + '</a>';
-    if (all.length > max) box.innerHTML += '<div class="search-note">' + tr('matchesNote').replace('%1', all.length).replace('%2', max) + '</div>';
+    if (all.length > max) html += '<div class="search-note">' + tr('matchesNote').replace('%1', all.length).replace('%2', max) + '</div>';
+    if (html !== shownResults) box.innerHTML = shownResults = html;
     box.classList.remove('hidden');
   }
 
