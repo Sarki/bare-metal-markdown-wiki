@@ -3098,35 +3098,36 @@ t('a page opened while the walk has stats queued is read before the stats still 
 });
 
 t('a mermaid diagram in a hidden tab pane or a closed fold waits to be drawn, and is drawn when it opens', async function () {
-  const mk = function (tag, cls, attrs, kids) { // the smallest node tree that speaks the two selector calls mermaidPending makes: '.mermaid[data-src]' below, '[hidden], details:not([open])' upward
-    const n = { tagName: tag.toUpperCase(), className: cls || '', attrs: attrs || {}, kids: kids || [], parent: null };
-    n.hasAttribute = function (a) { return a in this.attrs; };
-    n.closest = function (sel) { const want = sel.split(', '); for (let c = this; c; c = c.parent) if (want.some(function (s) { return s === '[hidden]' ? c.hasAttribute('hidden') : c.tagName === 'DETAILS' && !c.hasAttribute('open'); })) return c; return null; };
-    n.querySelectorAll = function () { const all = []; (function add(x) { x.kids.forEach(function (k) { all.push(k); add(k); }); })(n); return all.filter(function (x) { return x.className === 'mermaid' && x.hasAttribute('data-src'); }); };
+  const mk = function (tag, cls, attrs, kids) { // the smallest node tree that speaks app.js's calls on it: 'pre code.language-mermaid' and '.mermaid[data-src]' below, 'pre' and '[hidden], details:not([open])' upward, and a replaceWith that really detaches the replaced node — that detachment is how the hidden guard once got fooled
+    const n = { tagName: tag.toUpperCase(), className: cls || '', attrs: attrs || {}, dataset: {}, textContent: '', kids: kids || [], parent: null };
+    n.hasAttribute = function (a) { return a in this.attrs || a === 'data-src' && 'src' in this.dataset; };
+    n.closest = function (sel) { for (let c = this; c; c = c.parent) if (sel === 'pre' ? c.tagName === 'PRE' : c.hasAttribute('hidden') || (c.tagName === 'DETAILS' && !c.hasAttribute('open'))) return c; return null; };
+    n.querySelectorAll = function (sel) { const all = []; (function add(x) { x.kids.forEach(function (k) { all.push(k); add(k); }); })(n); return all.filter(function (x) { return sel === 'pre code.language-mermaid' ? x.tagName === 'CODE' && /language-mermaid/.test(x.className) && x.closest('pre') : x.className === 'mermaid' && x.hasAttribute('data-src'); }); };
+    n.replaceWith = function (other) { const p = this.parent; p.kids[p.kids.indexOf(this)] = other; other.parent = p; this.parent = null; };
     (kids || []).forEach(function (k) { k.parent = n; });
     return n;
   };
-  const dia = function (id, done) { return mk('div', 'mermaid', done ? { 'data-src': id, 'data-processed': '' } : { 'data-src': id }); };
+  const fence = function (src) { const code = mk('code', 'language-mermaid'); code.textContent = src; return mk('pre', '', {}, [code]); };
   const seen = [];
-  const mm = { run: function (o) { o.nodes.forEach(function (n) { seen.push(n.attrs['data-src']); n.attrs['data-processed'] = ''; }); } };
-  const api = (0, eval)('(function (window, mermaid) { let mermaidQueue = Promise.resolve(); ' + ['queueMermaid', 'mermaidPending', 'runPendingMermaid'].map(grab).join('\n') + '; return { runPendingMermaid: runPendingMermaid }; })')({ mermaid: mm }, mm);
-  const a = dia('shown'), b = dia('in hidden pane'), c = dia('in closed fold'), d = dia('already drawn', true);
-  const wrap = mk('div', '', {}, [
-    mk('div', 'tab-pane', {}, [a]),
-    mk('div', 'tab-pane', { hidden: '' }, [b]),
-    mk('details', 'fold', {}, [c]),
-    d,
+  const mm = { run: function (o) { o.nodes.forEach(function (n) { seen.push(n.dataset.src); n.attrs['data-processed'] = ''; }); } };
+  const api = (0, eval)('(function (document, window, mermaid) { let mermaidQueue = Promise.resolve(); ' + ['queueMermaid', 'mermaidPending', 'runMermaid', 'runPendingMermaid'].map(grab).join('\n') + '; return { runMermaid: runMermaid, runPendingMermaid: runPendingMermaid }; })')({ createElement: function () { return mk('div'); } }, { mermaid: mm }, mm);
+  const root = mk('div', '', {}, [
+    mk('div', 'tab-pane', {}, [fence('shown')]),
+    mk('div', 'tab-pane', { hidden: '' }, [fence('in hidden pane')]),
+    mk('details', 'fold', {}, [fence('in closed fold')]),
   ]);
   const bad = [];
-  api.runPendingMermaid(wrap); await settle();
-  check(bad, seen.join(',') === 'shown', 'first draw ran: ' + seen.join(',')); // hidden pane and closed fold wait; the processed one never runs twice
-  const pane = wrap.kids[1]; delete pane.attrs.hidden; // the tab click unhides its pane
-  api.runPendingMermaid(wrap); await settle();
+  api.runMermaid(root); await settle();
+  check(bad, seen.join(',') === 'shown', 'the page draw ran diagrams it should have left waiting: ' + seen.join(',')); // hidden pane and closed fold wait
+  api.runPendingMermaid(root); await settle();
+  check(bad, seen.join(',') === 'shown', 'the still-hidden diagrams were drawn before their box opened: ' + seen.join(','));
+  const pane = root.kids[1]; delete pane.attrs.hidden; // the tab click unhides its pane
+  api.runPendingMermaid(root); await settle();
   check(bad, seen.join(',') === 'shown,in hidden pane', 'after opening the tab: ' + seen.join(',')); // the closed fold still waits
-  wrap.kids[2].attrs.open = ''; // the fold toggle
-  api.runPendingMermaid(wrap); await settle();
+  root.kids[2].attrs.open = ''; // the fold toggle
+  api.runPendingMermaid(root); await settle();
   check(bad, seen.join(',') === 'shown,in hidden pane,in closed fold', 'after opening the fold: ' + seen.join(','));
-  check(bad, !wrap.querySelectorAll().some(function (n) { return !('data-processed' in n.attrs); }), 'a diagram is still pending after every box was shown');
+  check(bad, !root.querySelectorAll('.mermaid[data-src]').some(function (n) { return !('data-processed' in n.attrs); }), 'a diagram is still pending after every box was shown');
   return bad;
 });
 

@@ -433,8 +433,10 @@
     const nodes = [];
     pageNode.querySelectorAll('pre code.language-mermaid').forEach(function (code) {
       const div = document.createElement('div'); div.className = 'mermaid'; div.textContent = div.dataset.src = code.textContent;
-      const pre = code.closest('pre'); pre.replaceWith(div);
-      if (!pre.closest('[hidden], details:not([open])')) nodes.push(div);
+      const pre = code.closest('pre');
+      const hiddenBox = pre.closest('[hidden], details:not([open])'); // asked before the swap: replaceWith detaches pre, and a detached node's closest() sees no ancestors — that is how hidden panes slipped past this guard once already
+      pre.replaceWith(div);
+      if (!hiddenBox) nodes.push(div);
     });
     if (nodes.length && window.mermaid) queueMermaid(function () { return mermaid.run({ nodes: nodes }); });
   }
