@@ -6607,9 +6607,9 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     const box = el('editPreviewBox');
     if (!box.hidden) { box.hidden = true; return; }
     box.innerHTML = '<p class="edit-preview-hint">' + tr('previewHint') + '</p>' + renderMarkdown(parseFrontmatter(draftText(editing)).body); // strip the front matter first, exactly like build.sh's snapshot does — raw, its --- lines come out as setext headings
+    box.hidden = false; // shown before the render pass below: runMermaid defers diagrams inside a still-hidden box, and this box is never "opened" by a tab or fold to trigger the deferred run — diagrams in tabs/folds inside the preview keep waiting and draw when opened, the page listeners cover them
     fixMdLinks(box, (PAGES[editing.slug] || {}).folder || '');
     highlightCode(box); runKaTeX(box); runMermaid(box);
-    box.hidden = false;
   }
 
   // ---------- init ----------
