@@ -214,7 +214,7 @@ for (const [name, ok] of pageCases) {
 const searchFactory = (0, eval)('(function (env) {\n' +
   'let PAGES = env.pages, FILES = env.files, liveHandle = env.root, folderTexts = { folder: null, items: [] }, shownResults = "", lastAction = 0;\n' +
   'const WIKI = {}; const els = { searchResults: { innerHTML: "", classList: { add() {}, remove() {}, contains() { return true; } } }, clearSearch: { classList: { toggle() {} } } }; function el(id) { return els[id]; }\n' +
-  'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null;\n' + ['looseStepsMax', 'logStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '\n' +
+  'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null, openAsk = null;\n' + ['looseStepsMax', 'logStep', 'keepStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '\n' +
   [grab('escapeHtml'), grab('markHits'), grab('snippet'), grab('intSetting'), grab('heavyTextBytes'), grab('fileAt'), grab('idleAfterMs'), grab('idleIn'), grab('idleWork'), grab('loadFolderTexts'), grab('doSearch')].join('\n') +
   '\nreturn async function (folder, q) { await loadFolderTexts(folder); doSearch(q); return els.searchResults.innerHTML; }; })');
 function fakeDir(node) {
@@ -248,8 +248,8 @@ const idleSearchFactory = (0, eval)('(function (env) {\n' +
   'const WIKI = {}, els = { searchResults: box, clearSearch: { classList: classes([]) }, search: { value: "" } };\n' +
   'function el(id) { return els[id]; } function tr(k) { return k; }\n' +
   'const setTimeout = function (work) { env.timers.push(work); return 0; };\n' +
-  'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null;\n' +
-  ['looseStepsMax', 'logStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote', 'escapeHtml', 'markHits', 'snippet', 'intSetting', 'heavyTextBytes', 'fileAt', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'loadFolderTexts', 'doSearch'].map(grab).join('\n') +
+  'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null, openAsk = null;\n' +
+  ['looseStepsMax', 'logStep', 'keepStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote', 'escapeHtml', 'markHits', 'snippet', 'intSetting', 'heavyTextBytes', 'fileAt', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'loadFolderTexts', 'doSearch'].map(grab).join('\n') +
   '\nreturn {\n' +
   '  showPageIn(folder) { noteAction(); return loadFolderTexts(folder); },\n' + // the click that opens a page, and what showPage starts for its folder (app.js showPage, last lines)
   '  type(q) { noteAction(); els.search.value = q; doSearch(q); },\n' + // keydown, then the search box input listener
@@ -325,7 +325,7 @@ for (const [name, change] of [
 const builtinWiki = (0, eval)('(function (window) {\n' +
   'let RAW, TEXTRAW, IMAGES, PAGES, STEM, FILES, folderTexts, mode = "bundled", showAllText = false, sidebarSort = "title", activeTag = "", treeOpen = null, shownPage = "", landingPage = "", foldersOpen = false, sidebarOrder = "files";\n' +
   'const els = {}; function el(id) { return els[id] = els[id] || { innerHTML: "", classList: { add() {} } }; } function markActive() {} function placeToc() {} function tr(k) { return k; } const liveDirs = [], liveListed = null, liveUnread = Object.create(null), liveHandle = null, editButton = true;\n' +
-  'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null;\n' + ['looseStepsMax', 'logStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '\n' +
+  'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null, openAsk = null;\n' + ['looseStepsMax', 'logStep', 'keepStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '\n' +
   ['b64toUtf8', 'loadBundled', 'escapeHtml', 'titleOf', 'parseFrontmatter', 'normalizeParts', 'resolveSlug', 'absPath', 'resolveMdPath', 'buildIndex', 'WIKI_LINK_RE', 'outLinks', 'outsideCode', 'wikiLinks',
    'fixMdLinks', 'taggedSlugs', 'sidebarOrderSpecs', 'offeredOrders', 'shownOrder', 'kindKey', 'sidebarSource', 'renderHome', 'renderTags'].map(grab).join('\n') +
   '\nloadBundled(); buildIndex(); const source = sidebarSource(); renderHome(); renderTags();\n' +

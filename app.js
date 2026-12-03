@@ -66,7 +66,7 @@
   let extensionSamples = Object.create(null);
   let liveHandle = null;       // FileSystemDirectoryHandle, once connected
   let folderFocus = '';        // the folder of the page or sidebar row last opened: a first walk still in flight reads it, and the path down to it, before the folders waiting their turn
-  let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null;
+  let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, openAsk = null;
   let lastAction = 0;
   let liveUnread = Object.create(null);
   let liveDirs = [];           // every folder the live scan saw, empty ones included: the sidebar seeds its folder rows from here
@@ -284,7 +284,7 @@
   }
 
   // ---------- index ----------
-  function buildIndex() {
+  function buildIndex(ask) {
     loggedNow('index pages', RAW.length + (RAW.length === 1 ? ' page' : ' pages'), function () {
     PAGES = Object.create(null); STEM = Object.create(null);
     RAW.forEach(function (p) {
@@ -307,7 +307,7 @@
       const cut = t.path.lastIndexOf('/'), name = t.path.slice(cut + 1), dot = name.lastIndexOf('.');
       FILES['/' + t.path] = { key: '/' + t.path, path: t.path, folder: cut < 0 ? '' : t.path.slice(0, cut), name: name, title: name, ext: dot > 0 ? name.slice(dot + 1).toLowerCase() : '', mtime: t.mtime };
     });
-    });
+    }, ask);
   }
   const WIKI_LINK_RE = /\[\[([^\]|\n]+?)(?:\|([^\]\n]+?))?\]\]/g;
   function outLinks(p) {
@@ -545,18 +545,20 @@
     const page = el('page'), h = liveHandle, file = FILES[key], mine = textRender = {};
     tocHtml = ''; el('backlinks').innerHTML = ''; placeToc();
     if (!keepShownText) page.innerHTML = crumbHtml(file.path);
+    const ask = askFor(key);
     let f = null, text = null;
     try {
-      f = await (await fileAt(h, file.path)).getFile();
-      text = await logged('read text file', file.path, function () { return cappedText(f); }, function () { return readNote(f); });
+      f = await logged('find file', file.path, async function () { return (await fileAt(h, file.path)).getFile(); }, bytesNote, undefined, ask);
+      text = await logged('read text file', file.path, function () { return cappedText(f); }, function () { return readNote(f); }, undefined, ask);
     } catch (e) { text = null; }
     if (textRender !== mine || shownPage !== key || liveHandle !== h || editing) return;
-    if (text === null) { page.innerHTML = crumbHtml(file.path) + '<p>Could not read <code>' + escapeHtml(file.path) + '</code>.</p>'; return; }
+    if (text === null) { page.innerHTML = crumbHtml(file.path) + '<p>Could not read <code>' + escapeHtml(file.path) + '</code>.</p>'; endAsk(ask, 'could not read'); return; }
     const lang = window.hljs && hljs.getLanguage(file.ext) ? file.ext : 'plaintext';
     const cut = f.size > heavyTextBytes ? '<p class="meta">This file is ' + f.size.toLocaleString() + ' bytes; only the first ' + heavyTextBytes.toLocaleString() + ' are shown.</p>' : '';
     page.innerHTML = crumbHtml(file.path) + cut + '<pre class="text-file"><code class="language-' + escapeHtml(lang) + '">' + escapeHtml(text) + '</code></pre>';
     if (!cut) highlightCode(page);
     addCopyButtons(page);
+    endAsk(ask, 'shown');
   }
 
   function taggedSlugs() { return Object.keys(PAGES).filter(function (s) { return !activeTag || PAGES[s].tags.indexOf(activeTag) !== -1; }); }
@@ -836,6 +838,12 @@
     }
     if (!el('searchResults').classList.contains('hidden') && el('search').value.trim()) doSearch(el('search').value);
   }
+  function searchTyped(value) {
+    const q = value.trim(), at = Date.now();
+    if (q) logLine('search  "' + q + '"  at ' + clockOf(at));
+    doSearch(value);
+    if (q) logLine('shown  "' + q + '"  ' + (Date.now() - at) + ' ms after search');
+  }
   function doSearch(q) {
     q = q.trim().toLowerCase(); const box = el('searchResults');
     el('clearSearch').classList.toggle('show', q.length > 0); // own ✕ button — Firefox has no native one
@@ -887,16 +895,18 @@
     if (landingPage && PAGES[landingPage]) { renderPage(landingPage); return PAGES[landingPage].title; }
     renderHome(); return tr('home');
   }
-  function route() {
+  function route(byUser) {
     let slug = location.hash.slice(1);
     try { if (slug) slug = decodeURIComponent(slug); } catch (e) {} // a hand-typed hash like #a% is bad percent-encoding: keep it raw, it just misses every page and the not-found view shows
     if (slug && /^(fn|fnref)-/.test(slug)) return; // in-page footnote anchor
+    if (byUser) startAsk('click', slug, viewName(slug));
     closeNav(); // picking a page in the drawer closes it
     focusOn(folderOf(slug));
     const p = showPage(slug);
     el('content').scrollTop = 0; // hash-only navigation: the browser never resets the article container, so do it here
     return p; // the lazy read's promise: startup and the tests await it, a plain click ignores it
   }
+  function viewName(slug) { return FILES[slug] ? FILES[slug].path : slug || landingPage || 'home'; }
   function folderOf(key) { const path = key.replace(/^\//, ''), cut = path.lastIndexOf('/'); return cut < 0 ? '' : path.slice(0, cut); }
   async function showPage(slug, sameFolderRedraw) {
     if (editing && editing.cm) editing.cm.toTextArea();
@@ -905,12 +915,20 @@
     if (leavesEditor) wakeWalk();
     syncLeave(); // an editor was maybe just torn down: the Back to bundled entry hidden with it comes back here
     el('page').classList.remove('home');
-    if (mode === 'live') { const key = slug || landingPage; const p = PAGES[key]; if (p) { await pageText(p); if (shownPage !== slug || editing || PAGES[key] !== p) return; } } // lazy md (the image pattern): the page you open is read here, the old one stays on screen while the share answers — the wait the liveWarning toast promised; if navigation, an editor or a fresh scan took over meanwhile, whoever won the race paints the screen
+    const ask = askFor(slug);
+    if (!ask) endAsk(openAsk, 'page changed to ' + viewName(slug));
+    if (mode === 'live') { const key = slug || landingPage; const p = PAGES[key]; if (p) { await pageText(p, ask); if (shownPage !== slug || editing || PAGES[key] !== p) return; } } // lazy md (the image pattern): the page you open is read here, the old one stays on screen while the share answers — the wait the liveWarning toast promised; if navigation, an editor or a fresh scan took over meanwhile, whoever won the race paints the screen
     loggedNow('render page', FILES[slug] ? undefined : slug || landingPage || 'home', function () {
     if (!slug) { document.title = renderLanding() + ' — ' + wikiName; }
     else if (FILES[slug]) { renderTextFile(slug, sameFolderRedraw); document.title = FILES[slug].name + ' — ' + wikiName; }
     else { renderPage(slug); document.title = titleOf(slug) + ' — ' + wikiName; }
-    });
+    }, ask);
+    const target = slug || landingPage;
+    if (!FILES[slug]) {
+      if (!target || PAGES[target]) endAsk(ask, 'shown');
+      else if (loading && loading.firstWalk && !liveStamp) { if (ask) loading.load.ask = ask; }
+      else endAsk(ask, slug && ask && ask.what === 'click' ? 'page not found' : 'shown');
+    }
     const onScreen = slug || (landingPage && PAGES[landingPage] ? landingPage : '');
     loadFolderTexts(PAGES[onScreen] ? PAGES[onScreen].folder : FILES[onScreen] ? FILES[onScreen].folder : '');
     renderSidebar(); // re-renders with the active page's folder chain open; ends with markActive()
@@ -937,11 +955,15 @@
   const focusScan = 1, userCall = 2, keptForUser = 1;
   const share = shareGate(8);
   const looseStepsMax = 2000;
-  function logStep(what, path, load) {
+  function logStep(what, path, load, ask) {
     if (path === undefined || (load && !load.alive())) return null;
-    const step = { what: what, path: path || '/', at: Date.now() }, runningLoad = load || (loading && loading.load);
+    const owner = load || (!ask && loading && loading.load), joined = ask || (owner && owner.ask);
+    return keepStep({ what: what, path: path || '/', at: Date.now(), ask: joined && joined === openAsk ? joined : undefined }, owner);
+  }
+  function logLine(line) { return keepStep({ line: line, at: Date.now(), ms: 0 }); }
+  function keepStep(step, load) {
     loadLog.push(step);
-    if (runningLoad) runningLoad.steps.push(step);
+    if (load) load.steps.push(step);
     else {
       looseSteps.push(step);
       if (looseSteps.length > looseStepsMax) dropFromLoadLog(looseSteps.splice(Math.max(looseSteps.findIndex(function (s) { return s.ms !== undefined; }), 0), 1));
@@ -949,21 +971,42 @@
     if (loadLogOpen) addLogRow(step);
     return step;
   }
+  function clockOf(at) { const d = new Date(at); return d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0'); }
+  function startAsk(what, key, path) {
+    if (openAsk) endAsk(openAsk, 'replaced');
+    openAsk = { what: what, key: key, path: path, at: Date.now() };
+    logLine(what + '  ' + path + '  at ' + clockOf(openAsk.at));
+    return openAsk;
+  }
+  function askFor(key) { return openAsk && openAsk.key === key ? openAsk : undefined; }
+  function endAsk(ask, outcome) {
+    if (!ask || ask !== openAsk) return;
+    openAsk = null;
+    const ms = Date.now() - ask.at;
+    logLine(outcome === 'shown' ? 'shown  ' + ask.path + '  ' + ms + ' ms after ' + ask.what
+      : outcome === 'replaced' ? 'replaced  ' + ask.path + '  by a newer request after ' + ms + ' ms'
+      : 'not shown  ' + ask.path + '  ' + outcome + ' after ' + ms + ' ms');
+  }
   function dropFromLoadLog(steps) {
     const gone = new Set(steps);
     loadLog = loadLog.filter(function (s) { if (!gone.has(s)) return true; if (s.row) s.row.remove(); return false; });
   }
   function clearLoadLog() { dropFromLoadLog(loadLog); looseSteps = []; rereadLoad = null; }
-  function loggedNow(what, path, work) {
-    const step = logStep(what, path);
+  function loggedNow(what, path, work, ask) {
+    const step = logStep(what, path, undefined, ask);
     try { const result = work(); endStep(step, ''); return result; }
     catch (e) { endStep(step, 'failed'); throw e; }
   }
   function endStep(step, note) { if (!step) return; step.ms = Date.now() - step.at; step.note = note; if (step.row) step.row.textContent = stepText(step); }
-  function stepText(s) { return s.what + '  ' + s.path + '  ' + (s.ms === undefined ? 'not finished' : s.ms + ' ms') + (s.note ? '  ' + s.note : ''); }
+  function stepText(s) {
+    if (s.line) return s.line;
+    const text = s.what + '  ' + s.path + '  ' + (s.ms === undefined ? 'not finished' : s.ms + ' ms') + (s.note ? '  ' + s.note : '');
+    if (!s.ask) return text;
+    return '  ' + text + (s.ms === undefined ? '' : '  done +' + (s.at + s.ms - s.ask.at) + ' ms');
+  }
   function addLogRow(step) { step.row = document.createElement('div'); step.row.textContent = stepText(step); el('loadLog').appendChild(step.row); }
-  async function logged(what, path, work, noteOf, load) {
-    const step = logStep(what, path, load);
+  async function logged(what, path, work, noteOf, load, ask) {
+    const step = logStep(what, path, load, ask);
     try { const result = await work(); endStep(step, step && noteOf ? noteOf(result) : ''); return result; }
     catch (e) { endStep(step, 'failed'); throw e; }
   }
@@ -979,7 +1022,11 @@
   function bytesNote(f) { return f.size.toLocaleString('en-US') + ' bytes'; }
   async function cappedText(f) { return f.size > heavyTextBytes ? new TextDecoder().decode(await f.slice(0, heavyTextBytes).arrayBuffer(), { stream: true }) : f.text(); }
   function readNote(f) { return f.size > heavyTextBytes ? 'first ' + heavyTextBytes.toLocaleString('en-US') + ' of ' + bytesNote(f) : bytesNote(f); }
-  async function onShare(what, row, work, noteOf, rank) { await share.take(rank); try { return await logged(what, row ? row.path : undefined, work, noteOf, row ? row.load : undefined); } finally { share.give(); } }
+  async function onShare(what, row, work, noteOf, rank) {
+    if (row && row.ask) await logged('wait for share', row.path, function () { return share.take(rank); }, undefined, row.load, row.ask);
+    else await share.take(rank);
+    try { return await logged(what, row ? row.path : undefined, work, noteOf, row ? row.load : undefined, row ? row.ask : undefined); } finally { share.give(); }
+  }
   async function statOf(e, row, rank, pace) {
     if (!pace) return onShare('stat file', row, function () { return e.getFile(); }, bytesNote, rank);
     if (!await tokenWhenIdle(rank, pace)) return;
@@ -1500,11 +1547,11 @@
     try { return live.extensions[ext] = await own; }
     finally { if (live.sampling[ext] === own) delete live.sampling[ext]; }
   }
-  function pageText(p) { // the lazy md load, imageBytes' pattern: the walk only statted the file, its text is fetched when a page is opened — one read per page per scan generation. A rescan that finds the file changed drops the text, so the next view reads the new one; the 5 s poll is what notices, a stat here would only duplicate it
+  function pageText(p, ask) { // the lazy md load, imageBytes' pattern: the walk only statted the file, its text is fetched when a page is opened — one read per page per scan generation. A rescan that finds the file changed drops the text, so the next view reads the new one; the 5 s poll is what notices, a stat here would only duplicate it
     if (p.src !== undefined) return Promise.resolve();
     if (p.read) return p.read; // a second view while a read is in flight joins that read instead of hammering the share
     const folder = liveHandle;
-    return p.read = logged('find page', p.path, function () { return fileAt(folder, p.path).then(function (h) { return h.getFile(); }); }, bytesNote).then(function (f) { if (liveHandle !== folder) throw new Error('another folder was opened'); p.readStat = { ms: f.lastModified, size: f.size }; return readOf(f, { path: p.path }); }).then(function (t) { p.src = t; p.fullBytes = p.readStat.size; delete p.read; if (PAGES[p.slug] === p) buildIndex(); }, function () { delete p.read; }); // a newer scan already owns the index, its own view re-reads; gone between the walk and the view: the last-build copy stays on screen and the next poll redraws it away
+    return p.read = logged('find page', p.path, function () { return fileAt(folder, p.path).then(function (h) { return h.getFile(); }); }, bytesNote, undefined, ask).then(function (f) { if (liveHandle !== folder) throw new Error('another folder was opened'); p.readStat = { ms: f.lastModified, size: f.size }; return readOf(f, { path: p.path, ask: ask }); }).then(function (t) { p.src = t; p.fullBytes = p.readStat.size; delete p.read; if (PAGES[p.slug] === p) buildIndex(ask); }, function () { delete p.read; }); // a newer scan already owns the index, its own view re-reads; gone between the walk and the view: the last-build copy stays on screen and the next poll redraws it away
   }
   function imageBytes(abs, entry) { // the walk never touches an image, so this is where one shows up: every view of it costs one stat, and the bytes are re-read only when that stat differs from the last view's — a picture someone replaced on the share appears the next time a page shows it, and an unchanged one costs nothing beside the stat; live mode has no articles/ URL to point at
     if (entry.p) return entry.p; // while a call for this image is in flight, the other <img> asking for it joins that one instead of starting another
@@ -1576,13 +1623,14 @@
     else if (!reached && fromAnotherFolder) { el('page').innerHTML = '<p class="meta">' + tr('loadingFolder') + '</p>'; tocHtml = ''; el('backlinks').innerHTML = ''; placeToc(); }
     });
   }
-  async function showFolder(h, showProgress, now) {
+  async function showFolder(h, showProgress, now, picked) {
     const firstWalk = h !== liveHandle;
     let ended;
     const mine = loading = { h: h, showProgress: showProgress, firstWalk: firstWalk, now: now, ended: new Promise(function (done) { ended = done; }) };
     el('refresh').classList.add('scanning'); // the ↻ turns and changes colour for as long as this scan owns the loading slot
     const load = mine.load = { steps: [], alive: function () { return loading === mine; } };
     if (firstWalk) clearLoadLog(); else { if (rereadLoad) dropFromLoadLog(rereadLoad.steps); rereadLoad = load; }
+    if (picked) load.ask = startAsk('pick folder', shownPage, h.name);
     const wholeLoad = logStep(firstWalk ? 'open folder' : 'reread folder', h.name, load);
     let outcome = 'abandoned', walked = false;
     try {
@@ -1620,6 +1668,7 @@
       }
       if (showProgress && !(loading && loading.showProgress)) setMode(mode);
       endStep(wholeLoad, outcome);
+      if (outcome) endAsk(load.ask, outcome);
       ended();
     }
   }
@@ -1634,7 +1683,7 @@
       extensionSamples = Object.create(null);
       scanCache = Object.create(null);
       liveStamp = '';
-      await showFolder(h, true);
+      await showFolder(h, true, undefined, true);
       if (liveHandle !== h) return;
       closeNav();
       await IDB.set(dirKey, h);
@@ -1649,6 +1698,7 @@
     showBundled();
   }
   function showBundled() {
+    endAsk(openAsk, 'back to bundled');
     liveHandle = null; liveDirs = []; liveListed = null; liveUnread = Object.create(null); liveStamp = ''; scanCache = Object.create(null); extensionSamples = Object.create(null); mode = 'bundled'; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
     loadBundled();
     buildIndex(); renderTags(); renderSidebar(); setMode('bundled');
@@ -1885,6 +1935,7 @@
       }
       if (loading && loading.h === h && loading.walk && loading.walk.showAll) loading.walk.showAll();
       editing = { root: h, slug: slug, path: p.path, version: opened.version, saving: false, incoming: null, conflict: null, cm: null };
+      endAsk(openAsk, 'editor opened');
       syncLeave();
       const page = el('page');
       page.innerHTML = crumbHtml(slug + '.md') + '<div class="editor"><div id="editAlert" class="edit-alert"></div><div id="editConflicts" class="edit-conflicts"></div>' +
@@ -2045,7 +2096,7 @@
     document.addEventListener('touchmove', noteAction, { capture: true, passive: true });
     window.addEventListener('focus', function () { if (!loading) refreshLive(); }); // re-read live folder when the tab regains focus
     setInterval(function () { if (Date.now() >= nextPoll && !idleIn()) pollLive().finally(function () { nextPoll = Date.now() + pollEvery; }); }, 1000); // a 1 s heartbeat, not a 1 s poll: the next walk is due when nextPoll says so, and pollLive sets pollEvery to twice what the last stamp walk took, so a slow share gets a longer gap instead of a queue of walks
-    el('search').addEventListener('input', function (e) { doSearch(e.target.value); });
+    el('search').addEventListener('input', function (e) { searchTyped(e.target.value); });
     const themeBtn = el('themeBtn');
     const showTheme = function (v) {
       themeBtn.dataset.theme = v;
@@ -2260,7 +2311,7 @@
     buildIndex();
     renderSidebar(); renderTags(); syncModeGroup();
     setMode(mode);
-    window.addEventListener('hashchange', route);
+    window.addEventListener('hashchange', function () { route(true); });
     if (expandOnPrint) { // CSS can't open <details>, so open every fold in the article for the paper, then restore
       let openedForPrint = [];
       window.addEventListener('beforeprint', function () {
