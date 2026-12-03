@@ -1,27 +1,27 @@
 # Extension shortcut scan benchmark
 
-The extension shortcut made the scanner approximately 2.8–3.0 times faster for 1,000 files sharing two or twenty unknown extensions in this local run. Unique extensions and extensionless files do not benefit. With an added five-millisecond delay per storage operation, the repeated-extension scan was about twice as fast because every file still requires metadata.
+The extension shortcut made the scanner approximately 2.8–2.9 times faster for 1,000 files sharing two or twenty unknown extensions in this local run. Unique extensions and extensionless files do not benefit. With an added five-millisecond delay per storage operation, the repeated-extension scan was about twice as fast because every file still requires metadata.
 
 ## Recorded results
 
-Measured 2026-12-02T22:12:53.933Z on Apple M3 Max, headless Chromium 159.0.8154.6. Each time is a median of five full scan-engine runs, in milliseconds.
+Measured 2026-12-03T07:31:59.736Z on Apple M3 Max, headless Chromium 159.0.8154.6. Each time is a median of five full scan-engine runs, in milliseconds.
 
 | Scenario | Before (ms) | Shortcut (ms) | Before / shortcut | Content reads before → after |
 | --- | ---: | ---: | ---: | ---: |
-| 100 files, 2 unknown extensions | 8.8 | 3.9 | 2.26× | 100 → 2 |
-| 1000 files, 2 unknown extensions | 83.2 | 29.3 | 2.84× | 1000 → 2 |
-| 1000 files, 20 unknown extensions | 89.8 | 30.3 | 2.96× | 1000 → 20 |
-| 1000 files, unique unknown extensions | 125.8 | 120.0 | 1.05× | 1000 → 1000 |
-| 1000 files, no extensions | 104.1 | 109.4 | 0.95× | 1000 → 1000 |
-| 1000 files, half known extensions | 92.4 | 30.2 | 3.06× | 500 → 2 |
-| 1000 files, 2 unknown extensions, simulated 5 ms operations | 1912.0 | 921.6 | 2.07× | 1000 → 2 |
-| 1000 files, unique extensions, simulated 5 ms operations | 1972.7 | 1965.4 | 1.00× | 1000 → 1000 |
+| 100 files, 2 unknown extensions | 8.9 | 4.0 | 2.23× | 100 → 2 |
+| 1000 files, 2 unknown extensions | 83.4 | 30.1 | 2.77× | 1000 → 2 |
+| 1000 files, 20 unknown extensions | 92.2 | 32.3 | 2.85× | 1000 → 20 |
+| 1000 files, unique unknown extensions | 99.2 | 99.7 | 0.99× | 1000 → 1000 |
+| 1000 files, no extensions | 95.8 | 96.9 | 0.99× | 1000 → 1000 |
+| 1000 files, half known extensions | 63.1 | 25.7 | 2.46× | 500 → 2 |
+| 1000 files, 2 unknown extensions, simulated 5 ms operations | 1606.2 | 797.1 | 2.02× | 1000 → 2 |
+| 1000 files, unique extensions, simulated 5 ms operations | 1653.4 | 1670.7 | 0.99× | 1000 → 1000 |
 
-The unique-extension and extensionless controls have no reads to save and were within about 5% of the baseline in this run (unique extensions 1.05×, no extensions 0.95×). These are single-machine measurements with five observations per cell, not confidence intervals or guarantees. Raw times remain available for judging variation.
+The unique-extension and extensionless controls have no reads to save and were within about 2% of the baseline in this run (unique extensions 0.99×, no extensions 0.99×). These are single-machine measurements with five observations per cell, not confidence intervals or guarantees. Raw times remain available for judging variation.
 
 ## What was measured
 
-The runner extracts the actual `loadLive` scan engine and its helpers from the pre-change commit `f524aad940283aeb9966243155371a34995ebd7d` (pinned in `scan.js`) and the working copy's `app.js`, without changing either implementation. The working copy's scan runs with no user activity, so its idle waits never apply. It runs them in the same Chromium page on the same file handles. The current application SHA-256 (Secure Hash Algorithm, 256-bit) digest is `002fa60f44b0b3f2e72fe2702db4d91ab7e930d5db02f6a2f0997f837baa4951`. Every timed scan starts with empty per-file and extension caches. Thus the result measures the first scan after opening a folder, not an unchanged-file refresh.
+The runner extracts the actual `loadLive` scan engine and its helpers from the pre-change commit `f524aad940283aeb9966243155371a34995ebd7d` (pinned in `scan.js`) and the working copy's `app.js`, without changing either implementation. The working copy's scan runs with no user activity, so its idle waits never apply. It runs them in the same Chromium page on the same file handles. The current application SHA-256 (Secure Hash Algorithm, 256-bit) digest is `2765b5112cf58c4c9e40a06e1e17a5ff4b4b50f6575e921c936d3f7cb2b5a17a`. Every timed scan starts with empty per-file and extension caches. Thus the result measures the first scan after opening a folder, not an unchanged-file refresh.
 
 The fixture files are real files in Chromium origin-private filesystem storage, created outside the measured interval. Each file has 16,384 bytes. Half contain ASCII text and half contain binary zero bytes. Each extension has consistent contents so both classifiers must produce identical sorted text-file lists. Subfolders contain at most 100 files; root and subfolder listings are included. Unknown-extension content sampling reads 4,096 bytes. Markdown pages, rendering, search-index building, sidebar updates and physical picker interactions are excluded. The scanner's own concurrency limits, logging, traversal, metadata checks, classification scheduling and result assembly are included. Minimal handle wrappers count operations and delegate listings, metadata retrieval and bytes to the real browser filesystem.
 
