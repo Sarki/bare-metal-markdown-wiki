@@ -50,7 +50,7 @@ const factory = (0, eval)(`(function (env) {
     setShowAllText(on) { showAllText = on; },
     act() { noteAction(); },
     pause() { lastAction = 0; env.timers.splice(0).forEach(function (work) { work(); }); },
-    get files() { return Object.keys(FILES); }, get folderTexts() { return folderTexts; }, get mode() { return mode; },
+    get files() { return Object.keys(FILES).filter(function (key) { return FILES[key].isText !== false; }); }, get notTextFiles() { return Object.keys(FILES).filter(function (key) { return FILES[key].isText === false; }); }, get folderTexts() { return folderTexts; }, get mode() { return mode; },
     get editing() { return editing; }, get treeOpen() { return treeOpen; }, get pages() { return PAGES; }, get handle() { return liveHandle && liveHandle.name; }, get dirs() { return liveDirs; }, get listed() { return liveListed; },
     get pollEvery() { return pollEvery; }, get images() { return IMAGES; }, get cache() { return scanCache; }, get stamp() { return liveStamp; }, get unread() { return Object.keys(liveUnread).sort().join(); }
   };
@@ -1401,12 +1401,14 @@ t('with all text files on, a text file in the folder opens as its text', async f
   return bad;
 });
 
-t('binary files and files under dot folders are not opened as text', async function () {
-  const tree = { 'Home.md': page('home'), 'pic.bin': page(Buffer.from([0x89, 0x50, 0x00, 0x01])), 'bad.dat': page(Buffer.from([0xff, 0xfe, 0x41])), '.git': { config: page('[core]') }, '.env': page('SECRET=1') }; const f = fakeFolder('A', tree);
+t('not text files can be previewed while files under dot folders stay excluded', async function () {
+  const tree = { 'Home.md': page('home'), 'pic.bin': page(Buffer.from([0x89, 0x50, 0x00, 0x01])), 'bad.opaque': page(Buffer.from([0xff, 0xfe, 0x41])), '.git': { config: page('[core]') }, '.env': page('SECRET=1') }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#/pic.bin', showAllText: true }); await w.app.start(f.root); await settle();
   const bad = [];
-  check(bad, w.screen().startsWith('NOTFOUND /pic.bin'), 'pic.bin: ' + w.screen());
-  for (const p of ['bad.dat', '.git/config', '.env']) { w.go('#/' + p); await settle(); check(bad, w.screen().startsWith('NOTFOUND /' + p), p + ': ' + w.screen()); }
+  check(bad, w.screen().includes('text-file'), 'pic.bin preview: ' + w.screen());
+  await w.go('#/bad.opaque'); await settle();
+  check(bad, w.screen().includes('text-file'), 'unknown binary preview: ' + w.screen());
+  for (const p of ['.git/config', '.env']) { w.go('#/' + p); await settle(); check(bad, w.screen().startsWith('NOTFOUND /' + p), p + ': ' + w.screen()); }
   return bad;
 });
 
@@ -1946,13 +1948,13 @@ t('a text file whose sample failed, followed by a scan that failed on another fi
 });
 
 t('a file whose retried sample turns out binary costs no redraw of the open page', async function () {
-  const f = fakeFolder('A', { 'Home.md': page('home'), 'blob.dat': page(Buffer.from([0, 1, 2, 3])) });
-  f.ctl.failSampleOnce.add('blob.dat');
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'blob.opaque': page(Buffer.from([0, 1, 2, 3])) });
+  f.ctl.failSampleOnce.add('blob.opaque');
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
   const before = w.env.pageRenders;
   await w.app.forceRefresh(); await settle();
   const bad = [];
-  check(bad, f.ctl.samples['blob.dat'] === 2, 'the retry did not happen, so the test proves nothing: samples of blob.dat ' + f.ctl.samples['blob.dat']);
+  check(bad, f.ctl.samples['blob.opaque'] === 2, 'the retry did not happen, so the test proves nothing: samples of blob.opaque ' + f.ctl.samples['blob.opaque']);
   check(bad, w.env.pageRenders === before, 'page renders went ' + before + ' -> ' + w.env.pageRenders);
   return bad;
 });
@@ -2411,13 +2413,13 @@ t('load log: a read that has not come back shows as not finished, and gets its d
 });
 
 t('load log: with All text files on, the scan logs the 4 KB sample it takes of each other file, and the full read when one is opened', async function () {
-  const f = fakeFolder('A', { 'Home.md': page('v1'), 'notes.memo': page('hello'), 'blob.dat': page(Buffer.from([0, 1, 2])) });
+  const f = fakeFolder('A', { 'Home.md': page('v1'), 'notes.memo': page('hello'), 'blob.opaque': page(Buffer.from([0, 1, 2])) });
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
   const bad = [];
   w.app.showLoadLog();
   const lines = w.logLines();
   check(bad, lines.some(function (l) { return /^read first 4 KB  notes\.memo  \d+ ms  text$/.test(l); }), 'no sample line for notes.memo: ' + JSON.stringify(lines));
-  check(bad, lines.some(function (l) { return /^read first 4 KB  blob\.dat  \d+ ms  not text$/.test(l); }), 'no sample line for blob.dat: ' + JSON.stringify(lines));
+  check(bad, lines.some(function (l) { return /^read first 4 KB  blob\.opaque  \d+ ms  not text$/.test(l); }), 'no sample line for blob.opaque: ' + JSON.stringify(lines));
   check(bad, lines.some(function (l) { return /^read text for search  notes\.memo  \d+ ms  5 bytes$/.test(l); }), 'the search read of the folder on screen is not logged: ' + JSON.stringify(lines));
   await w.go('#/notes.memo'); await settle();
   check(bad, w.logLines().some(function (l) { return /^read text file  notes\.memo  \d+ ms  5 bytes$/.test(l); }), 'opening the text file logged no read: ' + JSON.stringify(w.logLines()));
@@ -3387,7 +3389,7 @@ t('leaving live mode cancels search and metadata work waiting for idle', async f
 });
 
 t('unknown extensions share one in-flight content verdict across case and folders', async function () {
-  const f = fakeFolder('A', { 'Home.md': page('home'), 'first.memo': page('text'), Sub: { 'second.MEMO': page(Buffer.from([0, 1])) }, 'first.dat': page(Buffer.from([0, 1])), 'second.DAT': page('text'), README: page('text'), LICENSE: page(Buffer.from([0, 1])), 'trailing.': page('text'), 'another.': page(Buffer.from([0, 1])) });
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'first.memo': page('text'), Sub: { 'second.MEMO': page(Buffer.from([0, 1])) }, 'first.opaque': page(Buffer.from([0, 1])), 'second.OPAQUE': page('text'), README: page('text'), LICENSE: page(Buffer.from([0, 1])), 'trailing.': page('text'), 'another.': page(Buffer.from([0, 1])) });
   f.ctl.holdSamples = true;
   const w = makeApp({ hash: '#Home', showAllText: true }); w.env.pick = async function () { return f.root; };
   const opening = w.app.chooseFolder(); await settle();
@@ -3395,7 +3397,7 @@ t('unknown extensions share one in-flight content verdict across case and folder
   check(bad, f.ctl.heldSamples.length === 6, 'expected one read per extension plus four extensionless files, got ' + f.ctl.heldSamples.length);
   f.ctl.holdSamples = false; f.ctl.heldSamples.splice(0).forEach(function (done) { done(); }); await opening; await settle();
   check(bad, w.app.files.slice().sort().join() === '/README,/Sub/second.MEMO,/first.memo,/trailing.', 'shared verdicts or extensionless results: ' + w.app.files.slice().sort().join());
-  check(bad, !f.ctl.samples['Sub/second.MEMO'] && !f.ctl.samples['second.DAT'], 'duplicate extension reads: ' + JSON.stringify(f.ctl.samples));
+  check(bad, !f.ctl.samples['Sub/second.MEMO'] && !f.ctl.samples['second.OPAQUE'], 'duplicate extension reads: ' + JSON.stringify(f.ctl.samples));
   return bad;
 });
 
@@ -3455,17 +3457,17 @@ t('one hundred files of one unknown extension cost one sample read', async funct
 
 t('with All text files on, the file name decides first: images and known binary files cost nothing, known text files cost one stat, and only a file whose extension says nothing is sampled', async function () {
   const binary = page(Buffer.from([0, 1, 2]));
-  const f = fakeFolder('A', { 'Home.md': page('home'), 'pic.png': binary, 'pack.zip': binary, 'manual.pdf': binary, 'notes.txt': page('n'), 'query.sql': page('select 1'), 'data.csv': page('a,b'), 'memo.xyz': page('plain words'), 'blob.dat': binary, 'README': page('read me') });
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'pic.png': binary, 'pack.zip': binary, 'manual.pdf': binary, 'notes.txt': page('n'), 'query.sql': page('select 1'), 'data.csv': page('a,b'), 'memo.xyz': page('plain words'), 'blob.opaque': binary, 'README': page('read me') });
   const w = makeApp({ hash: '#Home', showAllText: true }); w.env.pick = async function () { return f.root; };
   w.app.loadBundled(); await w.go('#Home'); await w.app.chooseFolder(); await settle();
   w.app.showLoadLog();
   const bad = [], named = function (step) { return rowsOf(w, step).map(function (l) { return l.split('  ')[1]; }).sort().join(); };
-  check(bad, named('stat file') === 'Home.md,README,blob.dat,data.csv,memo.xyz,notes.txt,query.sql', 'files statted: ' + named('stat file'));
-  check(bad, named('read first 4 KB') === 'README,blob.dat,memo.xyz', 'files sampled: ' + named('read first 4 KB'));
+  check(bad, named('stat file') === 'Home.md,README,blob.opaque,data.csv,memo.xyz,notes.txt,query.sql', 'files statted: ' + named('stat file'));
+  check(bad, named('read first 4 KB') === 'README,blob.opaque,memo.xyz', 'files sampled: ' + named('read first 4 KB'));
   check(bad, w.app.files.slice().sort().join() === '/README,/data.csv,/memo.xyz,/notes.txt,/query.sql', 'text files listed: ' + w.app.files.slice().sort().join());
   check(bad, !!w.app.images['pic.png'], 'the image is no longer known to pages');
   const stamp = await w.app.folderStamp(f.root);
-  check(bad, !/pic\.png|pack\.zip|manual\.pdf/.test(stamp) && /notes\.txt/.test(stamp), 'the poll\'s stamp: ' + JSON.stringify(stamp));
+  check(bad, /pic\.png:0/.test(stamp) && /pack\.zip:0/.test(stamp) && /manual\.pdf:0/.test(stamp) && /notes\.txt/.test(stamp), 'the poll\'s stamp: ' + JSON.stringify(stamp));
   return bad;
 });
 
@@ -4543,12 +4545,80 @@ t('opening another root while a text read is pending displays the new root at th
 });
 
 t('library filename detection accepts known legacy source without a content probe', async function () {
-  const f = fakeFolder('A', { 'legacy.bas': page(Buffer.from('REM Grüße', 'latin1')), 'unknown.memo': page('plain text'), 'binary.dat': page(Buffer.from([0, 1])) });
+  const f = fakeFolder('A', { 'legacy.bas': page(Buffer.from('REM Grüße', 'latin1')), 'unknown.memo': page('plain text'), 'binary.opaque': page(Buffer.from([0, 1])) });
   const w = makeApp({ showAllText: true }), bad = [];
   await w.app.start(f.root); await settle();
   check(bad, w.app.files.includes('/legacy.bas'), 'legacy source missing');
   check(bad, !f.ctl.samples['legacy.bas'], 'known source was sampled');
-  check(bad, w.app.files.includes('/unknown.memo') && !w.app.files.includes('/binary.dat'), 'content classification: ' + w.app.files);
+  check(bad, w.app.files.includes('/unknown.memo') && !w.app.files.includes('/binary.opaque'), 'content classification: ' + w.app.files);
+  return bad;
+});
+
+t('identified text and binary extensions require no classification reads', async function () {
+  const text = ['bsh', 'cae', 'ccp', 'dat', 'dsn', 'kmp', 'new', 'ows', 'rdp', 'rpgle', 'sam', 'tto', 'ws', 'wsp'];
+  const binary = ['accdb', 'bar', 'crd', 'crl', 'dcf', 'flt', 'jck', 'kdb', 'mbr', 'mdb', 'rdb', 'rep', 'ret', 'savf', 'ser', 'snag', 'sth', 'sys', 'tbl', 'uec', 'xlsm'];
+  const tree = {};
+  text.concat(binary).forEach(function (ext) { tree['sample.' + ext.toUpperCase()] = page('sample'); });
+  const f = fakeFolder('A', tree), w = makeApp({ showAllText: true }), bad = [];
+  await w.app.start(f.root); await settle();
+  check(bad, text.every(function (ext) { return w.app.files.includes('/sample.' + ext.toUpperCase()); }), 'known text missing: ' + w.app.files);
+  check(bad, binary.every(function (ext) { return !w.app.files.includes('/sample.' + ext.toUpperCase()); }), 'binary in text index');
+  check(bad, Object.keys(f.ctl.samples).length === 0, 'sampled: ' + Object.keys(f.ctl.samples));
+  return bad;
+});
+
+t('not text files are retained without content reads and follow additions and deletions', async function () {
+  const tree = { 'Home.md': page('home'), Sub: { 'archive.mdb': page(Buffer.from([0, 1])), 'unknown.opaque': page(Buffer.from([0, 1])) } };
+  const f = fakeFolder('A', tree), w = makeApp({ hash: '#Home', showAllText: true }), bad = [];
+  await w.app.start(f.root); await settle();
+  check(bad, w.app.notTextFiles.sort().join() === '/Sub/archive.mdb,/Sub/unknown.opaque', 'not text files: ' + w.app.notTextFiles);
+  check(bad, !f.ctl.stats['Sub/archive.mdb'] && !f.ctl.samples['Sub/archive.mdb'], 'known binary caused storage work');
+  await w.go('#/Sub/archive.mdb'); await settle();
+  check(bad, !w.app.folderTexts.items.some(function (item) { return /archive|unknown/.test(item.key); }), 'binary entered search');
+  tree.Sub['new.zip'] = page('archive'); delete tree.Sub['archive.mdb'];
+  await w.app.pollLive(); await settle();
+  check(bad, w.app.notTextFiles.sort().join() === '/Sub/new.zip,/Sub/unknown.opaque', 'updated list: ' + w.app.notTextFiles);
+  return bad;
+});
+
+t('a large not text file is read only when selected and its preview is capped', async function () {
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'large.mdb': page(Buffer.alloc(3000000, 65)) });
+  const w = makeApp({ hash: '#Home', showAllText: true }), bad = [];
+  await w.app.start(f.root); await settle();
+  check(bad, !f.ctl.stats['large.mdb'] && !f.ctl.reads['large.mdb'] && !f.ctl.samples['large.mdb'], 'binary read during scan or search');
+  await w.click('#/large.mdb'); await settle();
+  check(bad, w.screen().includes('only the first') && w.screen().length < 1100000, 'preview not capped');
+  check(bad, f.ctl.samples['large.mdb'] === 1 && !f.ctl.reads['large.mdb'], 'whole file read');
+  return bad;
+});
+
+t('finishing a scan keeps a pending not text preview', async function () {
+  const f = fakeFolder('A', { 'archive.mdb': page('preview'), 'odd.xyz': page('other') });
+  const w = makeApp({ showAllText: true }), bad = [];
+  w.env.pick = async function () { return f.root; };
+  w.env.timers = []; f.ctl.holdSamples = true;
+  const opening = w.app.chooseFolder(); await settle();
+  f.ctl.hold.add('archive.mdb'); w.app.act();
+  await w.click('#/archive.mdb'); await settle();
+  f.ctl.holdSamples = false; f.ctl.heldSamples.splice(0).forEach(function (release) { release(); });
+  await opening; await settle();
+  check(bad, f.ctl.pending.length === 1, 'duplicate preview reads: ' + f.ctl.pending.length);
+  f.releaseAll(); await settle();
+  check(bad, w.screen().includes('preview'), 'preview missing');
+  return bad;
+});
+
+t('refresh and polling update the selected not text preview without reading other binaries', async function () {
+  const tree = { 'Home.md': page('home'), 'archive.mdb': page('old-preview'), 'other.mdb': page('other') };
+  const f = fakeFolder('A', tree), w = makeApp({ hash: '#Home', showAllText: true }), bad = [];
+  await w.app.start(f.root); await w.click('#/archive.mdb'); await settle();
+  tree['archive.mdb'] = page('refreshed-preview');
+  await w.app.forceRefresh(); await settle();
+  check(bad, w.screen().includes('refreshed-preview'), 'refresh left stale preview');
+  tree['archive.mdb'] = page('polled-preview');
+  await w.app.pollLive(); await settle();
+  check(bad, w.screen().includes('polled-preview'), 'poll left stale preview');
+  check(bad, !f.ctl.stats['other.mdb'] && !f.ctl.reads['other.mdb'], 'unselected binary read');
   return bad;
 });
 

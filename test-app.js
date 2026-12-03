@@ -171,6 +171,20 @@ for (const [name, sort, opts, want] of sidebarCases) {
   const nodes = sidebarRows(html), waiting = nodes.find(function (n) { return n.path === 'Waiting'; }), read = nodes.find(function (n) { return n.path === 'Read'; });
   if (!waiting.classes.includes('unread') || !waiting.html.includes('unread-dot') || read.classes.includes('unread')) { bad++; console.log('FAIL: sidebar marks only the folder not read yet, greyed with a dot'); }
 }
+{
+  const files = {
+    '/Sub/notes.txt': { key: '/Sub/notes.txt', path: 'Sub/notes.txt', folder: 'Sub', name: 'notes.txt', title: 'notes.txt', ext: 'txt', isText: true },
+    '/Sub/archive.mdb': { key: '/Sub/archive.mdb', path: 'Sub/archive.mdb', folder: 'Sub', name: 'archive.mdb', title: 'archive.mdb', ext: 'mdb', isText: false },
+    '/report.pdf': { key: '/report.pdf', path: 'report.pdf', folder: '', name: 'report.pdf', title: 'report.pdf', ext: 'pdf', isText: false }
+  };
+  const source = sidebarFactory({ pages: {}, files: files, mode: 'live', showAllText: true, sort: 'title', order: 'files', dirs: ['Sub'], handle: {} });
+  const sub = source.children.find(function (node) { return node.title === 'Sub'; });
+  const group = sub.children.find(function (node) { return node.notText; });
+  const rootGroup = source.children.find(function (node) { return node.notText; });
+  if (!group || group.expanded || group.children.length !== 1 || group.children[0].title !== 'archive.mdb' || !rootGroup || rootGroup.expanded) {
+    bad++; console.log('FAIL: not text files appear under a collapsed group in their own directory');
+  }
+}
 function liveSidebar(sort) {
   const pages = { 'Guides/Basics': { slug: 'Guides/Basics', title: 'Basics', folder: 'Guides', tags: [] } };
   const files = { '/Guides/data.csv': { key: '/Guides/data.csv', path: 'Guides/data.csv', folder: 'Guides', name: 'data.csv', title: 'data.csv', ext: 'csv' } };

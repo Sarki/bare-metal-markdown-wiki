@@ -14,7 +14,7 @@ const names = ['extRe', 'textExtRe', 'binaryExtRe', 'chromeSaveTempFile', 'lists
 function scanner(source) {
   return `(function () {
     let extensionSamples = Object.create(null), liveHandle = null, scanCache = Object.create(null), IMAGES = Object.create(null), lastAction = 0;
-    let showAllText = true, loading = null, loadLog = [], looseSteps = [], loadLogOpen = false;
+    let shownPage = '', showAllText = true, loading = null, loadLog = [], looseSteps = [], loadLogOpen = false;
     const WIKI = {}, imgExtRe = /\\.(png|jpg|jpeg|gif|svg|webp)$/i;
     ${source}
     return async function (root) {
@@ -23,7 +23,7 @@ function scanner(source) {
       const walk = Object.assign({}, wholeWalk, { load });
       const started = performance.now();
       const live = await loadLive(root, null, walk);
-      return { ms: performance.now() - started, textPaths: live.texts.map(file => file.path), statted: Object.keys(live.cache).length, listed: Object.keys(live.listed).length };
+      return { ms: performance.now() - started, textPaths: live.texts.filter(file => file.isText !== false).map(file => file.path), statted: Object.values(live.cache).filter(file => file.ms !== 0).length, listed: Object.keys(live.listed).length };
     };
   })()`;
 }

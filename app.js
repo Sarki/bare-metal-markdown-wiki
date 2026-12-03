@@ -117,7 +117,7 @@
         resizer: 'Drag to resize the sidebar',
         linkedFrom: 'Linked from', notFound: 'Not found', noPageAt: 'No page at',
         home: 'Home', recent: 'Recent', allPages: 'All pages', tagPrefix: 'Tagged: ', noPages: 'No pages yet. Add <code>.md</code> files to <code>articles/</code> and run the build, or use',
-        emptyTree: 'No pages.', treeLabel: 'Pages', folderUnread: 'Not read yet', notScanned: 'not scanned yet', loadingFolder: 'Reading your folder\u2026 this can take a while on a network drive.', liveWarning: 'Pages are read straight from the folder when you open them: expect a moment of delay on a slow drive. Titles, tags and search answer from the last build \u2014 run the build script (or open the page) to refresh them.',
+        notText: 'Not text', emptyTree: 'No pages.', treeLabel: 'Pages', folderUnread: 'Not read yet', notScanned: 'not scanned yet', loadingFolder: 'Reading your folder\u2026 this can take a while on a network drive.', liveWarning: 'Pages are read straight from the folder when you open them: expect a moment of delay on a slow drive. Titles, tags and search answer from the last build \u2014 run the build script (or open the page) to refresh them.',
         copyCode: 'Copy code snippet', noResults: '\u2014 no results \u2014',
         matchesNote: '%1 matches &mdash; showing the first %2. Edit <code>maxResults</code> in config.js to see more.',
         edit: 'Edit', newPage: 'New page', newFolder: 'New folder',
@@ -169,7 +169,7 @@
         resizer: 'Faire glisser pour redimensionner la barre lat\u00e9rale',
         linkedFrom: 'Li\u00e9 depuis', notFound: 'Introuvable', noPageAt: 'Aucune page \u00e0',
         home: 'Accueil', recent: 'R\u00e9cents', allPages: 'Toutes les pages', tagPrefix: 'Tag\u00e9 : ', noPages: 'Aucune page pour l\u2019instant. Ajoutez des fichiers <code>.md</code> dans <code>articles/</code> et lancez le build, ou utilisez',
-        emptyTree: 'Aucune page.', treeLabel: 'Pages', folderUnread: 'Pas encore lu', notScanned: 'pas encore explor\u00e9', loadingFolder: 'Lecture de votre dossier\u2026 cela peut \u00eatre long sur un lecteur r\u00e9seau.', liveWarning: 'Les pages sont lues sur le disque quand vous les ouvrez : comptez un court d\u00e9lai sur un lecteur lent. Titres, tags et recherche r\u00e9pondent avec la derni\u00e8re compilation \u2014 lancez le script de build (ou ouvrez la page) pour les rafra\u00eechir.',
+        notText: 'Non texte', emptyTree: 'Aucune page.', treeLabel: 'Pages', folderUnread: 'Pas encore lu', notScanned: 'pas encore explor\u00e9', loadingFolder: 'Lecture de votre dossier\u2026 cela peut \u00eatre long sur un lecteur r\u00e9seau.', liveWarning: 'Les pages sont lues sur le disque quand vous les ouvrez : comptez un court d\u00e9lai sur un lecteur lent. Titres, tags et recherche r\u00e9pondent avec la derni\u00e8re compilation \u2014 lancez le script de build (ou ouvrez la page) pour les rafra\u00eechir.',
         copyCode: 'Copier le code', noResults: '\u2014 aucun r\u00e9sultat \u2014',
         matchesNote: '%1 r\u00e9sultats \u2014 voici les %2 premiers. Modifiez <code>maxResults</code> dans config.js pour en voir plus.',
         edit: 'Modifier', newPage: 'Nouvelle page', newFolder: 'Nouveau dossier',
@@ -305,7 +305,7 @@
     FILES = Object.create(null);
     TEXTRAW.forEach(function (t) {
       const cut = t.path.lastIndexOf('/'), name = t.path.slice(cut + 1), dot = name.lastIndexOf('.');
-      FILES['/' + t.path] = { key: '/' + t.path, path: t.path, folder: cut < 0 ? '' : t.path.slice(0, cut), name: name, title: name, ext: dot > 0 ? name.slice(dot + 1).toLowerCase() : '', mtime: t.mtime };
+      FILES['/' + t.path] = { key: '/' + t.path, path: t.path, folder: cut < 0 ? '' : t.path.slice(0, cut), name: name, title: name, ext: dot > 0 ? name.slice(dot + 1).toLowerCase() : '', mtime: t.mtime, isText: t.isText !== false };
     });
     }, ask);
   }
@@ -544,7 +544,7 @@
   async function renderTextFile(key, keepShownText) {
     const page = el('page'), h = liveHandle, file = FILES[key], entry = scanCache[file.path];
     if (keepShownText && textRender && textRender.root === h && textRender.key === key && entry &&
-        textRender.handle === entry.handle && (textRender.ms === undefined || (textRender.ms === entry.ms && textRender.size === entry.size))) return;
+        textRender.handle === entry.handle && (textRender.ms === undefined || (entry.isText === false && entry.ms === 0) || (textRender.ms === entry.ms && textRender.size === entry.size))) return;
     const mine = textRender = { root: h, key: key, handle: entry && entry.handle, ms: entry && entry.ms, size: entry && entry.size };
     tocHtml = ''; el('backlinks').innerHTML = ''; placeToc();
     if (!keepShownText) page.innerHTML = crumbHtml(file.path);
@@ -628,7 +628,7 @@
     const root = { entries: [], subs: Object.create(null) }; // nested tree: folder -> its entries + subfolders
     entries.forEach(function (e) {
       let node = root;
-      groupOf(e).forEach(function (part) { node.subs[part] = node.subs[part] || { entries: [], subs: Object.create(null) }; node = node.subs[part]; });
+      (e.isText === false ? (e.folder ? e.folder.split('/') : []) : groupOf(e)).forEach(function (part) { node.subs[part] = node.subs[part] || { entries: [], subs: Object.create(null) }; node = node.subs[part]; });
       node.entries.push(e);
     });
     // a folder keeps whatever the user last set by hand; else it is open when it contains the
@@ -639,9 +639,10 @@
     }
     const shown = shownPage || (landingPage && PAGES[landingPage] ? landingPage : '');
     const shownEntry = entries.find(function (e) { return e.key === shown; });
-    const activeFolder = shownEntry ? groupOf(shownEntry).join('/') : '';
+    const activeFolder = shownEntry ? (shownEntry.isText === false ? shownEntry.folder : groupOf(shownEntry).join('/')) : '';
     const isOpen = function (p) {
       if (treeOpen && p in treeOpen) return treeOpen[p];
+      if (p.charAt(0) === '/') return false;
       return activeFolder ? (activeFolder === p || activeFolder.indexOf(p + '/') === 0) : foldersOpen;
     };
     const canCreate = !!liveHandle && editButton && spec.groupsAreFolders; // live mode writes through the folder handle; editButton: false keeps the wiki read-only; a by-type group is not a folder, so nothing can be created in or dragged onto it
@@ -664,7 +665,7 @@
     };
     const orderedItems = function (node, path) {
       const folderItems = Object.keys(node.subs).sort(function (a, b) { return a.localeCompare(b); }).map(function (sub) { return [sub, renderNode(sub, node.subs[sub], path)]; });
-      let list = node.entries.slice().sort(spec.compare).map(function (e) {
+      let list = node.entries.filter(function (e) { return e.isText !== false; }).sort(spec.compare).map(function (e) {
         return [label(e), { key: 'entry:' + e.key, title: label(e), slug: e.key, path: PAGES[e.key] ? e.key : e.path, html: linkHtml(e), icon: false, tooltip: label(e) }];
       });
       if (sidebarOrder === 'folders') list = folderItems.concat(list);
@@ -674,6 +675,13 @@
         list = merged.concat(folderItems.slice(next));
       }
       else list = list.concat(folderItems); // 'files': files first, then folders
+      const other = node.entries.filter(function (e) { return e.isText === false; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+      if (other.length) {
+        const key = '/not-text/' + path;
+        list.push([tr('notText'), { key: key, title: tr('notText'), folder: true, notText: true, path: key, html: '<span class="folder-label">' + escapeHtml(tr('notText')) + '</span>', icon: false, expanded: isOpen(key), classes: 'grp', children: other.map(function (e) {
+          return { key: 'entry:' + e.key, title: e.name, slug: e.key, path: e.path, html: linkHtml(e), icon: false, tooltip: e.path };
+        }) }]);
+      }
       return list;
     };
     const renderNode = function (name, node, path) {
@@ -688,7 +696,7 @@
   function sidebarExpanded(path, open) {
     treeOpen = treeOpen || Object.create(null);
     treeOpen[path] = open;
-    if (open) focusOn(path);
+    if (open && path.charAt(0) !== '/') focusOn(path);
   }
   function openSidebarNode(node) {
     if (node.data.heading) {
@@ -704,9 +712,10 @@
     const title = e.nodeElem.querySelector('.wb-title');
     title.innerHTML = e.node.data.html || '';
     const row = e.nodeElem.parentElement;
-    if (e.node.data.folder) row.setAttribute('data-folder', e.node.data.path);
+    if (e.node.data.folder && !e.node.data.notText) row.setAttribute('data-folder', e.node.data.path);
     else row.removeAttribute('data-folder');
-    row.setAttribute('data-drop-folder', e.node.data.folder ? e.node.data.path : folderOf(e.node.data.slug || e.node.parent.data.slug || ''));
+    if (e.node.data.notText) row.removeAttribute('data-drop-folder');
+    else row.setAttribute('data-drop-folder', e.node.data.folder ? e.node.data.path : folderOf(e.node.data.slug || e.node.parent.data.slug || ''));
     const link = title.querySelector('a[data-slug]');
     if (link) {
       link.classList.toggle('active', link.dataset.slug === shownPage);
@@ -782,7 +791,7 @@
       const chain = node ? node.getParentList(false, false).filter(function (parent) { return parent.data.folder; }).map(function (parent) { return parent.data.path; }) : [];
       sidebarFolders.forEach(function (folder) {
         const path = folder.data.path;
-        const open = treeOpen && path in treeOpen ? treeOpen[path] : chain.length ? chain.indexOf(path) !== -1 : foldersOpen;
+        const open = treeOpen && path in treeOpen ? treeOpen[path] : folder.data.notText ? false : chain.length ? chain.indexOf(path) !== -1 : foldersOpen;
         folder.setExpanded(open, { noEvents: true });
       });
     } finally {
@@ -833,7 +842,7 @@
   async function loadFolderTexts(folder) {
     if (folderTexts.folder === folder) return;
     const h = liveHandle, mine = folderTexts = { folder: folder, items: [] };
-    const files = Object.keys(FILES).map(function (k) { return FILES[k]; }).filter(function (file) { return file.folder === folder; });
+    const files = Object.keys(FILES).map(function (k) { return FILES[k]; }).filter(function (file) { return file.folder === folder && file.isText !== false; });
     for (const file of files) {
       let text = null;
       const pace = { alive: function () { return folderTexts === mine && liveHandle === h; }, idleIn: idleIn };
@@ -1069,26 +1078,27 @@
       listed: live.listed,
       raw: Object.keys(live.pages).map(function (path) { return live.pages[path]; }).sort(function (a, b) { return a.slug < b.slug ? -1 : 1; }), // a concurrent walk finishes files in whatever order the share answers, so the index is put back in slug order: search order and ambiguous wikilinks stay the same from one scan to the next
       images: live.images,
-      texts: Object.keys(live.cache).filter(function (path) { return live.cache[path].isText; }).sort().map(function (path) { return { path: path, mtime: live.cache[path].ms === undefined ? 0 : Math.floor(live.cache[path].ms / 1000) }; }),
+      texts: Object.keys(live.cache).filter(function (path) { return typeof live.cache[path].isText === 'boolean'; }).sort().map(function (path) { return { path: path, isText: live.cache[path].isText, mtime: live.cache[path].ms === undefined ? 0 : Math.floor(live.cache[path].ms / 1000) }; }),
       dirs: Object.keys(live.folders).sort(),
       cache: live.cache,
       extensions: live.extensions
     };
   }
   function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; TEXTRAW = live.texts; folderTexts = { folder: null, items: [] }; liveDirs = live.dirs; liveUnread = live.unread; liveListed = live.listed || null; scanCache = live.cache; extensionSamples = live.extensions; if (!liveWarned) { liveWarned = true; toast(tr('liveWarning')); } }
-  function sameTextFiles(a, b) { return a.length === b.length && a.every(function (t, i) { return t.path === b[i].path; }); }
+  function sameTextFiles(a, b) { return a.length === b.length && a.every(function (t, i) { return t.path === b[i].path && t.isText === b[i].isText; }); }
   function stampHeader() { return 'all text files: ' + showAllText + '\n'; }
   async function folderStamp(dir, pace) {
     const header = stampHeader(), acc = { dirs: [], files: Object.create(null) };
     await walkStats(dir, '', acc, pace);
     return header + stampOf(acc.dirs, acc.files);
   }
-  async function walkStats(dir, prefix, acc, pace) { // the poll's cheap pass: one stat per indexed file, no contents read; images are invisible to it, so a thousand pictures add nothing to a poll cycle — imageBytes re-checks one when a page shows it
+  async function walkStats(dir, prefix, acc, pace) {
     if (pace && !pace.alive()) return;
     await Promise.all((await entriesOf(dir)).map(async function (e) { // every entry starts at once; the gate is what keeps the share at 8 ops
       if (e.kind === 'directory') { acc.dirs.push(prefix + e.name); return walkStats(e, prefix + e.name + '/', acc, pace); } // folder names in the stamp too: an empty folder appearing or vanishing has to count as a change
       const path = prefix + e.name;
       if (!isIndexed(path)) return;
+      if (shownPage !== '/' + path && !textExtRe.test(path) && (binaryExtRe.test(path) || imgExtRe.test(path))) { acc.files[path] = { ms: 0 }; return; }
       const f = await watchedFile(e, path, undefined, undefined, pace);
       if (f) acc.files[path] = { ms: f.lastModified };
     }));
@@ -1240,9 +1250,9 @@
   }
   const imgExtRe = extRe(WIKI.imageExts); // bundled mode has no filter at all — the browser paints any format it supports
   const chromeSaveTempFile = /\.crswap$/i;
-  const binaryExtRe = extRe(null, 'zip|tar|gz|tgz|bz2|xz|7z|rar|msg|xls|xlsx|doc|docx|ppt|pptx|pdf|exe|dll|so|bin|iso|jar|class|mp3|mp4|mov|avi|wav|ico|bmp|tif|tiff|woff|woff2|ttf|otf');
-  const textExtRe = extRe(null, 'txt|log|svg|csv|tsv|json|xml|yml|yaml|ini|cfg|conf|properties|sql|sh|bat|cmd|ps1|py|rb|pl|js|ts|css|html|htm|java|c|h|cpp|cs|go|rs|php|eml|tex|rst|toml');
-  function listsAsText(path) { return showAllText && !/\.md$/i.test(path) && !chromeSaveTempFile.test(path) && !/(^|\/)\./.test(path) && (textExtRe.test(path) || !(imgExtRe.test(path) || binaryExtRe.test(path))); }
+  const binaryExtRe = extRe(null, 'zip|tar|gz|tgz|bz2|xz|7z|rar|msg|xls|xlsx|doc|docx|ppt|pptx|pdf|exe|dll|so|bin|iso|jar|class|mp3|mp4|mov|avi|wav|ico|bmp|tif|tiff|woff|woff2|ttf|otf|accdb|bar|crd|crl|dcf|flt|jck|kdb|mbr|mdb|rdb|rep|ret|savf|ser|snag|sth|sys|tbl|uec|xlsm');
+  const textExtRe = extRe(null, 'txt|log|svg|csv|tsv|json|xml|yml|yaml|ini|cfg|conf|properties|sql|sh|bat|cmd|ps1|py|rb|pl|js|ts|css|html|htm|java|c|h|cpp|cs|go|rs|php|eml|tex|rst|toml|bsh|cae|ccp|dat|dsn|kmp|new|ows|rdp|rpgle|sam|tto|ws|wsp');
+  function listsAsText(path) { return showAllText && !/\.md$/i.test(path) && !chromeSaveTempFile.test(path) && !/(^|\/)\./.test(path); }
   async function watchedFile(entry, path, row, rank, pace) {
     if (/\.md$/i.test(path)) return statOf(entry, row, rank, pace);
     try { return await statOf(entry, row, rank, pace); } catch (e) { return null; }
@@ -1252,7 +1262,6 @@
     return window.WikiTextDetector.isTextSample(bytes);
   }
   const fileExtRe = extRe(WIKI.fileExts, 'zip|tar|gz|tgz|bz2|xz|7z|rar|msg|eml|xls|xlsx|doc|docx|csv|pdf'); // extensions offered as attachments: bundled hrefs point straight at the articles/ files, live mode reads the bytes only when the link is clicked
-  // both walks share this filter, so the stamp and the content can never disagree about what counts; images are deliberately out — see placeListing and imageBytes
   function isIndexed(path) { return /\.md$/i.test(path) || listsAsText(path); }
   function placeListing(dir, entries, live, forgetsMissing) {
     const subs = [], files = [], here = Object.create(null);
@@ -1266,7 +1275,7 @@
       if (/\.md$/i.test(path)) live.pages[path] = live.pages[path] || (live.prev[path] ? live.prev[path].page : pageNamed(path, 0));
       else {
         const match = /\.([^.\/]+)$/.exec(path), ext = match ? match[1].toLowerCase() : '';
-        const verdict = textExtRe.test(path) ? true : ext ? live.extensions[ext] : undefined;
+        const verdict = textExtRe.test(path) ? true : binaryExtRe.test(path) || imgExtRe.test(path) ? false : ext ? live.extensions[ext] : undefined;
         if (typeof verdict === 'boolean') live.cache[path] = Object.assign({}, live.cache[path] || live.prev[path] || { isText: verdict }, { handle: e });
       }
     });
@@ -1287,8 +1296,19 @@
   function forgetFolder(live, folder) { forgetWhere(live, function (path) { return path === folder || path.indexOf(folder + '/') === 0; }); }
   function pageNamed(path, ms) { return { slug: path.replace(/\.md$/i, ''), path: path, mtime: Math.floor(ms / 1000) }; } // no src until pageText brings one: the whole-KB scan costs one stat per page, never a read
   function readBeforeItChanged(page, f) { return !!page.readStat && (page.readStat.ms !== f.lastModified || page.readStat.size !== f.size); }
-  async function statFile(file, live, scan, rank, pace) { // one stat per indexed file and no page text — md text is read at view time (pageText); images are never statted here
+  async function statFile(file, live, scan, rank, pace) {
     const path = file.path, row = { path: path, load: live.load }, isPage = /\.md$/i.test(path);
+    if (!isPage && !textExtRe.test(path) && (binaryExtRe.test(path) || imgExtRe.test(path))) {
+      const entry = { isText: false, ms: 0, handle: file.handle };
+      if (shownPage === '/' + path) {
+        const f = await watchedFile(file.handle, path, row, rank, pace);
+        if (!pace.alive()) return;
+        if (!f) { delete live.cache[path]; return; }
+        entry.ms = f.lastModified; entry.size = f.size;
+      }
+      live.cache[path] = entry;
+      return;
+    }
     const f = await watchedFile(file.handle, path, row, rank, pace);
     if (!pace.alive()) return;
     if (!f) { delete live.cache[path]; return; }
@@ -1667,9 +1687,12 @@
       outcome = '';
       if (h === liveHandle && live.stamp === liveStamp && sameTextFiles(live.texts, TEXTRAW)) return true; // nothing changed: no redraw, so a folder you are browsing survives focus refreshes and live polls
       const sameFolder = h === liveHandle, scroll = sameFolder ? el('content').scrollTop : 0;
+      const onlyListingChanged = sameFolder && live.stamp === liveStamp &&
+        sameTextFiles(live.texts.filter(function (file) { return file.isText; }), TEXTRAW.filter(function (file) { return file.isText; }));
       liveHandle = h; applyLive(live); mode = 'live';
       buildIndex(); renderTags(); setMode('live');
       if (editing) { loadFolderTexts(folderOf(editing.slug)); renderSidebar(); return true; }
+      if (onlyListingChanged && PAGES[shownPage || landingPage]) { loadFolderTexts(PAGES[shownPage || landingPage].folder); renderSidebar(); return true; }
       await showPage(shownPage, sameFolder); // awaited so the walking note only drops once the page on screen is actually painted from disk
       el('content').scrollTop = scroll;
       return true;

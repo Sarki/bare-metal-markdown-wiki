@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
 function installFolder() {
   let modified = Date.now();
   function entry(text) { return { text: text, modified: ++modified }; }
-  const files = { 'Home.md': entry('# Live home\n\n## Live section\n\nLive content'), Guides: { 'A.md': entry('# Zed\n\n## Guide section\n\nGuide content'), 'B.md': entry('# Alpha'), 'notes.txt': entry('plain text') }, Empty: {} };
+  const files = { 'Home.md': entry('# Live home\n\n## Live section\n\nLive content'), Guides: { 'A.md': entry('# Zed\n\n## Guide section\n\nGuide content'), 'B.md': entry('# Alpha'), 'notes.txt': entry('plain text'), 'archive.mdb': entry('BINARY_ONLY_SECRET') }, Empty: {} };
   function directory(items, name) {
     return {
       kind: 'directory', name: name,
@@ -333,7 +333,7 @@ async function main() {
     assert(await page.locator('[data-new="page"][data-path=""]').isVisible());
     await page.locator('[data-folder="Guides"] .folder-label').click();
     await page.locator('a[data-slug="Guides/A"]').click();
-    await page.waitForFunction(function () { return document.querySelector('#page h1').textContent === 'Zed'; });
+    await page.waitForFunction(function () { return document.querySelector('#page h1') && document.querySelector('#page h1').textContent === 'Zed'; });
     await page.waitForSelector('#tree .toclink');
     await page.locator('[data-edit="open"]').click();
     await page.waitForSelector('#editSave');
@@ -357,6 +357,26 @@ async function main() {
     await page.locator('#allText').check();
     await page.waitForFunction(function () { return !document.getElementById('refresh').classList.contains('scanning'); });
     await page.waitForSelector('a[data-slug="/Guides/notes.txt"]');
+    const otherGroup = page.locator('#tree .wb-row').filter({ has: page.locator('.folder-label', { hasText: /^Not text$/ }) });
+    await otherGroup.waitFor();
+    assert.equal(await otherGroup.getAttribute('aria-expanded'), 'false');
+    assert.equal(await page.locator('a[data-slug="/Guides/archive.mdb"]').count(), 0);
+    await otherGroup.locator('.folder-label').click();
+    await page.locator('a[data-slug="/Guides/archive.mdb"]').click();
+    await page.waitForSelector('#page .text-file');
+    assert((await page.locator('#page .text-file').textContent()).includes('BINARY_ONLY_SECRET'));
+    await page.locator('#search').fill('archive.mdb');
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator('#searchResults a').filter({ hasText: 'archive.mdb' }).count(), 0);
+    await page.locator('#search').fill('BINARY_ONLY_SECRET');
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator('#searchResults a').filter({ hasText: 'archive.mdb' }).count(), 0);
+    await page.locator('#search').fill('');
+    await otherGroup.locator('.folder-label').click();
+    await page.selectOption('#sortBy', 'name');
+    assert.equal(await otherGroup.getAttribute('aria-expanded'), 'false');
+    await page.selectOption('#sortBy', 'title');
+
     await page.locator('[data-ren="file"][data-path="Guides/notes.txt"]').click();
     await page.locator('.modal-input').fill('renamed.txt');
     await page.locator('.modal-card [data-act="1"]').click();
@@ -394,7 +414,7 @@ async function main() {
     await page.waitForFunction(function () { return !testFiles['Renamed folder']; });
     await page.waitForSelector('[data-folder="Renamed folder"]', { state: 'detached' });
     await page.locator('a[data-slug="Guides/A"]').click();
-    await page.waitForFunction(function () { return document.querySelector('#page h1').textContent === 'Zed'; });
+    await page.waitForFunction(function () { return document.querySelector('#page h1') && document.querySelector('#page h1').textContent === 'Zed'; });
     const entriesBeforeKeys = await page.evaluate(function () { return history.length; });
     await page.locator('#treeRows').focus();
     await page.keyboard.press('Control+Home');
