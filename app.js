@@ -834,8 +834,7 @@
       if (folderTexts !== mine || liveHandle !== h) return;
       if (text !== null) mine.items.push({ key: file.key, crumb: (folder ? folder + ' / ' : '') + file.name, haystack: (file.name + ' ' + text).toLowerCase(), plain: text.replace(/\s+/g, ' ') });
     }
-    const q = el('searchResults').classList.contains('hidden') ? '' : el('search').value.trim().toLowerCase();
-    if (q && mine.items.some(function (item) { return item.haystack.indexOf(q) !== -1; })) doSearch(q);
+    if (!el('searchResults').classList.contains('hidden') && el('search').value.trim()) doSearch(el('search').value);
   }
   function doSearch(q) {
     q = q.trim().toLowerCase(); const box = el('searchResults');

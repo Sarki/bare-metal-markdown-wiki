@@ -306,6 +306,22 @@ async function settleSearch() { for (let i = 0; i < 30; i++) await new Promise(f
   if (app.rebuilt !== typed) same.push('indexing again rewrote the unchanged panel ' + (app.rebuilt - typed) + ' time(s)');
   if (same.length) { bad++; console.log('FAIL: an index pass that finds the hits already shown leaves the open result panel and its focus alone\n  ' + same.join('\n  ')); }
 }
+for (const [name, change] of [
+  ['a file deleted outside the wiki', function (disk, files) { delete disk.Guides['a.txt']; delete files['/Guides/a.txt']; }],
+  ['a file edited so it no longer holds the query', function (disk) { disk.Guides['a.txt'] = 'nothing here now'; }]
+]) {
+  const disk = { Guides: { 'a.txt': 'a needle here' } };
+  const files = { '/Guides/a.txt': { key: '/Guides/a.txt', path: 'Guides/a.txt', folder: 'Guides', name: 'a.txt' } };
+  const app = idleSearchFactory({ pages: {}, files: files, root: fakeDir(disk), timers: [] });
+  const gone = [];
+  let indexing = app.showPageIn('Guides'); app.pause(); await indexing; await settleSearch();
+  app.type('needle'); await settleSearch();
+  if (app.panel.indexOf('#%2FGuides%2Fa.txt') === -1) gone.push('setup: the a.txt hit is not shown: ' + app.panel);
+  change(disk, files);
+  app.rescan(); indexing = app.showPageIn('Guides'); app.pause(); await indexing; await settleSearch(); // the rescan that notices it lands and the folder is indexed again
+  if (app.panel !== '<a>noResults</a>') gone.push('the open result panel should say there are no results, it shows: ' + app.panel);
+  if (gone.length) { bad++; console.log('FAIL: after ' + name + ', the open result panel drops its hit once the folder is indexed again\n  ' + gone.join('\n  ')); }
+}
 const builtinWiki = (0, eval)('(function (window) {\n' +
   'let RAW, TEXTRAW, IMAGES, PAGES, STEM, FILES, folderTexts, mode = "bundled", showAllText = false, sidebarSort = "title", activeTag = "", treeOpen = null, shownPage = "", landingPage = "", foldersOpen = false, sidebarOrder = "files";\n' +
   'const els = {}; function el(id) { return els[id] = els[id] || { innerHTML: "", classList: { add() {} } }; } function markActive() {} function placeToc() {} function tr(k) { return k; } const liveDirs = [], liveListed = null, liveUnread = Object.create(null), liveHandle = null, editButton = true;\n' +
