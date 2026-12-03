@@ -5814,8 +5814,8 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
   async function statOf(e, row) { return onShare('stat file', row, function () { return e.getFile(); }, bytesNote); }
   async function readOf(f, row) { return onShare('read page', row, function () { return cappedText(f); }, function () { return readNote(f); }, true); }
   async function entriesOf(dir, row) { return onShare('list folder', row, async function () { const a = []; for await (const e of dir.values()) a.push(e); return a; }, function (a) { return a.length + (a.length === 1 ? ' entry' : ' entries'); }); } // the whole listing first, so the per-file calls after it can all be in flight
-  function stampOf(dirs, files) { // sorted, so two walks — or one folder listing that comes back in another order — can never look like a change; the stat walk and the content walk share this, so their stamps cannot drift apart
-    const parts = dirs.concat(Object.keys(files).map(function (p) { return p + ':' + files[p].ms; }));
+  function stampOf(dirs, files, imgs) { // sorted, so two walks — or one folder listing that comes back in another order — can never look like a change; the stat walk and the content walk share this, so their stamps cannot drift apart (and both count image names, never image bytes)
+    const parts = dirs.concat(imgs || [], Object.keys(files).map(function (p) { return p + ':' + files[p].ms; }));
     return parts.sort().join('\n') + '\n';
   }
   async function loadLive(handle, scan, walk) {
@@ -5825,21 +5825,22 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     live.dirs.sort();
     live.raw.sort(function (a, b) { return a.slug < b.slug ? -1 : 1; }); // a concurrent walk finishes files in whatever order the share answers, so the index is put back in slug order: search order and ambiguous wikilinks stay the same from one scan to the next
     live.texts.sort(function (a, b) { return a.path < b.path ? -1 : 1; });
-    live.stamp = header + stampOf(live.dirs, live.cache);
+    live.stamp = header + stampOf(live.dirs, live.cache, Object.keys(live.images)); // image names on both sides of the stamp pair: a new picture moves folderStamp, the content walk then finds it, and the two stamps still agree afterwards — otherwise every poll would look "changed" and re-walk forever
     return live;
   }
   function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; TEXTRAW = live.texts; folderTexts = { folder: null, items: [] }; liveDirs = live.dirs; liveListed = live.listed || null; scanCache = live.cache; if (!liveWarned) { liveWarned = true; toast(tr('liveWarning')); } }
   function sameTextFiles(a, b) { return a.length === b.length && a.every(function (t, i) { return t.path === b[i].path; }); }
   function stampHeader() { return 'all text files: ' + showAllText + '\n'; }
   async function folderStamp(dir) {
-    const header = stampHeader(), acc = { dirs: [], files: Object.create(null) };
+    const header = stampHeader(), acc = { dirs: [], files: Object.create(null), imgs: [] };
     await walkStats(dir, '', acc);
-    return header + stampOf(acc.dirs, acc.files);
+    return header + stampOf(acc.dirs, acc.files, acc.imgs);
   }
-  async function walkStats(dir, prefix, acc) { // the poll's cheap pass: one stat per indexed file, no contents read; images are invisible to it, so a thousand pictures add nothing to a poll cycle — imageBytes re-checks one when a page shows it
+  async function walkStats(dir, prefix, acc) { // the poll's cheap pass: one stat per indexed file, no contents read; images enter the stamp by their NAME alone, never statted, so a thousand pictures cost no stats but a picture dropped into the folder still moves the stamp and the editor's autocomplete learns it
     await Promise.all((await entriesOf(dir)).map(async function (e) { // every entry starts at once; the gate is what keeps the share at 8 ops
       if (e.kind === 'directory') { acc.dirs.push(prefix + e.name); return walkStats(e, prefix + e.name + '/', acc); } // folder names in the stamp too: an empty folder appearing or vanishing has to count as a change
       const path = prefix + e.name;
+      if (imgExtRe.test(e.name)) { acc.imgs.push(path); return; }
       if (!isIndexed(path)) return;
       const f = await watchedFile(e, path);
       if (f) acc.files[path] = { ms: f.lastModified };
@@ -5985,6 +5986,11 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       i = next; m = mEnd; t = tEnd;
     }
     return parts;
+  }
+  function kbIsWikiFolder(handle) { // true when the wiki page was opened from the very folder it points at (names must match; the picker never reveals the absolute path, so a same-named other folder is the one false positive — it trades a blob for a file-not-found page, and it is the rarest case)
+    if (location.protocol !== 'file:' || !handle || !handle.name) return false;
+    const dir = decodeURIComponent(location.pathname);
+    return dir.slice(0, dir.lastIndexOf('/') + 1).endsWith(handle.name + '/');
   }
   function extRe(list, fallback) { // live-render image list (imageExts) and attachment list (fileExts) from config.js; junk entries dropped, empty falls back to the built-in list
     const ok = (Array.isArray(list) ? list : []).filter(function (s) { return /^[a-z0-9]+$/i.test(s); });
@@ -6230,7 +6236,15 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
     return showFolder(liveHandle, showProgress);
   }
   async function pollLive() {
-    if (editing) { await checkEditedPage(); return; }
+    if (editing) { // no full refresh runs while an editor is open, but the editor is exactly where a just-dropped picture matters: the cheap listing pass is image-name-only there, merge-additive into the autocomplete's map
+      await checkEditedPage();
+      if (mode === 'live' && !loading) {
+        const acc = { dirs: [], files: Object.create(null), imgs: [] };
+        try { await walkStats(liveHandle, '', acc); } catch (e) {} // a folder gone mid-edit just keeps the list it has
+        acc.imgs.forEach(function (p) { if (!IMAGES[p]) IMAGES[p] = {}; });
+      }
+      return;
+    }
     if (mode !== 'live' || loading || document.hidden) return;
     const mine = loading = { h: liveHandle };
     el('refresh').classList.add('scanning'); // the stamp walk over a slow drive is the wait here, so the ↻ spins through it too
@@ -6371,6 +6385,7 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
       box.style.left = Math.max(0, pos.left) + 'px';
       box.style.top = (pos.bottom + 3) + 'px';
       box.innerHTML = hits.map(function (h, n) { return '<div' + (n === sel ? ' class="cm-hint-sel"' : '') + '>' + escapeHtml(h) + '</div>'; }).join('');
+      const cur = box.querySelector('.cm-hint-sel'); if (cur) cur.scrollIntoView({ block: 'nearest' }); // repaint put every row back at the top: follow the highlighted entry so arrow keys never walk the selection out of view
     };
     const refresh = function () { // cursorActivity: fires for typing, pasting and caret moves alike
       if (cm.getOption('readOnly')) return close();
@@ -6649,10 +6664,11 @@ Expecting `+Ze.join(", ")+", got '"+(this.terminals_[Ne]||Ne)+"'":Dt="Parse erro
         return;
       }
       const fa = e.target.closest('a.file-link');
-      if (fa) { // live mode has no articles/ URL: read the file from the picked folder and hand over a blob: URL; bundled mode falls through, the href is already the plain file
+      if (fa) { // live mode has no articles/ URL: when the wiki sits in the picked folder the link becomes the plain relative file and the browser decides what to do with it — opens what it speaks, saves the rest, real name kept; a folder picked from elsewhere hides its absolute path, so its bytes come from the handle as a blob: URL; bundled mode falls through, the href is already the plain file
         if (mode !== 'live') return;
-        e.preventDefault();
         const rel = fa.getAttribute('href').replace(/^articles\//, '');
+        if (kbIsWikiFolder(liveHandle)) { fa.href = rel; return; }
+        e.preventDefault();
         fileAt(liveHandle, rel).then(function (h) { return h.getFile(); }).then(function (f) {
           if (fa.dataset.blob) URL.revokeObjectURL(fa.dataset.blob); // one blob URL per link, not one per click
           fa.dataset.blob = URL.createObjectURL(f);
