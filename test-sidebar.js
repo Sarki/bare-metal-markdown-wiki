@@ -259,7 +259,7 @@ async function runRegressionChecks(browser, tmp) {
   const emptyWiki = site('empty', []);
   const defects = [];
   for (const [name, opts, run] of regressionChecks) {
-    const page = await browser.newPage({ viewport: { width: opts.width || 1280, height: opts.height || 800 } });
+    const page = await browser.newPage({ locale: 'en-US', viewport: { width: opts.width || 1280, height: opts.height || 800 } });
     page.setDefaultTimeout(5000);
     let verdict;
     try { verdict = await run(page, { wiki: wiki, nested: nested, emptyWiki: emptyWiki, tagged: tagged, toplevel: toplevel }); } catch (error) { verdict = 'check could not finish: ' + error.message.split('\n')[0]; }
@@ -282,7 +282,7 @@ async function main() {
       pages.push({ slug: slug, mtime: 1, content: Buffer.from((i === 0 ? '---\ntags: selected\n---\n' : '') + '# ' + slug.split('/').pop() + '\n\n## Section\n\nBody').toString('base64') });
     }
     fs.writeFileSync(path.join(tmp, 'data.js'), 'window.PAGES_BUNDLED=' + JSON.stringify(pages) + ';window.IMAGES_BUNDLED={};');
-    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1280, height: 800 } });
     page.setDefaultTimeout(5000);
     const errors = [];
     const remoteRequests = [];

@@ -1658,7 +1658,7 @@ t('OPUS-4 / SONNET-4: a text file over the heavy limit is not read whole into th
   const tree = { 'Home.md': page('home'), 'big.log': page('x'.repeat(3000000)) }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#/big.log', showAllText: true }); await w.app.start(f.root); await settle();
   const bad = w.screen().length < 2000000 ? [] : ['the page now holds ' + w.screen().length + ' characters of a 3,000,000-byte file'];
-  check(bad, w.screen() === '<nav>big.log</nav><p class="meta">This file is 3,000,000 bytes; only the first 1,000,000 are shown.</p><pre class="text-file"><code class="language-plaintext">' + 'x'.repeat(1000000) + '</code></pre>', 'the page is not the first 1,000,000 bytes under the size note: ' + w.screen().slice(0, 300));
+  check(bad, w.screen() === '<nav>big.log</nav><p class="meta">This file is ' + (3000000).toLocaleString() + ' bytes; only the first ' + (1000000).toLocaleString() + ' are shown.</p><pre class="text-file"><code class="language-plaintext">' + 'x'.repeat(1000000) + '</code></pre>', 'the page is not the first 1,000,000 bytes under the size note: ' + w.screen().slice(0, 300));
   return bad;
 });
 
