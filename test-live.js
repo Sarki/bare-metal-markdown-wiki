@@ -13,7 +13,7 @@ const factory = (0, eval)(`(function (env) {
   const el = env.el, location = env.location, document = env.document, window = env.window || {};
   const showDirectoryPicker = function (o) { env.pickOpts = o; return env.pick(); };
   const imgExtRe = /\\.(png|svg)$/i, wikiName = 'W', dirKey = 'dir /w/';
-  const IDB = { get: async function () { return env.remembered; }, set: async function (k) { env.savedKey = k; }, del: async function () { env.forgot = true; } };
+  const IDB = { get: async function () { return env.remembered; }, set: async function (k, v) { env.savedKey = k; env.savedHandle = v; }, del: async function () { env.forgot = true; } };
   function loadBundled() { RAW = env.bundled || []; BUNDLED = Object.create(null); RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; }); IMAGES = {}; TEXTRAW = []; folderTexts = { folder: null, items: [] }; } // env.bundled is the stand-in for data.js's PAGES_BUNDLED
   let RAW = [], BUNDLED = Object.create(null), PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], liveListed = null, liveUnread = {}, lastRefresh = 0, pollEvery = 5000, scanCache = {}, extensionSamples = Object.create(null), liveStamp = '', editing = null, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null, treeOpen = null;
   const navigator = { clipboard: { writeText: async function (text) { env.clipboard = text; } } };
@@ -255,6 +255,7 @@ test('editing writes nothing beside the page', async function () {
   const tree = { 'A.md': page('a') }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#A' }); await w.app.start(f.root);
   await w.app.openEditor(); await w.app.pollLive();
+  if (!w.editor() || w.editor().value !== 'a') throw new Error('editor while editing: ' + (w.editor() ? JSON.stringify(w.editor().value) : 'not open'));
   if (Object.keys(tree).join(',') !== 'A.md') throw new Error('folder while editing: ' + Object.keys(tree));
 });
 
@@ -315,6 +316,8 @@ test('a save of identical text raises no warning and the next save goes through'
   check(bad, w.alert() === '', 'warning for a save that changed nothing: ' + w.alert());
   await w.app.saveEditor();
   check(bad, textOf(tree['Home.md']) === 'a\nb mine\n', 'file on disk: ' + JSON.stringify(textOf(tree['Home.md'])));
+  await w.app.openEditor(); tree['Home.md'] = page('a\nb theirs\n'); await w.app.pollLive();
+  check(bad, /^Someone else saved this page while you were editing\./.test(w.alert() || ''), 'no warning for a save that changed the text: ' + w.alert());
   if (bad.length) throw new Error(bad.join('\n  '));
 });
 
@@ -342,6 +345,8 @@ test('a re-save that only changes line endings raises no warning, and Save keeps
   check(bad, w.alert() === '', 'warning: ' + w.alert());
   await w.app.saveEditor();
   check(bad, textOf(tree['Home.md']) === 'a\nb mine\n', 'file on disk: ' + JSON.stringify(textOf(tree['Home.md'])));
+  await w.app.openEditor(); tree['Home.md'] = page('a\r\nb theirs\r\n'); await w.app.pollLive();
+  check(bad, /^Someone else saved this page while you were editing\./.test(w.alert() || ''), 'no warning for a save that changed the text: ' + w.alert());
   if (bad.length) throw new Error(bad.join('\n  '));
 });
 
@@ -350,6 +355,7 @@ test('a warning clears when they put the page back as it was', async function ()
   const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
   await w.app.openEditor();
   tree['Home.md'] = page('v2\n'); await w.app.pollLive();
+  if (!/^Someone else saved this page while you were editing\./.test(w.alert() || '')) throw new Error('no warning for their change: ' + w.alert());
   tree['Home.md'] = page('v1\n'); await w.app.pollLive();
   if (w.alert() !== '') throw new Error('warning after the revert: ' + w.alert());
 });
@@ -360,7 +366,9 @@ test('a slow check that finishes after their save was merged raises no warning',
   await w.app.openEditor(); w.editor().value = 'a mine\nb\nc\n';
   tree['Home.md'] = page('a\nb\nc theirs\n');
   f.ctl.hold.add('Home.md'); const slow = w.app.pollLive(); await settle(); f.ctl.hold.delete('Home.md');
-  await w.app.pollLive(); w.app.mergeIncoming();
+  await w.app.pollLive();
+  if (!/^Someone else saved this page while you were editing\./.test(w.alert() || '')) throw new Error('no warning for their save: ' + w.alert());
+  w.app.mergeIncoming();
   f.releaseAll(); await slow; await settle();
   if (w.alert() !== '') throw new Error('warning for the version already merged: ' + w.alert());
 });
@@ -723,6 +731,7 @@ test('the remembered folder is keyed per install path, so other local wikis do n
   await w.app.chooseFolder();
   const bad = [];
   check(bad, w.env.savedKey === 'dir /w/', 'remembered under ' + JSON.stringify(w.env.savedKey) + ': one shared key makes every file:// page on the machine live-render the last folder picked');
+  check(bad, w.env.savedHandle === b.root, 'remembered folder: ' + (w.env.savedHandle && w.env.savedHandle.name));
   check(bad, w.env.label === 'B', 'not live after choosing: ' + w.env.label);
   if (bad.length) throw new Error(bad.join('\n  '));
 });
@@ -750,6 +759,7 @@ test('saving a page that is not UTF-8 does not destroy the characters it could n
   const tree = { 'Legacy.md': page(legacy) }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#Legacy' }); await w.app.start(f.root);
   await w.app.openEditor();
+  if (w.editor() || w.env.el('editNote').textContent !== 'This page is not saved as UTF-8 text, so saving it here would damage its special characters. Convert it to UTF-8 in a text editor first.') throw new Error('editor ' + (w.editor() ? 'opened' : 'refused') + ', note: ' + JSON.stringify(w.env.el('editNote').textContent));
   if (w.editor()) { w.editor().value += 'one more line\n'; await w.app.saveEditor(); }
   if (!tree['Legacy.md'].bytes.includes(0xE9)) throw new Error('bytes on disk: ' + tree['Legacy.md'].bytes.toString('hex') + ' (e9 became ef bf bd)');
 });
@@ -911,6 +921,7 @@ t('switching folder after a footnote click while an editor is open must not leav
   if (w.editor()) await w.app.saveEditor();
   const bad = [];
   check(bad, textOf(treeB['Home.md']) === 'same', 'B/Home.md on disk is now ' + JSON.stringify(textOf(treeB['Home.md'])) + '; A/Home.md is ' + JSON.stringify(textOf(treeA['Home.md'])));
+  check(bad, textOf(treeA['Home.md']) === 'meant for A', 'the draft did not land in A/Home.md, which is ' + JSON.stringify(textOf(treeA['Home.md'])));
   return bad;
 });
 
@@ -1037,6 +1048,8 @@ t('an Edit read of folder A that finishes after a switch to an identical copy B 
   check(bad, !w.editor(), 'topbar says ' + w.env.label + ', and an editor opened from the read of folder A');
   if (w.editor()) { w.editor().value = 'typed after the switch'; await w.app.saveEditor(); }
   check(bad, textOf(treeB['Home.md']) === 'same', 'B/Home.md on disk is now ' + JSON.stringify(textOf(treeB['Home.md'])) + '; A/Home.md is ' + JSON.stringify(textOf(treeA['Home.md'])));
+  await w.app.openEditor();
+  check(bad, w.editor() && w.editor().value === 'same' && w.env.label === 'B', 'Edit in ' + w.env.label + ' afterwards gave ' + (w.editor() ? JSON.stringify(w.editor().value) : 'no editor'));
   return bad;
 });
 
@@ -1453,10 +1466,11 @@ t('OPUS-1 / SONNET-1: a poll that finds a change elsewhere keeps the scroll posi
   const tree = { 'Home.md': page('home'), 'notes.log': page('line\n'.repeat(500)) }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#/notes.log', showAllText: true }); await w.app.start(f.root); await settle();
   const s = modelScroll(w); s.force(500);
-  tree['Home.md'] = page('home v2'); await w.app.pollLive(); await settle();
+  tree['Home.md'] = page('home v2'); tree['New.md'] = page('new'); await w.app.pollLive(); await settle();
   const bad = [];
   const last = s.log[s.log.length - 1];
   check(bad, s.el.scrollTop === 500, 'scroll after the poll is ' + s.el.scrollTop + ' (was 500); the restore ran while the page held only: ' + JSON.stringify(last && last.pageAtThatMoment));
+  check(bad, Object.keys(w.app.pages).sort().join() === 'Home,New', 'pages after the poll: ' + Object.keys(w.app.pages));
   return bad;
 });
 
@@ -1464,8 +1478,10 @@ t('control: the same poll keeps the scroll position of an open Markdown page', a
   const tree = { 'Home.md': page('home'), 'Other.md': page('o') }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
   const s = modelScroll(w); s.force(500);
-  tree['Other.md'] = page('o v2'); await w.app.pollLive(); await settle();
-  return s.el.scrollTop === 500 ? [] : ['md page scroll is ' + s.el.scrollTop];
+  tree['Other.md'] = page('o v2'); tree['New.md'] = page('new'); await w.app.pollLive(); await settle();
+  const bad = s.el.scrollTop === 500 ? [] : ['md page scroll is ' + s.el.scrollTop];
+  check(bad, Object.keys(w.app.pages).sort().join() === 'Home,New,Other', 'pages after the poll: ' + Object.keys(w.app.pages));
+  return bad;
 });
 
 t('a poll defers while a text preview is pending and observes changes after the preview finishes', async function () {
@@ -1518,6 +1534,8 @@ t('OPUS-5: a toggle flipped while another folder is loading is corrected by the 
   check(bad, w.app.handle === 'B', 'setup: the switch to B should have landed, folder is ' + w.app.handle);
   await w.app.pollLive(); await settle();
   check(bad, w.app.files.length === 0, 'toggle off, one poll after the switch, still listed: ' + JSON.stringify(w.app.files));
+  w.app.setShowAllText(true); await w.app.forceRefresh(); await settle();
+  check(bad, JSON.stringify(w.app.files) === '["/diagram.svg"]', 'toggle back on, a refresh later the listed text files are: ' + JSON.stringify(w.app.files));
   return bad;
 });
 
@@ -1613,7 +1631,9 @@ t('SONNET-3: opening a second file in the same folder does not re-read the folde
 t('OPUS-4 / SONNET-4: a text file over the heavy limit is not read whole into the page', async function () {
   const tree = { 'Home.md': page('home'), 'big.log': page('x'.repeat(3000000)) }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#/big.log', showAllText: true }); await w.app.start(f.root); await settle();
-  return w.screen().length < 2000000 ? [] : ['the page now holds ' + w.screen().length + ' characters of a 3,000,000-byte file'];
+  const bad = w.screen().length < 2000000 ? [] : ['the page now holds ' + w.screen().length + ' characters of a 3,000,000-byte file'];
+  check(bad, w.screen() === '<nav>big.log</nav><p class="meta">This file is 3,000,000 bytes; only the first 1,000,000 are shown.</p><pre class="text-file"><code class="language-plaintext">' + 'x'.repeat(1000000) + '</code></pre>', 'the page is not the first 1,000,000 bytes under the size note: ' + w.screen().slice(0, 300));
+  return bad;
 });
 
 t('navigating away while a text file is still being read leaves the new page on screen', async function () {
@@ -1733,15 +1753,18 @@ t('background re-reads (the 5-second poll and the focus refresh) leave the badge
   const w = makeApp(); await w.app.start(f.root);
   const bad = [];
   const badge = function () { return w.env.el('mode').textContent; };
-  tree.Sub['c.md'] = page('c v2');
+  tree.Sub['c.md'] = page('c v2'); tree['p.md'] = page('p');
   const releasePoll = holdStat(f, 'Sub/c.md');
   const polling = w.app.pollLive(); await settle();
   check(bad, badge() === 'live · A', 'badge during a poll: ' + JSON.stringify(badge()));
   releasePoll(); await polling;
+  check(bad, Object.keys(w.app.pages).sort().join() === 'Sub/c,a,b,p', 'pages after the poll: ' + Object.keys(w.app.pages).sort());
+  tree['q.md'] = page('q');
   const releaseFocus = holdStat(f, 'Sub/c.md');
   const focusing = w.app.forceRefresh(); await settle();
   check(bad, badge() === 'live · A', 'badge during a focus refresh: ' + JSON.stringify(badge()));
   releaseFocus(); await focusing;
+  check(bad, Object.keys(w.app.pages).sort().join() === 'Sub/c,a,b,p,q', 'pages after the focus refresh: ' + Object.keys(w.app.pages).sort());
   return bad;
 });
 
@@ -1990,10 +2013,13 @@ t('once a late-sampled file is listed, later refreshes and polls redraw nothing'
 t('text files that answer in another order on the next scan are the same list: no redraw', async function () {
   const f = fakeFolder('A', { 'Home.md': page('home'), 'a.txt': page('one'), 'b.txt': page('two') });
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
-  const before = w.env.pageRenders;
+  const before = w.env.pageRenders, statsBefore = [f.ctl.stats['a.txt'], f.ctl.stats['b.txt']];
   f.ctl.slowStat = function (p) { return p === 'a.txt' ? new Promise(function (res) { setImmediate(function () { setImmediate(res); }); }) : Promise.resolve(); };
   await w.app.forceRefresh(); await settle();
-  return w.env.pageRenders === before ? [] : ['page renders went ' + before + ' -> ' + w.env.pageRenders];
+  const bad = w.env.pageRenders === before ? [] : ['page renders went ' + before + ' -> ' + w.env.pageRenders];
+  check(bad, JSON.stringify(w.app.files) === '["/a.txt","/b.txt"]', 'listed text files: ' + JSON.stringify(w.app.files));
+  check(bad, f.ctl.stats['a.txt'] === statsBefore[0] + 1 && f.ctl.stats['b.txt'] === statsBefore[1] + 1, 'stats of a.txt, b.txt went ' + statsBefore + ' -> ' + [f.ctl.stats['a.txt'], f.ctl.stats['b.txt']]);
+  return bad;
 });
 
 t('an extensionless text file rewritten as binary at another size stops being listed', async function () {
@@ -2150,6 +2176,8 @@ t('a scan picks up exactly the md and image files nested, and skips everything e
   const bad = [];
   check(bad, w.app.pages['Home'] && w.app.pages['Guides/Basics'], 'md pages indexed: ' + Object.keys(w.app.pages).join(','));
   check(bad, !w.app.pages['skip'] && !w.app.pages['Guides/note'] && !w.app.pages['Guides/pic'] && !w.app.pages['Guides/Deeper/x'], 'txt skipped, pngs not pages: ' + Object.keys(w.app.pages).join(','));
+  check(bad, Object.keys(w.app.pages).sort().join(',') === 'Guides/Basics,Home', 'pages: ' + Object.keys(w.app.pages).sort().join(','));
+  check(bad, Object.keys(w.app.images).sort().join(',') === 'Guides/Deeper/x.png,Guides/pic.png', 'images: ' + Object.keys(w.app.images).sort().join(','));
   return bad;
 });
 
@@ -2160,7 +2188,7 @@ t('a malformed hand-typed hash like #a% does not kill the router: the not-found 
   w.go('#a%'); // decodeURIComponent would throw on this and leave the view stuck on Home
   check(bad, /^NOTFOUND a%/.test(w.screen()), 'not-found view after #a%: ' + w.screen().slice(0, 120));
   await w.go('#Home'); // awaited: the lazy read paints Home, and the bad hash never left a read in flight
-  check(bad, /home|Home/.test(w.screen()), 'navigation still works afterwards: ' + w.screen().slice(0, 120));
+  check(bad, w.screen() === 'PAGE Home | title=Home | tags= | h', 'navigation still works afterwards: ' + w.screen().slice(0, 120));
   return bad;
 });
 
@@ -2230,6 +2258,8 @@ t('no walk ever stats an image, and image changes cannot move the stamp', async 
   check(bad, Object.keys(w.app.images).sort().join(',') === 'Guides/pic.png,Guides/sub.png', 'the scan did not name the images it listed: ' + Object.keys(w.app.images).join(',')); // the editor completes from this list, names only
   tree.Guides['pic.png'] = page('swapped'); delete tree.Guides['sub.png']; tree.Guides['new.png'] = page('new');
   check(bad, (await w.app.folderStamp(f.root)) === before, 'an image swap, delete or add moved the stamp');
+  tree['Home.md'] = page('h2');
+  check(bad, (await w.app.folderStamp(f.root)) !== before, 'a page change did not move the stamp');
   return bad;
 });
 
@@ -2305,9 +2335,9 @@ t('the scan cache cannot hide what someone else saved while you edit', async fun
   await w.app.openEditor();
   tree['A.md'] = page('theirs\n');
   await w.app.pollLive();
-  check(bad, w.alert() !== '', 'no warning about their save: ' + JSON.stringify(w.alert()));
+  check(bad, /^Someone else saved this page while you were editing\./.test(w.alert() || ''), 'no warning about their save: ' + JSON.stringify(w.alert()));
   w.app.mergeIncoming();
-  check(bad, w.editor().value.includes('theirs'), 'the merge worked from the cache instead of the disk: ' + JSON.stringify(w.editor().value));
+  check(bad, w.editor().value === 'theirs\n', 'the merge worked from the cache instead of the disk: ' + JSON.stringify(w.editor().value));
   return bad;
 });
 
@@ -3022,7 +3052,7 @@ t('a folder whose first walk ended under an open editor is still remembered, who
   }
   check(bad, Object.keys(w.app.pages).sort().join() === 'Home,Sub/Deep/d,Sub/c', 'pages once the editor is closed: ' + Object.keys(w.app.pages).sort().join());
   check(bad, !!w.app.stamp, 'no stamp for the poll to compare');
-  check(bad, w.env.savedKey !== undefined, 'the folder was never remembered (IDB.set was not called): a reload reopens the folder picked before this one');
+  check(bad, w.env.savedHandle === f.root, 'the folder was never remembered: a reload reopens the folder picked before this one');
   return bad;
 });
 
@@ -3041,7 +3071,7 @@ t('a folder saved into during its first walk ends up whole and remembered', asyn
   releaseC(); await opening; await settle();
   await w.app.pollLive(); await settle();
   check(bad, Object.keys(w.app.pages).sort().join() === 'Home,Sub/Deep/d,Sub/c', 'pages after the next poll: ' + Object.keys(w.app.pages).sort().join());
-  check(bad, w.env.savedKey !== undefined, 'the folder was never remembered');
+  check(bad, w.env.savedHandle === f.root, 'the folder was never remembered');
   return bad;
 });
 
@@ -3207,6 +3237,7 @@ t('load log: a page read of folder A that lands after folder B was opened writes
   w.app.showLoadLog();
   const bad = [], stray = w.logLines().filter(function (l) { return /Other\.md/.test(l); });
   check(bad, w.app.handle === 'B', 'setup: handle ' + w.app.handle);
+  check(bad, rowsOf(w, 'open folder').length === 1 && / B /.test(rowsOf(w, 'open folder')[0]), 'open folder rows: ' + JSON.stringify(rowsOf(w, 'open folder')));
   check(bad, !stray.length, 'rows of folder A in the log of folder B: ' + JSON.stringify(stray) + '; screen: ' + w.screen());
   return bad;
 });
@@ -3381,7 +3412,7 @@ t('a first walk that ends under an open editor puts the whole folder behind the 
   check(bad, pagesOf(w) === WHOLE, 'pages behind the open editor: ' + pagesOf(w));
   check(bad, w.app.dirs.join() === 'Sub,Sub/Deep,Sub/Deep/Deeper', 'folders behind the open editor: ' + w.app.dirs.join());
   check(bad, !!w.app.stamp, 'stamp behind the open editor: ' + JSON.stringify(w.app.stamp));
-  check(bad, w.env.savedKey !== undefined, 'the folder was not remembered');
+  check(bad, w.env.savedHandle === s.f.root, 'the folder was not remembered');
   check(bad, w.noteMsg() === null && !w.env.el('refresh').classList.has('scanning'), 'walk over, yet the note or the spinning refresh is still up: note ' + JSON.stringify(w.noteMsg()));
   w.app.showLoadLog();
   const open = rowsOf(w, 'open folder');
@@ -4040,7 +4071,7 @@ t('opening a folder of 300 subfolders redraws the sidebar fewer than 100 times',
   await w.app.chooseFolder(); await settle();
   const bad = [];
   check(bad, Object.keys(w.app.pages).length === 301 && !!w.app.stamp, 'setup: pages after the walk: ' + Object.keys(w.app.pages).length + ', stamp ' + !!w.app.stamp);
-  check(bad, w.env.sidebarRenders < 100, 'sidebar redraws: ' + w.env.sidebarRenders);
+  check(bad, w.env.sidebarRenders >= 1 && w.env.sidebarRenders < 100, 'sidebar redraws: ' + w.env.sidebarRenders);
   return bad;
 });
 
@@ -4111,6 +4142,7 @@ t('a folder read in the background loses its not-read-yet mark even when you sta
   const stillMarked = read.filter(function (folder) { return marked.indexOf(folder) !== -1; });
   check(bad, read.length === 7 && !w.app.stamp, 'setup: folders read with the walk parked: ' + read.length + ', stamp ' + !!w.app.stamp);
   check(bad, stillMarked.length === 0, 'read but still marked not read yet: ' + stillMarked.join());
+  check(bad, w.app.unread === Array.from({ length: 33 }, function (_, i) { return 'Top/D' + (17 + i); }).join(), 'marked not read yet: ' + w.app.unread);
   f.ctl.slowStat = null; w.app.pause(); await opening; await settle();
   return bad;
 });
@@ -4165,7 +4197,7 @@ t('a page deleted at the very moment the first walk ends is gone from the list, 
 });
 
 t('a text file whose stat answers after its folder was deleted is not listed', async function () {
-  const f = fakeFolder('A', { 'Home.md': page('home'), Sub: { 'notes.txt': page('notes') } });
+  const f = fakeFolder('A', { 'Home.md': page('home'), 'keep.txt': page('keep'), Sub: { 'notes.txt': page('notes') } });
   const w = makeApp({ hash: '#Home', showAllText: true }); w.env.pick = async function () { return f.root; }; w.go('#Home');
   const releaseNotes = holdStat(f, 'Sub/notes.txt');
   const opening = w.app.chooseFolder(); await settle();
@@ -4173,7 +4205,7 @@ t('a text file whose stat answers after its folder was deleted is not listed', a
   await w.app.showChange(['']); await settle();
   releaseNotes(); await opening; await settle();
   const bad = [];
-  check(bad, w.app.files.join() === '' && !w.app.cache['Sub/notes.txt'] && !!w.app.stamp, 'after the walk: text files ' + JSON.stringify(w.app.files) + ', cached ' + !!w.app.cache['Sub/notes.txt'] + ', stamp ' + !!w.app.stamp);
+  check(bad, w.app.files.join() === '/keep.txt' && !w.app.cache['Sub/notes.txt'] && !!w.app.stamp, 'after the walk: text files ' + JSON.stringify(w.app.files) + ', cached ' + !!w.app.cache['Sub/notes.txt'] + ', stamp ' + !!w.app.stamp);
   return bad;
 });
 
@@ -4479,11 +4511,13 @@ t('a folder you create away from where you are is read at once, not left marked 
   const o = busyFolder(tree, { hash: '#Z/z' }), w = o.w, f = o.f, bad = [];
   const opening = w.app.chooseFolder(); await settle();
   check(bad, w.app.dirs.indexOf('Top') !== -1 && !w.app.stamp, 'setup: Top in the sidebar, walk running: ' + w.app.dirs.slice(0, 5).join());
+  check(bad, w.app.unread.split(',').indexOf('Top') !== -1, 'Top, not read yet, is not marked: ' + w.app.unread);
   w.app.act();
   const made = await w.app.createEntry(f.root, false, 'Top', 'Made');
   await w.app.showChange(['Top'], made.slug); await settle(); // what the + button's click handler passes for a new folder
   check(bad, made.slug === 'Top/Made' && !made.error && w.app.dirs.indexOf('Top/Made') !== -1, 'setup: the new folder is not in the sidebar: ' + JSON.stringify(made));
   check(bad, w.app.unread.split(',').indexOf('Top/Made') === -1, 'the folder just created (empty) is still marked not read yet while you keep working');
+  check(bad, w.app.unread === Array.from({ length: 40 }, function (_, i) { return 'F' + (100 + i); }).concat(['Top', 'Z']).join(), 'marked not read yet after the create: ' + w.app.unread);
   w.app.pause(); await opening; await settle();
   check(bad, !!w.app.stamp && w.app.unread === '', 'cleanup: after the walk: stamp ' + !!w.app.stamp + ', not read ' + w.app.unread);
   return bad;
@@ -4660,6 +4694,8 @@ t('an editor check already under way does not start reading the page once you ty
   w.app.act(); // typing again
   release(); await polling; await settle();
   check(bad, (f.ctl.reads['Home.md'] || 0) === reads, 'the check read the page while you were typing: text reads ' + reads + ' -> ' + f.ctl.reads['Home.md']);
+  w.app.pause(); await w.app.pollLive(); await settle();
+  check(bad, (f.ctl.reads['Home.md'] || 0) === reads + 1 && /^Someone else saved this page while you were editing\./.test(w.alert() || ''), 'the check after you paused: text reads ' + reads + ' -> ' + f.ctl.reads['Home.md'] + ', warning ' + JSON.stringify(w.alert()));
   return bad;
 });
 

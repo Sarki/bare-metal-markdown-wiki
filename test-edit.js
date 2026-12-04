@@ -210,6 +210,8 @@ test('with all text files on, the folder stamp still ignores the browser temp fi
     const before = await api.folderStamp(root);
     tree['Home.md.crswap'] = page('partial');
     eq(await api.folderStamp(root), before, 'stamp with a .crswap file present');
+    tree['notes.txt'] = page('n v2');
+    if (await api.folderStamp(root) === before) throw new Error('stamp did not change after editing notes.txt');
   } finally { api.setShowAllText(false); }
 });
 

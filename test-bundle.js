@@ -29,8 +29,17 @@ async function test() {
   const scriptSrcs = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]*)"/g)].map(m => m[1]);
   check('only data.js is loaded by src, got ' + JSON.stringify(scriptSrcs), JSON.stringify(scriptSrcs) === '["data.js"]');
   check('no stylesheet links remain', !/<link\b[^>]*rel="stylesheet"/.test(html));
-  check('Wunderbaum and its license are embedded', html.includes('Wunderbaum') && /id="?wunderbaum-license/.test(html) && html.includes('Copyright (c) 2021-2025 Martin Wendt'));
-  check('text detector and dependency licenses are embedded', html.includes('WikiTextDetector') && /id="?istextorbinary-license/.test(html) && html.includes('istextorbinary 9.5.0') && html.includes('buffer 6.0.3'));
+  function libraryAfterLicense(licenseId) {
+    const embedded = html.match(new RegExp('id="?' + licenseId + '"?>[\\s\\S]*?</template><script>([\\s\\S]*?)</script>'));
+    const context = { navigator: { userAgent: '' } };
+    context.window = context; context.self = context;
+    if (embedded) vm.runInNewContext(embedded[1], context);
+    return context;
+  }
+  const tree = libraryAfterLicense('wunderbaum-license');
+  check('Wunderbaum and its license are embedded', typeof (tree.mar10 && tree.mar10.Wunderbaum) === 'function' && html.includes('Copyright (c) 2021-2025 Martin Wendt'));
+  const detector = libraryAfterLicense('istextorbinary-license');
+  check('text detector and dependency licenses are embedded', typeof (detector.WikiTextDetector && detector.WikiTextDetector.isText) === 'function' && html.includes('istextorbinary 9.5.0') && html.includes('buffer 6.0.3'));
   check('no katex font file urls remain', !/url\(fonts\//.test(html));
   check('katex fonts are embedded', /url\(data:font\/woff2;base64,/.test(html));
 

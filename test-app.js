@@ -14,7 +14,7 @@ const STEMS = {};
 global.STEM = {}; global.PAGES = {};
 (0, eval)([grab('escapeHtml'), grab('markHits'), grab('resolveSlug'), grab('outsideCode'), grab('WIKI_LINK_RE'), grab('normalizeParts'), grab('absPath'), grab('resolveMdPath'), grab('decodeLinkRef'), grab('extRe'),
            grab('wikiLinks'), grab('encodeLinkSpaces'), grab('withFootnotes'), grab('isSearchShortcut'), grab('usesDarkScheme'), grab('nextTheme'), grab('uiDict'), grab('tr'), grab('renameRisks')].join('\n') + '\n;global.nextTheme=nextTheme;global.isSearchShortcut=isSearchShortcut;global.usesDarkScheme=usesDarkScheme;global.withFootnotes=withFootnotes;global.wikiLinks=wikiLinks;global.encodeLinkSpaces=encodeLinkSpaces;global.absPath=absPath;global.extRe=extRe;global.markHits=markHits;global.tr=tr;global.renameRisks=renameRisks;global.decodeLinkRef=decodeLinkRef;');
-['Home', 'Guides/Basics', 'Guides/Nope'].forEach(function (s) {
+['Home', 'Guides/Deep/Basics', 'Guides/Basics', 'Guides/Nope'].forEach(function (s) {
   global.PAGES[s] = { slug: s };
   const k = s.split('/').pop().toLowerCase();
   (global.STEM[k] = global.STEM[k] || []).push(s);
@@ -298,6 +298,7 @@ async function settleSearch() { for (let i = 0; i < 30; i++) await new Promise(f
   const app = idleSearchFactory({ pages: pages, files: files, root: fakeDir(disk), timers: [] });
   const kept = [];
   await app.showPageIn(''); app.type('needle'); await settleSearch();
+  if (app.panel !== '<a href="#Guides%2FIntro"><span class="crumb">Guides / Intro</span><mark>needle</mark> Intro</a><a href="#Ref%2FApi"><span class="crumb">Ref / Api</span><mark>needle</mark> Api</a>') kept.push('setup: panel after typing: ' + app.panel);
   const typed = app.rebuilt;
   await app.showPageIn('Ref'); await settleSearch(); // Enter on the Ref / Api hit: a folder with no text files
   if (app.rebuilt !== typed) kept.push('opening a hit in a folder with no text files rebuilt the panel ' + (app.rebuilt - typed) + ' time(s)');
@@ -376,7 +377,7 @@ const i18nCases = [ // the interface dictionary: language choice, fallbacks, con
   ['owner pack beats the built-in one', function () { global.WIKI = { language: 'fr', languages: { fr: { save: 'Sauver' } } }; delete tr.lang; return tr('save') === 'Sauver' && tr('cancel') === 'Annuler'; }],
   ['config ui override wins', function () { global.WIKI = { language: 'fr', ui: { save: 'Stocker' } }; delete tr.lang; return tr('save') === 'Stocker' && tr('cancel') === 'Annuler'; }],
   ['a page rename lists its name as text, never as markup', function () { global.WIKI = { language: 'en' }; delete tr.lang; const risks = renameRisks('page', '<img src=x onerror=alert(1)>'); return risks.length === 1 && risks[0].indexOf('[[&lt;img src=x onerror=alert(1)&gt;]]') !== -1 && risks[0].indexOf('<') === -1; }],
-  ['a folder rename lists the folder and open-tab risks', function () { global.WIKI = { language: 'en' }; delete tr.lang; const risks = renameRisks('folder', 'Guides'); return risks.length === 2 && risks[0] === tr('riskRenameFolder') && risks[1] === tr('riskTab'); }],
+  ['a folder rename lists the folder and open-tab risks', function () { global.WIKI = { language: 'en' }; delete tr.lang; const risks = renameRisks('folder', 'Guides'); return risks.length === 2 && risks[0] === 'Relative links pointing into the folder are NOT rewritten and may break; the whole folder is moved file by file.' && risks[1] === 'Do not close this tab until the sidebar updates: a big folder takes a moment to move, and closing mid-move can leave it half-moved.'; }],
   ['a text file rename warns that links to the file are not rewritten', function () { global.WIKI = { language: 'en' }; delete tr.lang; const risks = renameRisks('file', 'data.csv'); return risks.length === 1 && risks[0] === 'Links pointing at this file are NOT rewritten and may break.'; }],
   ['a page rename shows a name holding $$, $& or $\' as it is written', function () { global.WIKI = { language: 'en' }; delete tr.lang; return ['Budget$$', 'Q$&A', "it$'s"].every(function (name) { return renameRisks('page', name)[0].indexOf('[[' + escapeHtml(name) + ']]') !== -1; }); }],
   ['the badge menu entries follow the interface language, like their tooltips', function () {
@@ -388,7 +389,7 @@ const i18nCases = [ // the interface dictionary: language choice, fallbacks, con
   ['the empty home names the Live render menu entry without its ellipsis', function () {
     const page = { innerHTML: '', classList: { add: function () {}, remove: function () {} } };
     const home = (0, eval)('(function (window, el, PAGES, document) { let tocHtml = "", activeTag = ""; function placeToc() {} function taggedSlugs() { return []; }\n' + [grab('uiDict'), grab('tr'), grab('renderHome')].join('\n') + '\nreturn renderHome; })');
-    return ['en', 'fr'].every(function (language) { home({ WIKI: { language: language } }, function () { return page; }, {}, { title: '' })(); return /<b>[^<\u2026]+<\/b>\.<\/p>$/.test(page.innerHTML); });
+    return [['en', '<b>Live render a folder</b>.</p>'], ['fr', '<b>Rendu en direct d’un dossier</b>.</p>']].every(function (pair) { home({ WIKI: { language: pair[0] } }, function () { return page; }, {}, { title: '' })(); return page.innerHTML.endsWith(pair[1]); });
   }],
   ['the fr pack covers every en key', function () { const d = uiDict(); return Object.keys(d.en).every(function (k) { return k in d.fr; }); }],
 ];

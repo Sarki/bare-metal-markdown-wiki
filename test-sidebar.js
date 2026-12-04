@@ -175,7 +175,8 @@ const regressionChecks = [
   ['the tree grid must have an accessible name', {}, async function (page, { wiki }) {
     await page.goto(wiki);
     await page.waitForSelector('#treeRows[role="treegrid"]');
-    if (!await page.locator('#treeRows').evaluate(function (e) { return e.getAttribute('aria-label') || e.getAttribute('aria-labelledby'); })) return 'role="treegrid" without aria-label or aria-labelledby';
+    const name = await page.locator('#treeRows').getAttribute('aria-label');
+    if (name !== 'Pages') return 'role="treegrid" aria-label is ' + JSON.stringify(name);
   }],
   ['a 320 x 256 viewport (1280 x 1024 at 400 %) must leave at least two tree rows', { width: 320, height: 256 }, async function (page, { wiki }) {
     await page.goto(wiki + '#Folder0000%2FPage000000');
@@ -365,6 +366,9 @@ async function main() {
     await page.locator('a[data-slug="/Guides/archive.mdb"]').click();
     await page.waitForSelector('#page .text-file');
     assert((await page.locator('#page .text-file').textContent()).includes('BINARY_ONLY_SECRET'));
+    await page.locator('#search').fill('plain text');
+    await page.locator('#searchResults a').filter({ hasText: 'notes.txt' }).waitFor({ timeout: 2000 });
+    assert.equal(await page.locator('#searchResults a').filter({ hasText: 'notes.txt' }).count(), 1);
     await page.locator('#search').fill('archive.mdb');
     await page.waitForTimeout(200);
     assert.equal(await page.locator('#searchResults a').filter({ hasText: 'archive.mdb' }).count(), 0);
@@ -424,7 +428,7 @@ async function main() {
     await page.waitForTimeout(300);
     assert.equal(await page.locator('#page h1').textContent(), 'Zed', 'moving keyboard focus must not open a page');
     assert.equal(await page.evaluate(function () { return history.length; }), entriesBeforeKeys, 'moving keyboard focus must not add history entries');
-    assert(await page.locator('#treeRows').getAttribute('aria-activedescendant'), 'tree keyboard focus must be exposed');
+    assert.deepEqual(await page.evaluate(function () { const row = document.getElementById(document.getElementById('treeRows').getAttribute('aria-activedescendant')); return row && [row.classList.contains('wb-focus'), row.textContent]; }), [true, 'Home.md'], 'tree keyboard focus must be exposed as the focused row');
     await page.keyboard.press('Control+Home');
     await page.keyboard.press('Enter');
     await page.waitForFunction(function () { return document.querySelector('#page h1').textContent === 'Live home'; });
