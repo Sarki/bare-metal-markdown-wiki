@@ -6,7 +6,7 @@ const detectorContext = {};
 require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node:path').join(__dirname, 'vendor/istextorbinary.min.js'), 'utf8'), detectorContext);
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
   'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'viewName', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'pendingForeground', 'cancelForegroundRead', 'readInFront', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'tokenWhenIdle', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
-  'focusScan', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText',
+  'focusScan', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText', 'kbIsWikiFolder',
   'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'keepStep', 'logLine', 'clockOf', 'startAsk', 'askFor', 'endAsk', 'searchTyped', 'doSearch', 'markHits', 'snippet', 'intSetting', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
@@ -36,7 +36,7 @@ const factory = (0, eval)(`(function (env) {
     el('editNote').textContent = ''; // the real renderPage rebuilds that slot empty every render
   }
   function renderHome() { el('page').innerHTML = 'HOME ' + Object.keys(PAGES).sort().join(','); }
-  function renderMarkdown(t) { return 'MD[' + t + ']'; } function fixMdLinks() {} function highlightCode() {} function runKaTeX() {} function runMermaid() {} // previewEditor's friends, stubbed so the test checks the wiring, not the renderer
+  function renderMarkdown(t) { return 'MD[' + t + ']'; } function fixMdLinks() {} function highlightCode() {} function runKaTeX() {} function runMermaid(node) { env.mermaidSawHidden = !!(node && node.hidden); } // previewEditor's friends, stubbed so the test checks the wiring, not the renderer; runMermaid records whether its box was on screen, since a hidden box now means "wait forever"
   ${GRABBED}
   return {
     route: route, showChange: showChange, refreshLive: refreshLive, pollLive: pollLive, openEditor: openEditor, saveEditor: saveEditor, cancelEditor: cancelEditor, chooseFolder: chooseFolder, leaveLive: leaveLive,
@@ -213,6 +213,7 @@ test('Preview renders the draft through the wiki engine and toggles off; it neve
   check(bad, /Click outside/.test(box.innerHTML) && box.innerHTML.endsWith('MD[draft [[X]]]'), 'the box did not get the draft through the wiki engine: ' + JSON.stringify(box.innerHTML));
   check(bad, !/title: Home/.test(box.innerHTML), 'the front matter leaked into the preview: ' + JSON.stringify(box.innerHTML));
   check(bad, box.hidden === false, 'the box stayed hidden after Preview');
+  check(bad, w.env.mermaidSawHidden === false, 'runMermaid ran while the preview box was still hidden, so every diagram in it would wait forever');
   w.app.previewEditor();
   check(bad, box.hidden === true, 'a second Preview click did not hide the box');
   check(bad, textOf(tree['Home.md']) === 'v1', 'preview wrote to disk');
@@ -257,6 +258,18 @@ test('editing writes nothing beside the page', async function () {
   await w.app.openEditor(); await w.app.pollLive();
   if (!w.editor() || w.editor().value !== 'a') throw new Error('editor while editing: ' + (w.editor() ? JSON.stringify(w.editor().value) : 'not open'));
   if (Object.keys(tree).join(',') !== 'A.md') throw new Error('folder while editing: ' + Object.keys(tree));
+});
+
+test('while editing, a poll picks up an image dropped into the folder so the link autocomplete can name it', async function () {
+  const tree = { 'Home.md': page('v1'), Guides: { 'pic.png': page('pdata') } }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
+  await w.app.openEditor();
+  tree.Guides['shot.png'] = page('sdata'); // a full refresh is off-limits mid-edit, but the picture has to reach the completion map anyway
+  await w.app.pollLive();
+  const bad = [];
+  check(bad, w.app.images['Guides/shot.png'], 'the image added while editing never reached the completion map: ' + Object.keys(w.app.images).join(','));
+  check(bad, w.app.images['Guides/pic.png'], 'the merge lost an image the folder still has: ' + Object.keys(w.app.images).join(','));
+  if (bad.length) throw new Error(bad.join('\n  '));
 });
 
 test('while editing, a poll notices their save and offers a merge without touching my text', async function () {
@@ -461,12 +474,22 @@ test('hintTrigger spots a half-typed link right at the caret: [[word gives pages
   return bad;
 });
 
+test('an attachment link reads as a real file only when the wiki page was opened from the picked folder itself', function () {
+  const bad = [];
+  const at = function (protocol, pathname) { return (0, eval)('(function (location) { ' + grab('kbIsWikiFolder') + '; return kbIsWikiFolder; })')({ protocol: protocol, pathname: pathname }); };
+  check(bad, at('file:', '/home/u/My%20KB/index.html')({ name: 'My KB' }) === true, 'the wiki opened from the picked folder was not recognized');
+  check(bad, at('file:', '/home/u/Other/index.html')({ name: 'My KB' }) === false, 'a picked folder elsewhere was mistaken for the wiki folder: a relative link there points at nothing');
+  check(bad, at('http:', '/docs/index.html')({ name: 'docs' }) === false, 'an http-served wiki was promised a file:/// path it cannot have');
+  check(bad, at('file:', '/home/u/MyKB/index.html')(null) === false, 'no folder picked and still a true');
+  return bad;
+});
+
 test('the popup lists what the link form can point at: [[ pages, ![ images, ]( both, and a pick closes the link', function () {
   const bad = [];
   const boxes = [], h = {};
   const PAGES = { 'Guides/Basics': {}, 'My Page': {}, 'Guides/Deep': {} }; // keys without an extension, exactly like the real index
   const IMAGES = { 'My Pic.png': {}, 'Guides/Sub Dir/Deep.png': {} }; // name-only entries, exactly as the live scan stores them now
-  const api = (0, eval)('(function (escapeHtml, PAGES, IMAGES, document) { ' + ['hintTrigger', 'attachLinkHint'].map(grab).join('\n') + '; return { attachLinkHint: attachLinkHint }; })')(function (s) { return s; }, PAGES, IMAGES, { createElement: function () { const b = { className: '', style: {}, innerHTML: '', addEventListener: function () {}, remove: function () { b.gone = true; } }; boxes.push(b); return b; } });
+  const api = (0, eval)('(function (escapeHtml, PAGES, IMAGES, document) { ' + ['hintTrigger', 'attachLinkHint'].map(grab).join('\n') + '; return { attachLinkHint: attachLinkHint }; })')(function (s) { return s; }, PAGES, IMAGES, { createElement: function () { const b = { className: '', style: {}, innerHTML: '', addEventListener: function () {}, remove: function () { b.gone = true; }, querySelector: function (sel) { return sel === '.cm-hint-sel' && b.innerHTML.indexOf('cm-hint-sel') !== -1 ? { scrollIntoView: function (o) { b.scrolledTo = o; } } : null; } }; boxes.push(b); return b; } });
   let text = '';
   const cm = {
     on: function (ev, fn) { h[ev] = fn; },
@@ -498,6 +521,9 @@ test('the popup lists what the link form can point at: [[ pages, ![ images, ]( b
   check(bad, deep.indexOf('Guides/Deep') < deep.indexOf('Sub Dir') && deep.indexOf('Sub Dir') < deep.indexOf('Aardvark'), 'the edited page folder does not lead the list: ' + deep);
   const g = shown('](guides').join(',');
   check(bad, g.indexOf('guides.png') < g.indexOf('Notes'), 'the match moved by the folder-name match: ' + g);
+  text = '](Deep'; h.cursorActivity(); h.keydown(null, { key: 'ArrowDown', preventDefault: function () {} });
+  const scrolled = boxes.filter(function (x) { return !x.gone; }).pop();
+  check(bad, scrolled.scrolledTo && scrolled.scrolledTo.block === 'nearest', 'the list never follows the highlighted entry down: ' + JSON.stringify(scrolled.scrolledTo));
   return bad;
 });
 
@@ -2247,7 +2273,7 @@ t('the scan never reads image bytes, one view reads them once, and the next view
   return bad;
 });
 
-t('no walk ever stats an image, and image changes cannot move the stamp', async function () {
+t('no walk ever stats an image, but image names do move the stamp and image bytes never do', async function () {
   const tree = { 'Home.md': page('h'), Guides: { 'pic.png': page('pdata'), 'sub.png': page('sdata') } }; const f = fakeFolder('A', tree);
   const statted = [];
   f.ctl.slowStat = async function (p) { statted.push(p); };
@@ -2256,10 +2282,10 @@ t('no walk ever stats an image, and image changes cannot move the stamp', async 
   const before = await w.app.folderStamp(f.root);
   check(bad, !statted.some(function (p) { return /\.png$/.test(p); }), 'a walk statted an image: ' + statted.join(','));
   check(bad, Object.keys(w.app.images).sort().join(',') === 'Guides/pic.png,Guides/sub.png', 'the scan did not name the images it listed: ' + Object.keys(w.app.images).join(',')); // the editor completes from this list, names only
-  tree.Guides['pic.png'] = page('swapped'); delete tree.Guides['sub.png']; tree.Guides['new.png'] = page('new');
-  check(bad, (await w.app.folderStamp(f.root)) === before, 'an image swap, delete or add moved the stamp');
-  tree['Home.md'] = page('h2');
-  check(bad, (await w.app.folderStamp(f.root)) !== before, 'a page change did not move the stamp');
+  tree.Guides['pic.png'] = page('swapped');
+  check(bad, (await w.app.folderStamp(f.root)) === before, 'an in-place image swap moved the stamp: bytes must stay invisible to the poll');
+  delete tree.Guides['sub.png']; tree.Guides['new.png'] = page('new');
+  check(bad, (await w.app.folderStamp(f.root)) !== before, 'an image deleted or added did not move the stamp: the poll would never learn it and the editor could not complete it');
   return bad;
 });
 
@@ -3721,7 +3747,7 @@ t('with All text files on, the file name decides first: images and known binary 
   check(bad, w.app.files.slice().sort().join() === '/README,/data.csv,/memo.xyz,/notes.txt,/query.sql', 'text files listed: ' + w.app.files.slice().sort().join());
   check(bad, !!w.app.images['pic.png'], 'the image is no longer known to pages');
   const stamp = await w.app.folderStamp(f.root);
-  check(bad, /pic\.png:0/.test(stamp) && /pack\.zip:0/.test(stamp) && /manual\.pdf:0/.test(stamp) && /notes\.txt/.test(stamp), 'the poll\'s stamp: ' + JSON.stringify(stamp));
+  check(bad, /pic\.png:0/.test(stamp) && /pack\.zip:0/.test(stamp) && /manual\.pdf:0/.test(stamp) && /\npic\.png\n/.test(stamp) && /notes\.txt/.test(stamp), 'the poll\'s stamp: ' + JSON.stringify(stamp));
   return bad;
 });
 
@@ -4882,6 +4908,40 @@ t('refresh and polling update the selected not text preview without reading othe
 });
 
 process.exitCode = 1;
+t('a mermaid diagram in a hidden tab pane or a closed fold waits to be drawn, and is drawn when it opens', async function () {
+  const mk = function (tag, cls, attrs, kids) { // the smallest node tree that speaks app.js's calls on it: 'pre code.language-mermaid' and '.mermaid[data-src]' below, 'pre' and '[hidden], details:not([open])' upward, and a replaceWith that really detaches the replaced node — that detachment is how the hidden guard once got fooled
+    const n = { tagName: tag.toUpperCase(), className: cls || '', attrs: attrs || {}, dataset: {}, textContent: '', kids: kids || [], parent: null };
+    n.hasAttribute = function (a) { return a in this.attrs || a === 'data-src' && 'src' in this.dataset; };
+    n.closest = function (sel) { for (let c = this; c; c = c.parent) if (sel === 'pre' ? c.tagName === 'PRE' : c.hasAttribute('hidden') || (c.tagName === 'DETAILS' && !c.hasAttribute('open'))) return c; return null; };
+    n.querySelectorAll = function (sel) { const all = []; (function add(x) { x.kids.forEach(function (k) { all.push(k); add(k); }); })(n); return all.filter(function (x) { return sel === 'pre code.language-mermaid' ? x.tagName === 'CODE' && /language-mermaid/.test(x.className) && x.closest('pre') : x.className === 'mermaid' && x.hasAttribute('data-src'); }); };
+    n.replaceWith = function (other) { const p = this.parent; p.kids[p.kids.indexOf(this)] = other; other.parent = p; this.parent = null; };
+    (kids || []).forEach(function (k) { k.parent = n; });
+    return n;
+  };
+  const fence = function (src) { const code = mk('code', 'language-mermaid'); code.textContent = src; return mk('pre', '', {}, [code]); };
+  const seen = [];
+  const mm = { run: function (o) { o.nodes.forEach(function (n) { seen.push(n.dataset.src); n.attrs['data-processed'] = ''; }); } };
+  const api = (0, eval)('(function (document, window, mermaid) { let mermaidQueue = Promise.resolve(); ' + ['queueMermaid', 'mermaidPending', 'runMermaid', 'runPendingMermaid'].map(grab).join('\n') + '; return { runMermaid: runMermaid, runPendingMermaid: runPendingMermaid }; })')({ createElement: function () { return mk('div'); } }, { mermaid: mm }, mm);
+  const root = mk('div', '', {}, [
+    mk('div', 'tab-pane', {}, [fence('shown')]),
+    mk('div', 'tab-pane', { hidden: '' }, [fence('in hidden pane')]),
+    mk('details', 'fold', {}, [fence('in closed fold')]),
+  ]);
+  const bad = [];
+  api.runMermaid(root); await settle();
+  check(bad, seen.join(',') === 'shown', 'the page draw ran diagrams it should have left waiting: ' + seen.join(',')); // hidden pane and closed fold wait
+  api.runPendingMermaid(root); await settle();
+  check(bad, seen.join(',') === 'shown', 'the still-hidden diagrams were drawn before their box opened: ' + seen.join(','));
+  const pane = root.kids[1]; delete pane.attrs.hidden; // the tab click unhides its pane
+  api.runPendingMermaid(root); await settle();
+  check(bad, seen.join(',') === 'shown,in hidden pane', 'after opening the tab: ' + seen.join(',')); // the closed fold still waits
+  root.kids[2].attrs.open = ''; // the fold toggle
+  api.runPendingMermaid(root); await settle();
+  check(bad, seen.join(',') === 'shown,in hidden pane,in closed fold', 'after opening the fold: ' + seen.join(','));
+  check(bad, !root.querySelectorAll('.mermaid[data-src]').some(function (n) { return !('data-processed' in n.attrs); }), 'a diagram is still pending after every box was shown');
+  return bad;
+});
+
 (async function () {
   let bad = 0;
   for (const [name, fn] of tests) {

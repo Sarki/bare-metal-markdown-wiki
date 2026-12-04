@@ -433,14 +433,21 @@
   }
   let mermaidQueue = Promise.resolve();
   function queueMermaid(job) { mermaidQueue = mermaidQueue.then(job).catch(function () {}); }
+  function mermaidPending(scope) { // diagrams in there that sit on screen un-drawn: a page render skips the ones inside hidden tab panes and closed folds because mermaid measures its labels in the target's box, and a hidden box measures nothing — this is where they wait until their pane or fold opens
+    return Array.prototype.filter.call(scope.querySelectorAll('.mermaid[data-src]'), function (n) { return !n.hasAttribute('data-processed') && !n.closest('[hidden], details:not([open])'); });
+  }
   function runMermaid(pageNode) {
     const nodes = [];
     pageNode.querySelectorAll('pre code.language-mermaid').forEach(function (code) {
       const div = document.createElement('div'); div.className = 'mermaid'; div.textContent = div.dataset.src = code.textContent;
-      const pre = code.closest('pre'); pre.replaceWith(div); nodes.push(div);
+      const pre = code.closest('pre');
+      const hiddenBox = pre.closest('[hidden], details:not([open])'); // asked before the swap: replaceWith detaches pre, and a detached node's closest() sees no ancestors — that is how hidden panes slipped past this guard once already
+      pre.replaceWith(div);
+      if (!hiddenBox) nodes.push(div);
     });
     if (nodes.length && window.mermaid) queueMermaid(function () { return mermaid.run({ nodes: nodes }); });
   }
+  function runPendingMermaid(scope) { const nodes = mermaidPending(scope); if (nodes.length && window.mermaid) queueMermaid(function () { return mermaid.run({ nodes: nodes }); }); } // called when a tab pane or fold opens and its diagrams are finally on screen
   function redrawMermaid() { // mermaid bakes its theme into the SVG: when the mode flips, draw the page's diagrams again from their source
     const theme = currentMermaidTheme();
     if (theme === mermaidTheme) return;
@@ -449,7 +456,8 @@
       initMermaid(mermaidTheme);
       const nodes = Array.from(el('page').querySelectorAll('.mermaid[data-src]'));
       nodes.forEach(function (n) { n.removeAttribute('data-processed'); n.textContent = n.dataset.src; });
-      if (nodes.length && window.mermaid) return mermaid.run({ nodes: nodes });
+      const seen = nodes.filter(function (n) { return !n.closest('[hidden], details:not([open])'); }); // hidden ones stay pending instead of drawing blind into a box that measures nothing: opening their pane runs them in the new theme
+      if (seen.length && window.mermaid) return mermaid.run({ nodes: seen });
     });
   }
   function addCopyButtons(pageNode) {
@@ -1096,8 +1104,8 @@
   }
   async function readOf(f, row) { return onShare('read page', row, function () { return cappedText(f); }, function () { return readNote(f); }, userCall); }
   async function entriesOf(dir, row, rank, pace) { return onShare('list folder', row, async function () { const a = []; for await (const e of dir.values()) a.push(e); return a; }, function (a) { return a.length + (a.length === 1 ? ' entry' : ' entries'); }, rank, pace); }
-  function stampOf(dirs, files) { // sorted, so two walks — or one folder listing that comes back in another order — can never look like a change; the stat walk and the content walk share this, so their stamps cannot drift apart
-    const parts = dirs.concat(Object.keys(files).map(function (p) { return p + ':' + files[p].ms; }));
+  function stampOf(dirs, files, imgs) { // sorted, so two walks — or one folder listing that comes back in another order — can never look like a change; the stat walk and the content walk share this, so their stamps cannot drift apart
+    const parts = dirs.concat(imgs, Object.keys(files).map(function (p) { return p + ':' + files[p].ms; }));
     return parts.sort().join('\n') + '\n';
   }
   async function loadLive(handle, scan, walk) {
@@ -1106,7 +1114,7 @@
     const live = { pages: Object.create(null), images: Object.create(null), folders: Object.create(null), read: Object.create(null), listed: Object.create(null), cache: Object.create(null), unsampled: [], extensions: handle === liveHandle ? extensionSamples : Object.create(null), sampling: Object.create(null), load: walk.load, prev: handle === liveHandle ? scanCache : Object.create(null), prevImg: handle === liveHandle ? IMAGES : Object.create(null) }; // prev is the last scan's record of every md file; prevImg keeps the image entries' already-read bytes across a rescan
     await walkFolders(handle, live, scan, walk);
     const whole = landedOf(live);
-    whole.stamp = header + stampOf(whole.dirs, live.cache);
+    whole.stamp = header + stampOf(whole.dirs, live.cache, Object.keys(whole.images));
     return whole;
   }
   function landedOf(live) {
@@ -1128,9 +1136,9 @@
   function sameTextFiles(a, b) { return a.length === b.length && a.every(function (t, i) { return t.path === b[i].path && t.isText === b[i].isText; }); }
   function stampHeader() { return 'all text files: ' + showAllText + '\n'; }
   async function folderStamp(dir, pace) {
-    const header = stampHeader(), acc = { dirs: [], files: Object.create(null) };
+    const header = stampHeader(), acc = { dirs: [], files: Object.create(null), imgs: [] };
     await walkStats(dir, '', acc, pace);
-    return header + stampOf(acc.dirs, acc.files);
+    return header + stampOf(acc.dirs, acc.files, acc.imgs);
   }
   async function walkStats(dir, prefix, acc, pace) {
     if (pace && !pace.alive()) return;
@@ -1139,6 +1147,7 @@
     await Promise.all(entries.map(async function (e) {
       if (e.kind === 'directory') { acc.dirs.push(prefix + e.name); return walkStats(e, prefix + e.name + '/', acc, pace); } // folder names in the stamp too: an empty folder appearing or vanishing has to count as a change
       const path = prefix + e.name;
+      if (imgExtRe.test(e.name)) acc.imgs.push(path);
       if (!isIndexed(path)) return;
       if (shownPage !== '/' + path && !textExtRe.test(path) && (binaryExtRe.test(path) || imgExtRe.test(path))) { acc.files[path] = { ms: 0 }; return; }
       const f = await watchedFile(e, path, undefined, undefined, pace);
@@ -1293,6 +1302,11 @@
       i = next; m = mEnd; t = tEnd;
     }
     return parts;
+  }
+  function kbIsWikiFolder(handle) { // true when the wiki page was opened from the very folder it points at (names must match; the picker never reveals the absolute path, so a same-named other folder is the one false positive — it trades a blob for a file-not-found page, and it is the rarest case)
+    if (location.protocol !== 'file:' || !handle || !handle.name) return false;
+    const dir = decodeURIComponent(location.pathname);
+    return dir.slice(0, dir.lastIndexOf('/') + 1).endsWith(handle.name + '/');
   }
   function extRe(list, fallback) { // live-render image list (imageExts) and attachment list (fileExts) from config.js; junk entries dropped, empty falls back to the built-in list
     const ok = (Array.isArray(list) ? list : []).filter(function (s) { return /^[a-z0-9]+$/i.test(s); });
@@ -1847,7 +1861,16 @@
   }
   async function pollLive() {
     if (idleIn() > 0 || pendingForeground()) return;
-    if (editing) { await checkEditedPage(); return; }
+    if (editing) {
+      await checkEditedPage();
+      if (mode === 'live' && !loading) {
+        const mine = editing, acc = { dirs: [], files: Object.create(null), imgs: [] };
+        const pace = { alive: function () { return editing === mine && !idleIn() && !pendingForeground(); }, idleIn: idleIn, foreground: pendingForeground, waiting: 0, waited: 0 };
+        try { await walkStats(liveHandle, '', acc, pace); } catch (e) {}
+        acc.imgs.forEach(function (p) { if (!IMAGES[p]) IMAGES[p] = {}; });
+      }
+      return;
+    }
     if (mode !== 'live' || loading || document.hidden) return;
     const mine = loading = { h: liveHandle };
     el('refresh').classList.add('scanning'); // the stamp walk over a slow drive is the wait here, so the ↻ spins through it too
@@ -1988,6 +2011,7 @@
       box.style.left = Math.max(0, pos.left) + 'px';
       box.style.top = (pos.bottom + 3) + 'px';
       box.innerHTML = hits.map(function (h, n) { return '<div' + (n === sel ? ' class="cm-hint-sel"' : '') + '>' + escapeHtml(h) + '</div>'; }).join('');
+      const cur = box.querySelector('.cm-hint-sel'); if (cur) cur.scrollIntoView({ block: 'nearest' }); // repaint put every row back at the top: follow the highlighted entry so arrow keys never walk the selection out of view
     };
     const refresh = function () { // cursorActivity: fires for typing, pasting and caret moves alike
       if (cm.getOption('readOnly')) return close();
@@ -2202,9 +2226,9 @@
     const box = el('editPreviewBox');
     if (!box.hidden) { box.hidden = true; return; }
     box.innerHTML = '<p class="edit-preview-hint">' + tr('previewHint') + '</p>' + renderMarkdown(parseFrontmatter(draftText(editing)).body); // strip the front matter first, exactly like build.sh's snapshot does — raw, its --- lines come out as setext headings
+    box.hidden = false; // shown before the render pass below: runMermaid defers diagrams inside a still-hidden box, and this box is never "opened" by a tab or fold to trigger the deferred run — diagrams in tabs/folds inside the preview keep waiting and draw when opened, the page listeners cover them
     fixMdLinks(box, (PAGES[editing.slug] || {}).folder || '');
     highlightCode(box); runKaTeX(box); runMermaid(box);
-    box.hidden = false;
   }
 
   // ---------- init ----------
@@ -2255,12 +2279,16 @@
     el('clearSearch').addEventListener('click', function () {
       el('search').value = ''; doSearch(''); el('search').focus();
     });
+    el('page').addEventListener('toggle', function (e) { // capture phase: the toggle event does not bubble. a ::: fold opened by hand is where its waiting diagrams finally get a measured box
+      if (e.target.tagName === 'DETAILS' && e.target.open) runPendingMermaid(e.target);
+    }, true);
     el('page').addEventListener('click', function (e) { // delegated: page content is re-rendered constantly
       const tb = e.target.closest('.tabs-bar button'); // ::: tabs switching
       if (tb) {
         const bar = tb.parentElement, wrap = bar.parentElement;
         bar.querySelectorAll('button').forEach(function (x) { x.classList.toggle('active', x === tb); });
         wrap.querySelectorAll('.tab-pane').forEach(function (p) { p.hidden = p.getAttribute('data-i') !== tb.getAttribute('data-i'); });
+        runPendingMermaid(wrap); // diagrams that waited in the pane just opened get drawn now that the box has a size
         return;
       }
       const pa = e.target.closest('#editPreviewBox a'); // wiki links in the preview would route() away and close the editor; the box is a preview, so its links stay dead
@@ -2273,10 +2301,11 @@
         return;
       }
       const fa = e.target.closest('a.file-link');
-      if (fa) { // live mode has no articles/ URL: read the file from the picked folder and hand over a blob: URL; bundled mode falls through, the href is already the plain file
+      if (fa) { // live mode has no articles/ URL: when the wiki sits in the picked folder the link becomes the plain relative file and the browser decides what to do with it — opens what it speaks, saves the rest, real name kept; a folder picked from elsewhere hides its absolute path, so its bytes come from the handle as a blob: URL; bundled mode falls through, the href is already the plain file
         if (mode !== 'live') return;
-        e.preventDefault();
         const rel = fa.getAttribute('href').replace(/^articles\//, '');
+        if (kbIsWikiFolder(liveHandle)) { fa.href = rel; return; }
+        e.preventDefault();
         fileAt(liveHandle, rel).then(function (h) { return h.getFile(); }).then(function (f) {
           if (fa.dataset.blob) URL.revokeObjectURL(fa.dataset.blob); // one blob URL per link, not one per click
           fa.dataset.blob = URL.createObjectURL(f);
