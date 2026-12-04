@@ -48,8 +48,11 @@
           if (!stack.length) { autoClosed = true; break; }
         } else if (s.length > 3 && (s.charCodeAt(3) === 32 || s.charCodeAt(3) === 9)) {
           var cname = s.slice(3).trim();
-          if (cname === stack[stack.length - 1]) stack.pop();
-          else stack.push(cname);
+          if (cname !== stack[stack.length - 1]) stack.push(cname);
+          else {
+            stack.pop();
+            if (!stack.length) { autoClosed = true; break; }
+          }
         }
       }
 

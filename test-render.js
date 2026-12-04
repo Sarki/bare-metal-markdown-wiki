@@ -24,7 +24,7 @@ const cases = [
   // [name, input, mustContain]
   ['container basic',        '::: note\nhello\n:::\n',                          'class="container note"'],
   ['container bare',         ':::\nhi\n:::\n',                                  '<div class="container">'],
-  ['container closing name', '::: tip\nx\n::: tip\n',                           '<div class="container tip">'],
+  ['container closing name', '::: tip\nx\n::: tip\n',                           '<div class="container tip">\n<p>x</p>\n</div>\n'],
   ['container fence inside', '::: tip\n```js\nlet x = 1;\n```\n:::\n',          'language-js'],
   ['unclosed container',     '::: note\nhello\n',                                'class="container note"'],
   ['text after container',   'before\n\n::: warn\nx\n:::\n\nafter\n',           'after'],
@@ -60,7 +60,7 @@ const cases = [
   ['fold no title',         '::: fold\nb\n:::\n',         '<details class="fold">\n<p>b</p>'],
   ['fold markdown inside',  '::: fold T\n```js\nlet a = 1;\n```\n:::\n', 'language-js'],
   ['fold title inline',     '::: fold @{draft} x\nb\n:::\n', '<summary><span class="badge badge--yellow">draft</span> x</summary>'],
-  ['fold matched close',    '::: fold T\nb\n::: fold T\n', '</details>'],
+  ['fold matched close',    '::: fold T\nb\n::: fold T\n', '<details class="fold">\n<summary>T</summary><p>b</p>\n</details>\n'],
   ['fold nested',           '::: fold a\n::: fold b\nx\n:::\n:::\n', '<summary>a</summary><details class="fold">'],
   ['badge after punctuation',  'Status: @{stable} and @{draft} ok',  'Status: <span class="badge badge--green">stable</span> and <span class="badge badge--yellow">draft</span> ok'],
   ['badge basic',           'a @{stable} b',            '<span class="badge badge--green">stable</span>'],
