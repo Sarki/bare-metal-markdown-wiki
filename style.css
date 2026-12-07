@@ -925,7 +925,10 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
 .load-log-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--border); }
 .load-log-head h2 { margin: 0 auto 0 0; font-size: 14px; }
 .load-log-head .copybtn { position: static; opacity: 1; }
+.load-log-head .icon-btn { height: 28px; width: 30px; }
 .load-log pre { flex: 1; margin: 0; padding: 10px 14px; overflow: auto; font: 12px/1.5 var(--mono); color: var(--text); background: none; border: 0; border-radius: 0; }
+.load-log-resize { position: absolute; left: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; }
+.load-log-resize::after { content: ''; position: absolute; left: 3px; bottom: 3px; width: 8px; height: 8px; border-left: 2px solid var(--border-strong); border-bottom: 2px solid var(--border-strong); border-bottom-left-radius: 4px; opacity: 0.7; }
 @media print { .load-log { display: none; } }
 .edit-alert { position: sticky; top: calc(0px - var(--padt, 0px)); z-index: 10; background: var(--bg); box-shadow: var(--shadow); }
 .edit-alert .btn, .conflict-bar .btn { height: 28px; padding: 0 12px; font-size: 12.5px; text-transform: none; letter-spacing: normal; }

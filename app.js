@@ -114,7 +114,7 @@
         modeTitle: 'Where pages come from: bundled snapshot (data.js) or a connected live folder',
         themeTitle: 'Theme: %1 (click for %2)', themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark',
         refreshTitle: 'Re-read the connected folder now (live mode)',
-        btnBundled: 'Back to bundled (data.js)', btnLoadLog: 'Load log', copyLog: 'Copy the log', btnOpenAnother: 'Open another folder\u2026', btnBundledTitle: 'Leave live render and go back to the bundled data.js snapshot. This wiki then forgets the folder until you pick one again.',
+        btnBundled: 'Back to bundled (data.js)', btnLoadLog: 'Load log', copyLog: 'Copy the log', clearLog: 'Clear the log', resizeLog: 'Drag to resize the log', btnOpenAnother: 'Open another folder\u2026', btnBundledTitle: 'Leave live render and go back to the bundled data.js snapshot. This wiki then forgets the folder until you pick one again.',
         btnLive: 'Live render a folder\u2026', btnLiveTitle: 'Point the wiki at your markdown folder for live rendering (one-time, remembered).',
         resizer: 'Drag to resize the sidebar',
         linkedFrom: 'Linked from', notFound: 'Not found', noPageAt: 'No page at',
@@ -166,7 +166,7 @@
         modeTitle: 'D\u2019où viennent les pages : instantan\u00e9 embarqu\u00e9 (data.js) ou dossier en direct connect\u00e9',
         themeTitle: 'Th\u00e8me : %1 (cliquer pour %2)', themeSystem: 'Syst\u00e8me', themeLight: 'Clair', themeDark: 'Sombre',
         refreshTitle: 'Relire le dossier connect\u00e9 maintenant (mode en direct)',
-        btnBundled: 'Revenir au mode embarqu\u00e9 (data.js)', btnLoadLog: 'Journal de chargement', copyLog: 'Copier le journal', btnOpenAnother: 'Ouvrir un autre dossier\u2026', btnBundledTitle: 'Quitter le rendu en direct et revenir \u00e0 l\u2019instantan\u00e9 data.js. Le wiki oublie alors le dossier jusqu\u2019\u00e0 ce que vous en re-choisissiez un.',
+        btnBundled: 'Revenir au mode embarqu\u00e9 (data.js)', btnLoadLog: 'Journal de chargement', copyLog: 'Copier le journal', clearLog: 'Effacer le journal', resizeLog: 'Faire glisser pour redimensionner le journal', btnOpenAnother: 'Ouvrir un autre dossier\u2026', btnBundledTitle: 'Quitter le rendu en direct et revenir \u00e0 l\u2019instantan\u00e9 data.js. Le wiki oublie alors le dossier jusqu\u2019\u00e0 ce que vous en re-choisissiez un.',
         btnLive: 'Rendu en direct d\u2019un dossier\u2026', btnLiveTitle: 'Pointer le wiki vers votre dossier markdown pour le rendu en direct (une seule fois, m\u00e9moris\u00e9).',
         resizer: 'Faire glisser pour redimensionner la barre lat\u00e9rale',
         linkedFrom: 'Li\u00e9 depuis', notFound: 'Introuvable', noPageAt: 'Aucune page \u00e0',
@@ -885,7 +885,7 @@
   }
   function searchTyped(value) {
     const q = value.trim(), at = Date.now();
-    if (q) logLine('search  "' + q + '"  at ' + clockOf(at));
+    if (q) logLine('search  "' + q + '"'); // the row's clock prefix carries the time
     doSearch(value);
     if (q) logLine('shown  "' + q + '"  ' + (Date.now() - at) + ' ms after search');
   }
@@ -918,6 +918,8 @@
     el('leave').textContent = tr('btnBundled');
     el('showLoadLog').textContent = el('loadLogTitle').textContent = tr('btnLoadLog');
     el('loadLogCopy').title = el('loadLogCopy').ariaLabel = tr('copyLog');
+    el('loadLogClear').title = el('loadLogClear').ariaLabel = tr('clearLog');
+    el('loadLogResize').title = tr('resizeLog');
     el('choose').textContent = tr(m === 'live' ? 'btnOpenAnother' : 'btnLive');
     el('choose').classList.toggle('hidden', typeof showDirectoryPicker !== 'function'); // the menu entry stays in live mode too: there it opens another folder
     e.disabled = m !== 'live' && el('choose').classList.contains('hidden');
@@ -1039,7 +1041,7 @@
   function startAsk(what, key, path) {
     if (openAsk) endAsk(openAsk, 'replaced');
     openAsk = { what: what, key: key, path: path, at: Date.now() };
-    logLine(what + '  ' + path + '  at ' + clockOf(openAsk.at));
+    logLine(what + '  ' + path); // every row starts with clockOf(at), so the ask line does not repeat it
     return openAsk;
   }
   function askFor(key) { return openAsk && openAsk.key === key ? openAsk : undefined; }
@@ -1063,15 +1065,15 @@
   }
   function endStep(step, note) { if (!step) return; step.ms = Date.now() - step.at; step.note = note; if (step.row) step.row.textContent = stepText(step); }
   function stepText(s) {
-    if (s.line) return s.line;
+    if (s.line) return clockOf(s.at) + '  ' + s.line;
     const text = s.what + '  ' + s.path + '  ' + (s.ms === undefined ? 'not finished' : s.ms + ' ms') + (s.note ? '  ' + s.note : '');
     const storage = s.storage;
     const timing = '  timing: start ' + clockOf(s.at) + '; io ' + s.io + (storage === true ? '; ungated' : storage ?
       '; rank ' + ['background', 'focus', 'user'][storage.rank] + '; share active ' + storage.state.active + '; waiting ' + storage.state.waiting.slice().reverse().join('/') +
       (storage.schedulerMs === undefined ? '' : '; scheduler queue ' + storage.schedulerMs + ' ms') +
       (storage.shareMs === undefined ? '' : '; share queue ' + storage.shareMs + ' ms') : '') + (s.error ? '; error ' + s.error : '');
-    if (!s.ask) return text + timing;
-    return '  ' + text + (s.ms === undefined ? '' : '  done +' + (s.at + s.ms - s.ask.at) + ' ms') + timing;
+    if (!s.ask) return clockOf(s.at) + '  ' + text + timing;
+    return clockOf(s.at) + '    ' + text + (s.ms === undefined ? '' : '  done +' + (s.at + s.ms - s.ask.at) + ' ms') + timing; // clock + separator + the two-space under-the-ask indent
   }
   function addLogRow(step) { step.row = document.createElement('div'); step.row.textContent = stepText(step); el('loadLog').appendChild(step.row); }
   async function logged(what, path, work, noteOf, load, ask, storage) {
@@ -2440,6 +2442,25 @@
       window.addEventListener('pointerup', up);
     });
 
+    // resizable load log: drag the corner, size clamped to the viewport and remembered, like the sidebar's strip
+    let savedLog = null;
+    try { savedLog = JSON.parse(localStorage.getItem('loadlog-size')); } catch (e) {} // blocked storage or a bad value: default size
+    if (savedLog && savedLog.w >= 280 && savedLog.h >= 120) Object.assign(el('loadLogBox').style, { width: savedLog.w + 'px', height: savedLog.h + 'px' });
+    el('loadLogResize').addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      const box = el('loadLogBox'), startW = box.offsetWidth, startH = box.offsetHeight, x0 = e.clientX, y0 = e.clientY;
+      const move = function (ev) {
+        box.style.width = Math.max(280, Math.min(innerWidth - 36, startW + x0 - ev.clientX)) + 'px'; // the box is anchored right, so dragging left widens it
+        box.style.height = Math.max(120, Math.min(innerHeight - 36, startH + y0 - ev.clientY)) + 'px';
+      };
+      const up = function () {
+        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+        try { localStorage.setItem('loadlog-size', JSON.stringify({ w: box.offsetWidth, h: box.offsetHeight })); } catch (e) {}
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    });
+
     try { const saved = localStorage.getItem('sidebar-sort'); if (Object.keys(sidebarOrderSpecs()).indexOf(saved) !== -1) sidebarSort = saved; showAllText = localStorage.getItem('all-text') === '1'; } catch (e) {}
     el('allText').checked = showAllText;
     loadBundled(); // the snapshot first: it is what the screen shows while a folder is being read
@@ -2456,6 +2477,7 @@
     el('showLoadLog').addEventListener('click', function () { closeModeMenu(); showLoadLog(); });
     el('loadLogClose').addEventListener('click', hideLoadLog);
     el('loadLogCopy').addEventListener('click', copyLoadLog);
+    el('loadLogClear').addEventListener('click', function () { loadLog = []; el('loadLog').textContent = ''; }); // clear what you see: the scan's own bookkeeping (looseSteps, rereadLoad) stays
     el('sortBy').addEventListener('change', function (e) {
       sidebarSort = e.target.value;
       try { localStorage.setItem('sidebar-sort', sidebarSort); } catch (err) {}

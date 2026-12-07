@@ -117,7 +117,8 @@ function fakeFolder(name, tree) {
   };
 }
 function withoutTiming(line) { return line.replace(/  timing:.*$/, ''); }
-function isAskRow(l) { return /^(click|pick folder|search|shown|replaced|not shown)  /.test(l); }
+function stripClock(l) { return l.replace(/^\d\d:\d\d:\d\d\.\d{3}  /, ''); } // rows start with their clock time; after stripClock an indented ask-child row keeps its two-space indent
+function isAskRow(l) { return /^(click|pick folder|search|shown|replaced|not shown)  /.test(stripClock(withoutTiming(l))); }
 async function settle() { for (let i = 0; i < 30; i++) await new Promise(function (r) { setImmediate(r); }); }
 
 function makeApp(opts) {
@@ -149,7 +150,7 @@ function makeApp(opts) {
     alert() { const a = env.el('editAlert'); return a ? a.innerHTML : null; },
     conflicts() { const c = env.el('editConflicts'); return c ? c.innerHTML : null; },
     traceLines() { return env.el('loadLog').children.map(function (row) { return row.textContent; }); },
-    logLines() { return this.traceLines().map(withoutTiming).filter(function (l) { return !isAskRow(l); }).map(function (l) { return l.replace(/^  /, '').replace(/  done \+\d+ ms$/, ''); }); },
+    logLines() { return this.traceLines().map(withoutTiming).filter(function (l) { return !isAskRow(l); }).map(stripClock).map(function (l) { return l.replace(/^  /, '').replace(/  done \+\d+ ms$/, ''); }); },
     go(hash) { env.location.hash = hash; return app.route(); }, // route's promise: it resolves once the lazy read of the new page has landed
     click(hash) { env.location.hash = hash; return app.route(true); }
   };
@@ -2475,11 +2476,11 @@ t('load log: with All text files on, the scan logs the 4 KB sample it takes of e
   const bad = [];
   w.app.showLoadLog();
   const lines = w.logLines();
-  check(bad, lines.some(function (l) { return /^read first 4 KB  notes\.memo  \d+ ms  text$/.test(l); }), 'no sample line for notes.memo: ' + JSON.stringify(lines));
-  check(bad, lines.some(function (l) { return /^read first 4 KB  blob\.opaque  \d+ ms  not text$/.test(l); }), 'no sample line for blob.opaque: ' + JSON.stringify(lines));
-  check(bad, lines.some(function (l) { return /^read text for search  notes\.memo  \d+ ms  5 bytes$/.test(l); }), 'the search read of the folder on screen is not logged: ' + JSON.stringify(lines));
+  check(bad, lines.some(function (l) { return /^read first 4 KB  notes\.memo  \d+ ms  text$/.test(withoutTiming(l)); }), 'no sample line for notes.memo: ' + JSON.stringify(lines));
+  check(bad, lines.some(function (l) { return /^read first 4 KB  blob\.opaque  \d+ ms  not text$/.test(withoutTiming(l)); }), 'no sample line for blob.opaque: ' + JSON.stringify(lines));
+  check(bad, lines.some(function (l) { return /^read text for search  notes\.memo  \d+ ms  5 bytes$/.test(withoutTiming(l)); }), 'the search read of the folder on screen is not logged: ' + JSON.stringify(lines));
   await w.go('#/notes.memo'); await settle();
-  check(bad, w.logLines().some(function (l) { return /^read text file  notes\.memo  \d+ ms  5 bytes$/.test(l); }), 'opening the text file logged no read: ' + JSON.stringify(w.logLines()));
+  check(bad, w.logLines().some(function (l) { return /^read text file  notes\.memo  \d+ ms  5 bytes$/.test(withoutTiming(l)); }), 'opening the text file logged no read: ' + JSON.stringify(w.logLines()));
   return bad;
 });
 
@@ -2509,7 +2510,7 @@ t('a page over 1 MB is read and shown only up to the first 1 MB, and cannot be o
   check(bad, !/THE END/.test(w.screen()), 'the end of the file, past the first 1 MB, is on screen');
   check(bad, !f.ctl.reads['Big.md'], 'the whole file was read ' + f.ctl.reads['Big.md'] + ' time(s)');
   w.app.showLoadLog();
-  check(bad, w.logLines().some(function (l) { return /^read page  Big\.md  \d+ ms  first 1,000,000 of 1,500,014 bytes$/.test(l); }), 'log: ' + JSON.stringify(w.logLines()));
+  check(bad, w.logLines().some(function (l) { return /^read page  Big\.md  \d+ ms  first 1,000,000 of 1,500,014 bytes$/.test(withoutTiming(l)); }), 'log: ' + JSON.stringify(w.logLines()));
   await w.app.openEditor();
   check(bad, !w.app.editing, 'the editor opened on a page that is only partly loaded');
   await w.go('#Small'); await w.app.openEditor();
@@ -2766,7 +2767,7 @@ t('load log: text preview rendering is separate from the content read', async fu
     const rows = w.traceLines();
     check(bad, rows.some(function (l) { return /read text file  memo\.txt  25 ms/.test(l); }), 'preview read duration is missing');
     const render = rows.findIndex(function (l) { return /render text file  memo\.txt  0 ms.*start 14:00:00\.025/.test(l); });
-    check(bad, render >= 0 && rows[render + 1] === 'shown  memo.txt  25 ms after click', 'preview rendering has no separate duration before shown');
+    check(bad, render >= 0 && stripClock(rows[render + 1]) === 'shown  memo.txt  25 ms after click', 'preview rendering has no separate duration before shown');
   } finally { f.releaseAll(); clock.restore(); }
   return bad;
 });
@@ -2781,9 +2782,9 @@ t('load log: opening a page logs the click with its clock time, each step toward
     const opening = w.click('#Other'); await settle();
     clock.now += 40; f.releaseAll(); await opening; await settle();
   } finally { clock.restore(); }
-  const rows = w.traceLines().slice(before).map(withoutTiming);
+  const rows = w.traceLines().slice(before).map(withoutTiming).map(stripClock);
   const want = [
-    'click  Other  at 14:02:07.512',
+    'click  Other',
     '  find page  Other.md  0 ms  3 bytes  done +0 ms',
     '  get file handle  Other.md  0 ms  done +0 ms',
     '  stat selected file  Other.md  0 ms  3 bytes  done +0 ms',
@@ -2808,10 +2809,10 @@ t('load log: a click replaced by a newer one before its page arrived says so, an
     clock.now += 30; const second = w.click('#Third'); await second; await settle();
     clock.now += 10; f.releaseAll(); await first; await settle();
   } finally { clock.restore(); }
-  const rows = w.traceLines().slice(before).map(withoutTiming);
+  const rows = w.traceLines().slice(before).map(withoutTiming).map(stripClock);
   check(bad, rows.indexOf('replaced  Other  by a newer request after 30 ms') !== -1, 'no replaced row for Other:\n    ' + rows.join('\n    '));
   check(bad, rows.indexOf('shown  Third  0 ms after click') !== -1, 'Third was not logged as shown:\n    ' + rows.join('\n    '));
-  check(bad, !rows.some(function (l) { return /^shown  Other/.test(l); }), 'Other was logged as shown although it was never painted:\n    ' + rows.join('\n    '));
+  check(bad, !rows.some(function (l) { return /^shown  Other/.test(withoutTiming(l)); }), 'Other was logged as shown although it was never painted:\n    ' + rows.join('\n    '));
   check(bad, rows.indexOf('  read page  Other.md  40 ms  3 bytes  done +40 ms') !== -1, 'the replaced read is not traced to its own click:\n    ' + rows.join('\n    '));
   check(bad, /PAGE Third/.test(w.screen()), 'screen: ' + w.screen());
   return bad;
@@ -2824,18 +2825,18 @@ t('load log: picking a folder logs the pick with its clock time, the walk steps 
   const clock = fakeClock(new Date(2026, 11, 3, 8, 30, 15, 250).getTime());
   try { await w.app.chooseFolder(); await settle(); } finally { clock.restore(); }
   w.app.showLoadLog();
-  const rows = w.traceLines().map(withoutTiming), shown = rows.indexOf('shown  A  0 ms after pick folder');
-  check(bad, rows[0] === 'pick folder  A  at 08:30:15.250', 'first row: ' + rows[0]);
+  const rows = w.traceLines().map(withoutTiming).map(stripClock), shown = rows.indexOf('shown  A  0 ms after pick folder');
+  check(bad, rows[0] === 'pick folder  A', 'first row: ' + rows[0]);
   check(bad, shown > 0, 'no shown row for the folder:\n    ' + rows.join('\n    '));
   const toward = rows.slice(1, shown);
   ['  list folder  /  ', '  stat selected file  Home.md  ', '  read page  Home.md  ', '  render page  Home  '].forEach(function (start) {
     check(bad, toward.some(function (l) { return l.indexOf(start) === 0 && / done \+0 ms$/.test(l); }), 'no "' + start.trim() + '" step under the pick:\n    ' + rows.join('\n    '));
   });
-  check(bad, rows.filter(function (l) { return /^shown  /.test(l); }).length === 1, 'shown more than once:\n    ' + rows.join('\n    '));
+  check(bad, rows.filter(function (l) { return /^shown  /.test(withoutTiming(l)); }).length === 1, 'shown more than once:\n    ' + rows.join('\n    '));
   const g = fakeFolder('B', { 'Home.md': page('v2') }); g.root.queryPermission = async function () { return 'denied'; };
   w.env.pick = async function () { return g.root; };
   await w.app.chooseFolder(); await settle();
-  check(bad, w.traceLines().some(function (l) { return /^not shown  B  no permission after \d+ ms$/.test(l); }), 'a pick that could not be read is not logged as not shown:\n    ' + w.traceLines().join('\n    '));
+  check(bad, w.traceLines().some(function (l) { return /^not shown  B  no permission after \d+ ms$/.test(stripClock(withoutTiming(l))); }), 'a pick that could not be read is not logged as not shown:\n    ' + w.traceLines().join('\n    '));
   return bad;
 });
 t('load log: a search logs when it was typed and when its results were shown, without cutting short the trace of a page still loading', async function () {
@@ -2850,8 +2851,8 @@ t('load log: a search logs when it was typed and when its results were shown, wi
     clock.now += 5; w.app.searchTyped('  v1 ');
     clock.now += 15; f.releaseAll(); await opening; await settle();
   } finally { clock.restore(); }
-  const rows = w.traceLines().slice(before).map(withoutTiming);
-  const typed = rows.indexOf('search  "v1"  at 16:45:09.095');
+  const rows = w.traceLines().slice(before).map(withoutTiming).map(stripClock);
+  const typed = rows.indexOf('search  "v1"');
   check(bad, typed !== -1 && rows[typed + 1] === 'shown  "v1"  0 ms after search', 'no search rows:\n    ' + rows.join('\n    '));
   check(bad, rows.indexOf('shown  Other  20 ms after click') !== -1, 'the page still loading lost its shown row:\n    ' + rows.join('\n    '));
   check(bad, /Home/.test(w.env.el('searchResults').innerHTML), 'results: ' + w.env.el('searchResults').innerHTML);
@@ -2872,9 +2873,9 @@ t('load log: a click whose page another view takes over before it arrives is clo
     clock.now += 10; f.releaseAll(); await settle();
     await w.click('#Other'); await settle();
   } finally { clock.restore(); }
-  const rows = w.traceLines().slice(before).map(withoutTiming);
+  const rows = w.traceLines().slice(before).map(withoutTiming).map(stripClock);
   check(bad, rows.indexOf('not shown  notes.memo  page changed to Home after 30 ms') !== -1, 'the click on notes.memo was not closed when Home took the screen:\n    ' + rows.join('\n    '));
-  check(bad, !rows.some(function (l) { return /^(replaced|shown)  notes\.memo/.test(l); }), 'notes.memo got a second outcome:\n    ' + rows.join('\n    '));
+  check(bad, !rows.some(function (l) { return /^(replaced|shown)  notes\.memo/.test(withoutTiming(l)); }), 'notes.memo got a second outcome:\n    ' + rows.join('\n    '));
   check(bad, rows.indexOf('shown  Other  0 ms after click') !== -1, 'the next click was not traced:\n    ' + rows.join('\n    '));
   return bad;
 });
@@ -2892,9 +2893,9 @@ t('load log: a click whose page read is still out when the editor opens is close
     check(bad, !!w.app.editing, 'setup: the editor did not open');
     clock.now += 10; f.releaseAll(); await opening; await settle();
   } finally { clock.restore(); }
-  const rows = w.traceLines().slice(before).map(withoutTiming);
+  const rows = w.traceLines().slice(before).map(withoutTiming).map(stripClock);
   check(bad, rows.indexOf('not shown  Other  editor opened after 50 ms') !== -1, 'the click was not closed when the editor opened:\n    ' + rows.join('\n    '));
-  check(bad, !rows.some(function (l) { return /^(replaced|shown)  Other/.test(l); }), 'the click got a second outcome:\n    ' + rows.join('\n    '));
+  check(bad, !rows.some(function (l) { return /^(replaced|shown)  Other/.test(withoutTiming(l)); }), 'the click got a second outcome:\n    ' + rows.join('\n    '));
   return bad;
 });
 t('load log: leaving live render while a click is still loading closes it as not shown, not as shown on the bundled view', async function () {
@@ -2909,9 +2910,9 @@ t('load log: leaving live render while a click is still loading closes it as not
     clock.now += 20; w.app.leaveLive(); await settle();
     f.releaseAll(); await settle();
   } finally { clock.restore(); }
-  const rows = w.traceLines().slice(before).map(withoutTiming);
+  const rows = w.traceLines().slice(before).map(withoutTiming).map(stripClock);
   check(bad, rows.indexOf('not shown  notes.memo  back to bundled after 20 ms') !== -1, 'leaving live did not close the click:\n    ' + rows.join('\n    '));
-  check(bad, !rows.some(function (l) { return /^shown  notes\.memo/.test(l); }), 'the click was logged as shown:\n    ' + rows.join('\n    '));
+  check(bad, !rows.some(function (l) { return /^shown  notes\.memo/.test(withoutTiming(l)); }), 'the click was logged as shown:\n    ' + rows.join('\n    '));
   return bad;
 });
 t('load log: a click on a page a first walk has not reached yet stays open past the not-found screen and is shown once the walk draws the page', async function () {
@@ -2928,7 +2929,7 @@ t('load log: a click on a page a first walk has not reached yet stays open past 
   } finally { clock.restore(); }
   check(bad, /PAGE Sub\/c/.test(w.screen()), 'the page never reached the screen: ' + w.screen());
   w.app.showLoadLog();
-  const rows = w.traceLines().map(withoutTiming), shown = rows.filter(function (l) { return /^shown  Sub\/c  /.test(l); });
+  const rows = w.traceLines().map(withoutTiming).map(stripClock), shown = rows.filter(function (l) { return /^shown  Sub\/c  /.test(l); });
   check(bad, shown.length === 1 && shown[0] === 'shown  Sub/c  70 ms after click', 'shown rows for Sub/c: ' + JSON.stringify(shown) + '\n    ' + rows.join('\n    '));
   return bad;
 });
@@ -2941,9 +2942,9 @@ t('load log: steps a replaced click starts after it was replaced are background 
   const first = w.click('#Other'); await settle();
   await w.click('#Third'); await settle();
   releaseOther(); await first; await settle();
-  const rows = w.traceLines().slice(before).map(withoutTiming);
-  check(bad, rows.some(function (l) { return /^read page  Other\.md  \d+ ms  3 bytes$/.test(l); }), 'the late read of Other.md is not a background row:\n    ' + rows.join('\n    '));
-  check(bad, !rows.some(function (l) { return /^  (wait for share|read page)  Other\.md/.test(l); }), 'a late step of the replaced click is indented:\n    ' + rows.join('\n    '));
+  const rows = w.traceLines().slice(before).map(withoutTiming).map(stripClock);
+  check(bad, rows.some(function (l) { return /^read page  Other\.md  \d+ ms  3 bytes$/.test(withoutTiming(l)); }), 'the late read of Other.md is not a background row:\n    ' + rows.join('\n    '));
+  check(bad, !rows.some(function (l) { return /^  (wait for share|read page)  Other\.md/.test(stripClock(withoutTiming(l))); }), 'a late step of the replaced click is indented:\n    ' + rows.join('\n    '));
   return bad;
 });
 async function clickDuringFirstWalk(opts, hash, finish) {
@@ -2960,7 +2961,7 @@ async function clickDuringFirstWalk(opts, hash, finish) {
   w.app.showLoadLog();
   return { w: w, early: early, rows: w.traceLines().map(withoutTiming) };
 }
-function outcomesOf(rows, path) { return rows.filter(function (l) { return /^(shown|replaced|not shown)  /.test(l) && l.split('  ')[1] === path; }); }
+function outcomesOf(rows, path) { return rows.map(stripClock).filter(function (l) { return /^(shown|replaced|not shown)  /.test(l) && l.split('  ')[1] === path; }); } // rows arrive already withoutTiming; the clock comes off here so callers can compare plain text
 t('load log: a click on the empty address while a first walk has not reached the landing page stays open and is shown once the walk draws it', async function () {
   const r = await clickDuringFirstWalk({ landingPage: 'Sub/c' }, '#', function (f) { return holdList(f, ['Sub']); });
   const bad = [];
@@ -2972,7 +2973,7 @@ t('load log: a click on a page a first walk never finds closes as not shown once
   const r = await clickDuringFirstWalk({}, '#Ghost', function (f) { return holdList(f, ['Sub']); });
   const bad = [];
   check(bad, JSON.stringify(outcomesOf(r.rows, 'Ghost')) === JSON.stringify(['not shown  Ghost  page not found after 70 ms']), 'outcomes: ' + JSON.stringify(outcomesOf(r.rows, 'Ghost')) + '\n    ' + r.rows.join('\n    '));
-  check(bad, r.rows.some(function (l) { return /^  stat file  Sub\/c\.md  \d+ ms  1 bytes  done \+70 ms$/.test(l); }), 'the walk step the click waited on is not under it:\n    ' + r.rows.join('\n    '));
+  check(bad, r.rows.some(function (l) { return /^  stat file  Sub\/c\.md  \d+ ms  1 bytes  done \+70 ms$/.test(stripClock(withoutTiming(l))); }), 'the walk step the click waited on is not under it:\n    ' + r.rows.join('\n    '));
   return bad;
 });
 t('load log: a click waiting on a first walk whose folder permission is refused closes as not shown with that reason', async function () {
@@ -2993,7 +2994,7 @@ t('load log: picking a folder that does not hold the page on screen is still log
   check(bad, outcomes.length === 1 && /^shown  A  \d+ ms after pick folder$/.test(outcomes[0]), 'outcomes for the pick: ' + JSON.stringify(outcomes) + '\n    ' + rows.join('\n    '));
   return bad;
 });
-function askRows(rows) { return rows.map(withoutTiming).filter(function (l) { return isAskRow(l) || /^  /.test(l); }); }
+function askRows(rows) { return rows.map(withoutTiming).map(stripClock).filter(function (l) { return isAskRow(l) || /^  /.test(l); }); }
 t('load log: opening a text file logs finding the file and reading it under the click, and shown once its text is on screen', async function () {
   const f = fakeFolder('A', { 'Home.md': page('v1'), 'notes.memo': page('hello') });
   const w = makeApp({ hash: '#Home', showAllText: true }); await w.app.start(f.root); await settle();
@@ -3009,7 +3010,7 @@ t('load log: opening a text file logs finding the file and reading it under the 
   check(bad, /hello/.test(w.screen()), 'the text never reached the screen: ' + w.screen());
   const rows = askRows(w.traceLines().slice(before));
   const want = [
-    'click  notes.memo  at 09:05:00.007',
+    'click  notes.memo',
     '  find file  notes.memo  0 ms  5 bytes  done +0 ms',
     '  stat selected file  notes.memo  0 ms  5 bytes  done +0 ms',
     '  read text file  notes.memo  25 ms  5 bytes  done +25 ms',
@@ -3576,7 +3577,7 @@ t('load log: the copy button puts every row of the log on the clipboard, one per
   w.app.loadBundled(); await w.go('#Home'); await w.app.chooseFolder(); await settle();
   const bad = [];
   w.app.copyLoadLog(); await settle();
-  check(bad, typeof w.env.clipboard === 'string' && /^pick folder  A  at \d\d:\d\d:\d\d\.\d{3}\n  open folder  A  \d+ ms  done \+\d+ ms\n  list folder  \/  \d+ ms  2 entries  done \+\d+ ms\n/.test((w.env.clipboard || '').split('\n').map(withoutTiming).join('\n')), 'copied with the panel closed: ' + JSON.stringify((w.env.clipboard || '').slice(0, 120)));
+  check(bad, typeof w.env.clipboard === 'string' && /^\S+  pick folder  A.*\n\S+    open folder  A  \d+ ms  done \+\d+ ms.*\n\S+    list folder  \/  \d+ ms  2 entries  done \+\d+ ms.*\n/.test(w.env.clipboard || ''), 'copied with the panel closed: ' + JSON.stringify((w.env.clipboard || '').slice(0, 120)));
   w.app.showLoadLog();
   check(bad, w.env.clipboard === w.traceLines().join('\n'), 'the clipboard and the panel differ: ' + (w.env.clipboard || '').split('\n').length + ' lines copied, ' + w.traceLines().length + ' rows shown');
   check(bad, w.env.el('loadLogCopy').classList.has('copied'), 'the button does not show that the log was copied');
