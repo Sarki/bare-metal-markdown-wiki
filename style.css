@@ -861,6 +861,7 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
   transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
 }
 .editor > textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.editor > textarea.nowrap { white-space: pre; overflow-x: auto; } /* the plain textarea's answer to the editor bar's long-line switch, for when vendor/easymde.min.js is missing */
 /* sticky: while editing a long file the Save/Cancel row follows you down the .content scroller,
    then settles at the editor's end; the background keeps text from sliding under the buttons.
    Chrome insets a sticky bottom by the scroller's padding-bottom, so --padb is added back */
@@ -869,6 +870,7 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
 .cm-hint div:hover, .cm-hint .cm-hint-sel { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .editor-bar { display: flex; gap: 8px; align-items: center; margin-top: 12px; padding: 6px 0; position: sticky; bottom: calc(0px - var(--padb, 0px)); z-index: 2; background: var(--bg); }
 #editSave { margin-left: auto; } /* pushes Save and Cancel to the right end, away from the Preview button — they used to sit adjacent and misclicks were real */
+#editWrap[aria-pressed="false"] { opacity: 0.45; } /* the long-line switch reads as off, and CodeMirror shows the line running past the edge instead of breaking it */
 .edit-msg { font-size: 13px; color: var(--muted); }
 .edit-preview {
   position: fixed; /* modal over everything: covers the topbar, the draft floats where the page was */

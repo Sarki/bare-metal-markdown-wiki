@@ -15,7 +15,7 @@ const factory = (0, eval)(`(function (env) {
   const imgExtRe = /\\.(png|svg)$/i, wikiName = 'W', dirKey = 'dir /w/';
   const IDB = { get: async function () { return env.remembered; }, set: async function (k, v) { env.savedKey = k; env.savedHandle = v; }, del: async function () { env.forgot = true; } };
   function loadBundled() { RAW = env.bundled || []; BUNDLED = Object.create(null); RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; }); IMAGES = {}; TEXTRAW = []; folderTexts = { folder: null, items: [] }; } // env.bundled is the stand-in for data.js's PAGES_BUNDLED
-  let RAW = [], BUNDLED = Object.create(null), PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], liveListed = null, liveUnread = {}, lastRefresh = 0, pollEvery = 5000, scanCache = {}, extensionSamples = Object.create(null), liveStamp = '', editing = null, editNext = null, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null, treeOpen = null;
+  let RAW = [], BUNDLED = Object.create(null), PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, liveDirs = [], liveListed = null, liveUnread = {}, lastRefresh = 0, pollEvery = 5000, scanCache = {}, extensionSamples = Object.create(null), liveStamp = '', editing = null, editNext = null, wrapLines = true, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null, treeOpen = null;
   const navigator = { clipboard: { writeText: async function (text) { env.clipboard = text; } } };
   const setTimeout = function (work) { if (env.timers) env.timers.push(work); return 0; }, clearTimeout = function () {}; // no timer really runs, so the toast's 2.5s auto-hide cannot keep the test process awake; with env.timers set a test fires them itself
   let landingPage = env.landingPage || '';
@@ -2393,10 +2393,11 @@ t('the poll waits longer after a stamp walk that took longer, and never less tha
 
 t('the WYSIWYG toolbar carries the wiki-only buttons and each one inserts its snippet with the caret inside', async function () {
   const env = { EasyMDE: function (o) { env.opts = o; return {}; }, MditExtras: { badgeColors: function () { return { mauve: ['plum'] }; }, buttonColors: ['red'] } };
-  const api = (0, eval)('(function (window) { ' + ['wikiSnippets', 'insertSnip', 'wikiButtons', 'makeEditor', 'translateToolbar', 'uiDict', 'tr'].map(grab).join('\n') + '; return { makeEditor: makeEditor }; })')(env);
+  const api = (0, eval)('(function (window, wrapLines) { ' + ['wikiSnippets', 'insertSnip', 'wikiButtons', 'makeEditor', 'translateToolbar', 'uiDict', 'tr'].map(grab).join('\n') + '; return { makeEditor: makeEditor }; })')(env, false); // wrapLines is the editor bar's switch; off here to see the option reach CodeMirror
   api.makeEditor({});
   const wiki = ((env.opts || {}).toolbar || []).filter(function (b) { return typeof b === 'object' && b.name !== 'wiki-break'; }); // wiki-break is the invisible row break, not a button
   const bad = [];
+  check(bad, (env.opts || {}).lineWrapping === false, 'the editor did not take the long-line switch as CodeMirror lineWrapping');
   check(bad, wiki.map(function (b) { return b.name; }).join(',') === 'ins-link,ins-image,alert,fold,block,tabs,badges,button', 'wiki buttons: ' + wiki.map(function (b) { return b.name; }).join(','));
   check(bad, !(env.opts.toolbar || []).includes('link'), 'EasyMDE\'s own prompt-for-a-URL link button is back next to ins-link');
   const badge = wiki.filter(function (b) { return b.name === 'badges'; })[0];

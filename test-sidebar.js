@@ -339,6 +339,13 @@ async function main() {
     await page.locator('[data-edit="open"]').click();
     await page.waitForSelector('#editSave');
     assert.equal(await page.locator('#tree .toclink').count(), 0, 'editing must clear inline contents');
+    assert.equal(await page.locator('#editWrap').getAttribute('aria-pressed'), 'true', 'the long-line switch must start on');
+    assert.equal(await page.locator('.CodeMirror-wrap').count(), 1, 'EasyMDE must break the long lines while the switch is on');
+    await page.locator('#editWrap').click();
+    assert.equal(await page.locator('#editWrap').getAttribute('aria-pressed'), 'false', 'the switch must show it is off');
+    assert.equal(await page.locator('.CodeMirror-wrap').count(), 0, 'the switch off must let a long line run past the editor edge');
+    await page.locator('#editWrap').click(); // back on: the default the rest of this run reads the editor with
+    assert.equal(await page.locator('.CodeMirror-wrap').count(), 1, 'the switch on must break the long lines again');
     await page.locator('#editCancel').click();
     await page.waitForSelector('#tree .toclink');
     await page.locator('[data-new="page"][data-path="Empty"]').click();

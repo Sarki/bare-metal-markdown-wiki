@@ -63,6 +63,7 @@
   let foregroundRead = null;
   const heavyTextBytes = 1000000;
   let sidebarSort = 'title';
+  let wrapLines = true;         // break the long lines in the editor, or let them run past the edge; CodeMirror's lineWrapping
   let activeTag = '';
   let extensionSamples = Object.create(null);
   let liveHandle = null;       // FileSystemDirectoryHandle, once connected
@@ -149,7 +150,7 @@
         pageCut: 'This page is %1 bytes; only the first %2 are shown, and it cannot be edited here.', pageTooBig: 'This page is now over %1 bytes and cannot be edited here.',
         utf8Note: 'This page is not saved as UTF-8 text, so saving it here would damage its special characters. Convert it to UTF-8 in a text editor first.',
         notUtf8Error: 'someone saved this page in a format other than UTF-8 text, so saving here would damage its special characters. Your text is still in the box; convert the file to UTF-8 in a text editor, then save again.',
-        preview: 'Preview', save: 'Save', cancel: 'Cancel', previewHint: 'Click outside or press Esc to close.',
+        preview: 'Preview', save: 'Save', cancel: 'Cancel', previewHint: 'Click outside or press Esc to close.', wrapLines: 'Break the long lines in the editor',
         saving: 'Saving\u2026', couldNotSave: 'Could not save: ',
         savedToast: 'Saved. Re-run the build (build.sh, or build.bat / build.ps1 on Windows) to refresh the bundled snapshot, so wikis opened without live render see this edit.',
         conflictOnSave: 'Someone else saved this page while you were editing, on the same lines as you. Nothing was saved: choose what to keep above, then Save again.',
@@ -201,7 +202,7 @@
         pageCut: 'Cette page fait %1 octets ; seuls les %2 premiers sont affich\u00e9s, et elle ne peut pas \u00eatre modifi\u00e9e ici.', pageTooBig: 'Cette page d\u00e9passe maintenant %1 octets et ne peut pas \u00eatre modifi\u00e9e ici.',
         utf8Note: 'Cette page n\u2019est pas encod\u00e9e en UTF-8 : la sauvegarder ici ab\u00eemerait ses caract\u00e8res sp\u00e9ciaux. Convertissez-la d\u2019abord en UTF-8 dans un \u00e9diteur de texte.',
         notUtf8Error: 'quelqu\u2019un a sauvegard\u00e9 cette page dans un format autre que du texte UTF-8 : la sauvegarder ici ab\u00eemerait ses caract\u00e8res sp\u00e9ciaux. Votre texte est toujours dans la zone de saisie ; convertissez le fichier en UTF-8 dans un \u00e9diteur de texte, puis enregistrez \u00e0 nouveau.',
-        preview: 'Aper\u00e7u', save: 'Enregistrer', cancel: 'Annuler', previewHint: 'Cliquez hors de l\u2019aper\u00e7u ou appuyez sur \u00c9chap pour fermer.',
+        preview: 'Aper\u00e7u', save: 'Enregistrer', cancel: 'Annuler', previewHint: 'Cliquez hors de l\u2019aper\u00e7u ou appuyez sur \u00c9chap pour fermer.', wrapLines: 'Casser les lignes longues dans l\u2019\u00e9diteur',
         saving: 'Enregistrement\u2026', couldNotSave: 'Enregistrement impossible : ',
         savedToast: 'Enregistr\u00e9. Relancez le build (build.sh, ou build.bat / build.ps1 sous Windows) pour rafra\u00eechir l\u2019instantan\u00e9 embarqu\u00e9, afin que les wikis ouverts sans rendu en direct voient cette modification.',
         conflictOnSave: 'Quelqu\u2019un d\u2019autre a sauvegard\u00e9 cette page pendant votre \u00e9dition, sur les m\u00eames lignes. Rien n\u2019a \u00e9t\u00e9 sauvegard\u00e9 : choisissez quoi garder ci-dessus, puis enregistrez \u00e0 nouveau.',
@@ -2057,7 +2058,7 @@
   function makeEditor(ta, pagePath) {
     if (!window.EasyMDE) return null; // vendor/easymde.min.js missing: the plain textarea still edits
     const cm = new window.EasyMDE({
-      element: ta, spellChecker: false, status: false, lineWrapping: true, minHeight: '50vh', autofocus: true,
+      element: ta, spellChecker: false, status: false, lineWrapping: wrapLines, minHeight: '50vh', autofocus: true,
       autoDownloadFontAwesome: false, // EasyMDE's own link/image buttons are left out: they prompt for a URL in English and skip the wiki's page and image lists; ins-link/ins-image in wikiSnippets() replace them
       toolbar: ['bold', 'italic', 'strikethrough', 'heading', '|', 'quote', 'code', '|', 'unordered-list', 'ordered-list', 'table', '|', 'undo', 'redo',
         { name: 'wiki-break', title: '', action: function () {} }].concat(wikiButtons()) // the invisible break: the wiki buttons always start on their own row, so they never get cut in half by the wrap (and no separator dangles at the row end)
@@ -2095,10 +2096,12 @@
       syncLeave();
       const page = el('page');
       page.innerHTML = crumbHtml(slug + '.md') + '<div class="editor"><div id="editAlert" class="edit-alert"></div><div id="editConflicts" class="edit-conflicts"></div>' +
-        '<textarea id="editText" spellcheck="false"></textarea>' +
+        '<textarea id="editText" spellcheck="false"' + (wrapLines ? '' : ' class="nowrap"') + '></textarea>' +
         '<div class="editor-bar"><button id="editPreview" class="btn" type="button" data-edit="preview"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" stroke="currentColor" stroke-width="1.5" fill="none"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/></svg>' + tr('preview') + '</button>' +
+        '<button id="editWrap" class="btn icon-btn" type="button" data-edit="wrap" title="' + tr('wrapLines') + '" aria-label="' + tr('wrapLines') + '" aria-pressed="' + wrapLines + '"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 4.5h10a2.5 2.5 0 0 1 0 5H7M9 7.5 7 9.5l2 2M2.5 9.5h2" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
         '<button id="editSave" class="btn btn--green" type="button" data-edit="save"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 3h8l2.5 2.5V13H3z" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/><path d="M5.5 3v3.5h5V3M5.5 13V9.5h5V13" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/></svg>' + tr('save') + '</button>' +
-        '<button id="editCancel" class="btn btn--red" type="button" data-edit="cancel"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>' + tr('cancel') + '</button><span id="editMsg" class="edit-msg"></span></div>' +
+        '<button id="editCancel" class="btn btn--red" type="button" data-edit="cancel"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>' + tr('cancel') + '</button>' +
+        '<span id="editMsg" class="edit-msg"></span></div>' +
         '<div id="editPreviewBox" class="edit-preview" hidden></div></div>';
       const ta = el('editText');
       ta.value = opened.text;
@@ -2235,6 +2238,14 @@
     highlightCode(box); runKaTeX(box); runMermaid(box);
   }
 
+  function toggleWrap() { // the editor bar's switch for breaking the long lines: CodeMirror's own wrapping, remembered like the other editor habits; the plain textarea fallback answers with white-space
+    wrapLines = !wrapLines;
+    try { localStorage.setItem('editor-wrap', wrapLines ? '1' : '0'); } catch (e) {} // blocked storage: the choice stands for this session only
+    if (editing && editing.cm) editing.cm.codemirror.setOption('lineWrapping', wrapLines);
+    else el('editText').classList.toggle('nowrap', !wrapLines);
+    el('editWrap').setAttribute('aria-pressed', String(wrapLines));
+  }
+
   // ---------- init ----------
   async function init() {
     document.documentElement.setAttribute('lang', tr('langCode')); // <html lang> follows the interface language tr() picked
@@ -2301,7 +2312,7 @@
       const ed = e.target.closest('[data-edit]');
       if (ed) {
         if (ed.dataset.edit === 'pick') pickConflict(Number(ed.dataset.k), ed.dataset.side);
-        else ({ open: openEditor, save: saveEditor, cancel: cancelEditor, merge: mergeIncoming, changes: showChanges, preview: previewEditor })[ed.dataset.edit]();
+        else ({ open: openEditor, save: saveEditor, cancel: cancelEditor, merge: mergeIncoming, changes: showChanges, preview: previewEditor, wrap: toggleWrap })[ed.dataset.edit]();
         return;
       }
       const fa = e.target.closest('a.file-link');
@@ -2461,7 +2472,7 @@
       window.addEventListener('pointerup', up);
     });
 
-    try { const saved = localStorage.getItem('sidebar-sort'); if (Object.keys(sidebarOrderSpecs()).indexOf(saved) !== -1) sidebarSort = saved; showAllText = localStorage.getItem('all-text') === '1'; } catch (e) {}
+    try { const saved = localStorage.getItem('sidebar-sort'); if (Object.keys(sidebarOrderSpecs()).indexOf(saved) !== -1) sidebarSort = saved; showAllText = localStorage.getItem('all-text') === '1'; wrapLines = localStorage.getItem('editor-wrap') !== '0'; } catch (e) {}
     el('allText').checked = showAllText;
     loadBundled(); // the snapshot first: it is what the screen shows while a folder is being read
     el('mode').addEventListener('click', function () {
