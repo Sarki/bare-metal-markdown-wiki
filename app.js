@@ -77,6 +77,7 @@
   let nextPoll = 0;            // when the 1 s heartbeat is next allowed to poll
   let liveStamp = '';
   let editing = null;
+  let editNext = null;          // slug of a page we just created and want to drop straight into editing; consumed by the first render of that page
   let treeOpen = null;         // folders the user opened/closed by hand (path -> bool); survives every sidebar redraw
   let sidebarTree = null, sidebarState = null, sidebarReady = false, sidebarSyncing = false, sidebarFolders = [], sidebarPage = null, sidebarToc = '';
   let shownPage = '';
@@ -980,6 +981,7 @@
     loadFolderTexts(PAGES[onScreen] ? PAGES[onScreen].folder : FILES[onScreen] ? FILES[onScreen].folder : '');
     if (leavesEditor) wakeWalk();
     renderSidebar(); // re-renders with the active page's folder chain open; ends with markActive()
+    if (editNext) { const drop = editNext === (slug || landingPage); editNext = null; if (drop) openEditor(); } // a page created seconds ago: land in the editor, not on the empty view; any other render clears the one-shot
     }
     return mode === 'live' && PAGES[slug || landingPage] ? readInFront(slug, renderView) : renderView();
   }
@@ -2369,7 +2371,7 @@
       const r = await createEntry(liveHandle, page, n.getAttribute('data-path') || '', name);
       if (r.error) { toast(r.error); return; }
       await showChange([n.getAttribute('data-path') || ''], page ? undefined : r.slug);
-      if (page) location.hash = '#' + encodeURIComponent(r.slug);
+      if (page) { editNext = r.slug; location.hash = '#' + encodeURIComponent(r.slug); }
       else toast(tr('folderCreated'));
     });
     let dragEntry = null, dropEl = null; // dataTransfer.getData only works inside the drop event itself, so the dragged row rides here; dropEl is the folder currently highlighted
