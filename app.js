@@ -154,6 +154,7 @@
         preview: 'Preview', save: 'Save', cancel: 'Cancel', previewHint: 'Click outside or press Esc to close.', wrapLines: 'Break the long lines in the editor',
         saving: 'Saving\u2026', couldNotSave: 'Could not save: ',
         savedToast: 'Saved. Re-run the build (build.sh, or build.bat / build.ps1 on Windows) to refresh the bundled snapshot, so wikis opened without live render see this edit.',
+        savedSnapshot: 'Saved. The bundled snapshot beside this wiki’s index.html refreshes itself, so wikis opened without live render see this edit.',
         conflictOnSave: 'Someone else saved this page while you were editing, on the same lines as you. Nothing was saved: choose what to keep above, then Save again.',
         someoneSaved: 'Someone else saved this page while you were editing.', mergeBtn: 'Merge their changes into mine', changesBtn: 'Show what changed',
         conflictsIntro: 'Your edit and theirs changed the same lines. For each place below, choose what to keep; the text box unlocks once every one is decided.',
@@ -206,6 +207,7 @@
         preview: 'Aper\u00e7u', save: 'Enregistrer', cancel: 'Annuler', previewHint: 'Cliquez hors de l\u2019aper\u00e7u ou appuyez sur \u00c9chap pour fermer.', wrapLines: 'Casser les lignes longues dans l\u2019\u00e9diteur',
         saving: 'Enregistrement\u2026', couldNotSave: 'Enregistrement impossible : ',
         savedToast: 'Enregistr\u00e9. Relancez le build (build.sh, ou build.bat / build.ps1 sous Windows) pour rafra\u00eechir l\u2019instantan\u00e9 embarqu\u00e9, afin que les wikis ouverts sans rendu en direct voient cette modification.',
+        savedSnapshot: 'Enregistr\u00e9. L\u2019instantan\u00e9 embarqu\u00e9, \u00e0 c\u00f4t\u00e9 du index.html de ce wiki, se met \u00e0 jour tout seul : les wikis ouverts sans rendu en direct voient cette modification.',
         conflictOnSave: 'Quelqu\u2019un d\u2019autre a sauvegard\u00e9 cette page pendant votre \u00e9dition, sur les m\u00eames lignes. Rien n\u2019a \u00e9t\u00e9 sauvegard\u00e9 : choisissez quoi garder ci-dessus, puis enregistrez \u00e0 nouveau.',
         someoneSaved: 'Quelqu\u2019un d\u2019autre a sauvegard\u00e9 cette page pendant votre \u00e9dition.', mergeBtn: 'Fusionner ses changements dans les miens', changesBtn: 'Voir ce qui a chang\u00e9',
         conflictsIntro: 'Votre \u00e9dition et la sienne ont modifi\u00e9 les m\u00eames lignes. Pour chaque endroit ci-dessous, choisissez quoi garder ; la zone de texte se d\u00e9verrouille une fois tous les choix faits.',
@@ -998,6 +1000,61 @@
     RAW = (window.PAGES_BUNDLED || []).map(function (p) { return { slug: p.slug, mtime: p.mtime, src: b64toUtf8(p.content) }; });
     BUNDLED = Object.create(null); RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; });
     IMAGES = Object.create(null); TEXTRAW = []; folderTexts = { folder: null, items: [] };
+    snapshotSeed();
+  }
+  // ---------- the bundled snapshot, kept in step with the folder ----------
+  // data.js is what a wiki opened without live render reads, so it has to follow the folder. The mirror
+  // starts as the snapshot already on disk and only this session's changes move it: a write touches one
+  // file, never the articles/ under it, which is the whole point on a share 200 people are working on.
+  let snapState = Object.create(null), snapSeeded = false, snapLast = null, snapPending = false, snapDirty = false, snapWriting = false;
+  function snapshotSeed() {
+    if (snapSeeded) return; // once per open: leaving live mode reloads RAW from the same window.PAGES_BUNDLED, and re-seeding would put the old text back over what this session wrote
+    snapSeeded = true;
+    RAW.forEach(function (p) { snapState[p.slug] = { mtime: p.mtime, src: p.src }; });
+  }
+  function snapshotSet(slug, mtime, src) { snapState[slug] = { mtime: mtime, src: src }; queueSnapshot(); }
+  function snapshotForget(slug) { // the trash took one page, or a folder and everything under it
+    let gone = false;
+    for (const s in snapState) if (s === slug || s.indexOf(slug + '/') === 0) { delete snapState[s]; gone = true; }
+    if (gone) queueSnapshot();
+  }
+  function snapshotRekey(from, to) { // a rename or a move changes the slug and never the text, so the mirror follows the new name; the next scan puts the new mtime right
+    let moved = false;
+    for (const slug in snapState) if (slug === from || slug.indexOf(from + '/') === 0) { snapState[to + slug.slice(from.length)] = snapState[slug]; delete snapState[slug]; moved = true; }
+    if (moved) queueSnapshot();
+  }
+  function b64Utf8(s) { // build.sh's base64 from the browser, in chunks: one apply() over a whole file blows the stack
+    const bytes = new TextEncoder().encode(s); let out = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(out);
+  }
+  function serializeSnapshot(state, builtAt) {
+    const slugs = Object.keys(state).sort();
+    return '/* written by the wiki: a snapshot of the live folder, refreshed after every change */\nwindow.PAGES_BUILT_AT=' + builtAt + ';\nwindow.PAGES_BUNDLED=[\n' +
+      slugs.map(function (s) { return '{"slug":' + JSON.stringify(s) + ',"mtime":' + state[s].mtime + ',"content":"' + b64Utf8(state[s].src) + '"}'; }).join(',\n') + '\n];\n';
+  }
+  function queueSnapshot() { // a burst of saves is one write, and the write waits for the folder to go quiet
+    if (!wikiHandle) return;
+    snapDirty = true;
+    if (snapPending) return;
+    snapPending = true; // a flag, not the timer's id: the test harness hands back 0, which would read as "nothing pending"
+    setTimeout(function () { snapPending = false; writeSnapshot(); }, 2500);
+  }
+  async function writeSnapshot() {
+    if (!wikiHandle || !snapDirty) return;
+    if (snapWriting) return; // the write in flight re-queues at the end, so a change that arrived mid-write is not lost
+    snapWriting = true; snapDirty = false;
+    const text = serializeSnapshot(snapState, Math.floor(Date.now() / 1000));
+    try {
+      // shortcut: the mirror is seeded from the data.js this page loaded, so a snapshot rebuilt on disk since then is written back over — the re-read and per-slug merge closes that, next commit
+      if (text === snapLast) return; // nothing moved since the last write: no traffic on the share
+      const t = Date.now();
+      const w = await (await wikiHandle.getFileHandle('data.js', { create: true })).createWritable();
+      await w.write(text); await w.close();
+      snapLast = text;
+      logLine('snapshot  data.js  ' + Object.keys(snapState).length + ' pages  ' + (Date.now() - t) + ' ms');
+    } catch (e) { logLine('snapshot  data.js  failed  ' + String((e && e.message) || e)); } // the folder is the source: a snapshot that will not write costs staleness and nothing else
+    finally { snapWriting = false; if (snapDirty) queueSnapshot(); }
   }
   function shareGate(n) { // n share round-trips at a time, whichever walk asked for them, and one more that only a page you open or a change you make may take: on a drive where every stat costs 15 ms the only way to speed a scan up is to have several in flight, and past ~16 an SMB share starts thrashing and it only gets slower
     let free = n + keptForUser; const waiting = [[], [], []];
@@ -1209,20 +1266,22 @@
     if (!validName(name)) return { error: tr('nameBad') };
     let dir = root;
     for (const part of folder ? folder.split('/') : []) dir = await dir.getDirectoryHandle(part);
+    let made = '';
     try {
       if (page) {
         try { await dir.getFileHandle(name + '.md'); return { error: tr('nameTaken') }; }
         catch (e) { // only reached when no file answers, so the write below can never land on an existing page
           if (!isNotFoundErr(e)) throw e;
+          made = '---\ntitle: ' + name + '\ntags:\n---\n\n# ' + name + '\n'; // the shape every article already has, so the title, the search box and the breadcrumb are right before a single word is typed; the empty tags: line waits for them
           const w = await (await dir.getFileHandle(name + '.md', { create: true })).createWritable();
-          await w.write('---\ntitle: ' + name + '\ntags:\n---\n\n# ' + name + '\n'); await w.close(); // the shape every article already has, so the title, the search box and the breadcrumb are right before a single word is typed; the empty tags: line waits for them
+          await w.write(made); await w.close();
         }
       } else {
         try { await dir.getDirectoryHandle(name); return { error: tr('nameTaken') }; }
         catch (e) { if (!isNotFoundErr(e)) throw e; await dir.getDirectoryHandle(name, { create: true }); }
       }
     } catch (e) { return { error: tr('couldNotCreate') + e.message }; }
-    return { ok: true, slug: (folder ? folder + '/' : '') + name }; // slug form, no .md — that's what routes and PAGES use; the next scan picks the entry up, empty folder included
+    return { ok: true, slug: (folder ? folder + '/' : '') + name, src: made }; // slug form, no .md — that's what routes and PAGES use; the next scan picks the entry up, empty folder included
   }
   async function deleteEntry(root, kind, path) { // page: remove the slug's .md file; file: the file as named; folder: it and, recursively, everything inside it
     if (!validName(path.split('/').pop())) return { error: tr('nameBad') };
@@ -2132,6 +2191,7 @@
     try { r = await saveFile(ed.root, ed.path, draftText(ed), ed.version); }
     catch (e) { r = { error: e }; }
     if (r.ok) {
+      snapshotSet(ed.slug, Math.floor(r.version.modified / 1000), r.version.raw);
       if (loading && loading.h === ed.root && !loading.firstWalk) loading = null;
       if (liveHandle === ed.root && PAGES[ed.slug]) { const p = PAGES[ed.slug]; delete scanCache[ed.path]; p.fullBytes = new Blob([r.version.raw]).size; if (p.fullBytes > heavyTextBytes) delete p.src; else p.src = r.version.raw; buildIndex(); liveStamp = null; } // the entry keeps the saved text as its lazy src (no re-read for the next view), but its stat pair predates our write, so the cache entry itself goes: the next scan rebuilds the file from disk, which is the only way a colleague's overlapping save is ever noticed
     }
@@ -2145,10 +2205,9 @@
       return;
     }
     renderTags(); showPage(shownPage);
-    // the confirmation lands in a centered overlay over the re-rendered page, and always reminds
-    // about the build: what Save updates is the .md file, so others only see it in the bundled
-    // snapshot after build.sh/build.bat runs — everyone who saves needs to know this, not just once
-    toast(tr('savedToast'));
+    // the confirmation lands in a centered overlay over the re-rendered page: with the wiki folder in hand
+    // the snapshot writes itself a moment later, and without it the only way others see the edit is a build
+    toast(wikiHandle ? tr('savedSnapshot') : tr('savedToast'));
   }
   async function checkEditedPage() {
     const ed = editing;
@@ -2377,6 +2436,7 @@
         const rr = await moveEntry(liveHandle, kind, path, parent, nn);
         if (rr.error) { toast(rr.error); return; }
         const renamed = (parent ? parent + '/' : '') + nn;
+        snapshotRekey(path, renamed); // the mirror follows the entry to its new slug before the rescan, so data.js never carries the old name
         await showChange([parent], kind === 'folder' ? renamed : undefined);
         if (kind === 'file' && shownPage === '/' + path) location.hash = '#' + encodeURIComponent(/\.md$/i.test(nn) ? renamed.slice(0, -3) : '/' + renamed);
         if (kind === 'page' && shownPage === path) location.hash = '#' + encodeURIComponent((parent ? parent + '/' : '') + nn); // the page on screen follows its new name
@@ -2389,6 +2449,7 @@
         if (!(await askConfirm(tr(kindKey('del', kind, 'Title')).replace('%1', name), risks, 'deleteGo'))) return;
         const rd = await deleteEntry(liveHandle, kind, path);
         if (rd.error) { toast(rd.error); return; }
+        snapshotForget(path); // a page, or a folder and everything under it
         await showChange([folderOf(path)]); // the folder is listed again without the entry: rows go, and a deleted page on screen reroutes to not-found
         return;
       }
@@ -2397,6 +2458,7 @@
       if (!name) return;
       const r = await createEntry(liveHandle, page, n.getAttribute('data-path') || '', name);
       if (r.error) { toast(r.error); return; }
+      if (page) snapshotSet(r.slug, Math.floor(Date.now() / 1000), r.src); // the rescan below puts the file's own mtime in; until then the mirror holds the text it wrote
       await showChange([n.getAttribute('data-path') || ''], page ? undefined : r.slug);
       if (page) { editNext = r.slug; location.hash = '#' + encodeURIComponent(r.slug); }
       else toast(tr('folderCreated'));
@@ -2430,6 +2492,7 @@
       if (!(await askConfirm(tr(kindKey('move', ent.kind, 'Title')).replace('%1', escapeHtml(ent.path.split('/').pop())).replace('%2', where), [tr('riskLinks'), tr('riskTab')], 'moveGo'))) return;
       const r = await moveEntry(liveHandle, ent.kind, ent.path, dest);
       if (r.error) { toast(r.error); return; }
+      snapshotRekey(ent.path, (dest ? dest + '/' : '') + ent.path.split('/').pop()); // a drag is a move to another folder: the mirror follows the slug, the text stays
       await showChange([folderOf(ent.path), dest], ent.kind === 'folder' ? (dest ? dest + '/' : '') + ent.path.split('/').pop() : undefined); // both folders are listed again, so the moved pages show at their new slugs; a page on screen keeps showing
     });
     el('tree').addEventListener('dragend', function () { if (dropEl) { dropEl.classList.remove('dropping'); dropEl = null; } dragEntry = null; });

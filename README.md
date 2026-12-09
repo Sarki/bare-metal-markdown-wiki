@@ -93,8 +93,11 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   **Live render a folder…** (offered only in browsers with the
   [File System Access API](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API) —
   Chrome/Edge)
-- Pick your Markdown folder **once**; the choice is remembered (IndexedDB) and
-  reused on every later open. When the picker does open it starts in the folder
+- Pick your **wiki folder** — the one holding `index.html` — **once**; the
+  `articles/` Markdown folder under it is what gets live-rendered, and the choice
+  is remembered (IndexedDB) and reused on every later open. A folder with no
+  `articles/` inside is live-rendered as it stands, which is what a handle picked
+  before this change still means. When the picker does open it starts in the folder
   you last picked — a web page cannot preselect an arbitrary path (and the wiki
   itself can't hand the dialog its own folder), this is the closest it gets.
   It is remembered **per wiki copy** — the memory
@@ -422,11 +425,12 @@ long as the editor is open — save or cancel first.
   saved over here either.
 - A file with Windows line endings keeps them when saved.
 - Leaving the page while editing discards unsaved changes.
-- After every save, a message pops up in the middle of the screen confirming it
-  and reminding you to re-run the build: what **Save** updates is the `.md`
-  file, and wikis opened without live render read the bundled `data.js`
-  snapshot, which only changes when the build script runs — so whoever saves
-  needs to know it, every time.
+- After every save, a message pops up in the middle of the screen confirming it.
+  When the folder you picked is the wiki folder — the one holding `index.html`
+  and `articles/` — the wiki rewrites the bundled `data.js` beside it a couple of
+  seconds later, so wikis opened without live render see the edit too. When the
+  folder you picked is the Markdown folder itself, `data.js` sits out of reach and
+  the message reminds you to re-run the build instead.
 - Firefox and Safari cannot write to a folder, so they get no Edit button and
   only see the bundled `data.js` snapshot, which does not include edits until
   someone re-runs the build.
@@ -684,7 +688,8 @@ make-stress-folder.js  writes a big test folder: node make-stress-folder.js <fol
 - Live render: Chrome/Edge only; the remembered folder is per-browser and per-origin,
   and some Chrome builds on `file://` may re-ask for permission between sessions
 - Search is substring matching — plenty for a local KB
-- Bundled mode is a snapshot: new pages need a rebuild (or use live render)
+- Bundled mode is a snapshot: new pages need a rebuild (or use live render with
+  the wiki folder picked — it rewrites `data.js` after every change)
 - Bundled images are plain files: keep the `articles/` folder next to `index.html` (the wiki folder is the unit you copy or serve)
 - `file:///…` refs (images/links outside `articles/`) only load when the wiki itself is opened via `file://`; browsers block them over `http(s)`. Out-of-KB `.md` links open as raw text — KB pages must live in `articles/`
 
