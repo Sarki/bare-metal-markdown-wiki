@@ -66,7 +66,8 @@
   let wrapLines = true;         // break the long lines in the editor, or let them run past the edge; CodeMirror's lineWrapping
   let activeTag = '';
   let extensionSamples = Object.create(null);
-  let liveHandle = null;       // FileSystemDirectoryHandle, once connected
+  let liveHandle = null;       // FileSystemDirectoryHandle, once connected: the KB folder, which is articles/ under the wiki folder when there is one
+  let wikiHandle = null;       // the folder the picker was actually pointed at — the wiki copy itself, and the only handle that can reach data.js
   let folderFocus = '';        // the folder of the page or sidebar row last opened: a first walk still in flight reads it, and the path down to it, before the folders waiting their turn
   let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, openAsk = null;
   let lastAction = 0;
@@ -909,10 +910,13 @@
 
   // ---------- mode ----------
   function syncLeave() { el('leave').classList.toggle('hidden', mode !== 'live' || !!editing); } // the only click this entry could take mid-edit is one leaveLive must ignore, so it waits for the editor to close
+  function folderLabel(h) { // the badge and the load log name the folder you picked — the wiki copy — not the articles/ under it
+    const f = wikiHandle || h || liveHandle; return f ? f.name : 'folder';
+  }
   function setMode(m) {
     const e = el('mode');
     el('scanNote').textContent = '';
-    e.textContent = m === 'live' ? ('live · ' + (liveHandle ? liveHandle.name : 'folder')) : 'bundled · data.js';
+    e.textContent = m === 'live' ? ('live · ' + folderLabel()) : 'bundled · data.js';
     e.className = 'mode' + (m === 'live' ? ' live' : '');
     el('refresh').classList.toggle('hidden', m !== 'live');
     syncLeave();
@@ -1775,14 +1779,14 @@
     el('refresh').classList.add('scanning'); // the ↻ turns and changes colour for as long as this scan owns the loading slot
     const load = mine.load = { steps: [], alive: function () { return loading === mine; } };
     if (firstWalk) clearLoadLog(); else { if (rereadLoad) dropFromLoadLog(rereadLoad.steps); rereadLoad = load; }
-    if (picked) load.ask = startAsk('pick folder', shownPage, h.name);
-    const wholeLoad = logStep(firstWalk ? 'open folder' : 'reread folder', h.name, load);
+    if (picked) load.ask = startAsk('pick folder', shownPage, folderLabel(h));
+    const wholeLoad = logStep(firstWalk ? 'open folder' : 'reread folder', folderLabel(h), load);
     let outcome = 'abandoned', walked = false;
     try {
       if ((await h.queryPermission({ mode: 'read' })) !== 'granted') { outcome = 'no permission'; return false; }
       if (loading !== mine) return false; // the permission check can be a round-trip; if Bundled or another pick took over meanwhile, this walk must not even decorate the screen it no longer owns
       loadingNote();
-      const live = await loadLive(h, showProgress ? scanBadge(h.name, function () { return loading === mine; }) : null, mine.walk = {
+      const live = await loadLive(h, showProgress ? scanBadge(folderLabel(h), function () { return loading === mine; }) : null, mine.walk = {
         alive: function () { return loading === mine; },
         focus: function () { return folderFocus; },
         idleIn: now ? wholeWalk.idleIn : idleIn,
@@ -1821,6 +1825,10 @@
       ended();
     }
   }
+  async function kbUnder(h) { // the picker points at the wiki folder: its articles/ subfolder is the KB when there is one, and the folder itself when there is not — which is what a handle remembered before this change still means, data.js out of reach
+    try { return { wiki: h, kb: await h.getDirectoryHandle('articles') }; }
+    catch (e) { return { wiki: null, kb: h }; }
+  }
   async function chooseFolder() {
     if (editing) return;
     try {
@@ -1829,13 +1837,15 @@
       // given a path directly) and stays distinct per wiki
       let hid = 7; for (const ch of dirKey) hid = (Math.imul(hid, 31) + ch.charCodeAt(0)) >>> 0;
       const h = await showDirectoryPicker({ mode: 'readwrite', id: 'w' + hid.toString(36) });
+      const t = await kbUnder(h);
+      wikiHandle = t.wiki;
       extensionSamples = Object.create(null);
       scanCache = Object.create(null);
       liveStamp = '';
-      if (!await showFolder(h, true, undefined, true)) return;
-      if (liveHandle !== h) return;
+      if (!await showFolder(t.kb, true, undefined, true)) return;
+      if (liveHandle !== t.kb) return;
       closeNav();
-      await IDB.set(dirKey, h);
+      await IDB.set(dirKey, h); // the wiki folder is what gets remembered: the articles/ under it is derived again on every open
     } catch (e) { /* cancelled or permission denied */ }
   }
   function leaveLive() { // the way back out: bundled snapshot now, and this wiki forgets the folder so the next open does not quietly live-render it again
@@ -1849,7 +1859,7 @@
   function showBundled() {
     cancelForegroundRead();
     endAsk(openAsk, 'back to bundled');
-    liveHandle = null; liveDirs = []; liveListed = null; liveUnread = Object.create(null); liveStamp = ''; scanCache = Object.create(null); extensionSamples = Object.create(null); mode = 'bundled'; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
+    liveHandle = null; wikiHandle = null; liveDirs = []; liveListed = null; liveUnread = Object.create(null); liveStamp = ''; scanCache = Object.create(null); extensionSamples = Object.create(null); mode = 'bundled'; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
     loadBundled();
     buildIndex(); renderTags(); renderSidebar(); setMode('bundled');
     route(); // the live page on screen may not exist in the snapshot
@@ -2523,7 +2533,7 @@
     lastRefresh = Date.now();
     try { // the auto-restore waits for the snapshot GUI to be on screen, then showFolder owns the whole walk: spin ↻ with a note, and flip the view to live once the folder has been read
       const h = await IDB.get(dirKey);
-      if (h) await showFolder(h, true);
+      if (h) { const t = await kbUnder(h); wikiHandle = t.wiki; await showFolder(t.kb, true); } // what is stored is the wiki folder: articles/ is looked for again every time
     } catch (e) {}
   }
   document.addEventListener('DOMContentLoaded', init);
