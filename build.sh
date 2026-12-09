@@ -30,9 +30,9 @@ json_str() {
     b64="$(base64 < "$f" | tr -d '\n')"
     [ "$first" -eq 1 ] || printf ',\n'
     first=0
-    printf '  {slug:%s, mtime:%s, content:"%s"}' "$(json_str "$slug")" "$mt" "$b64"
+    printf '  {"slug":%s,"mtime":%s,"content":"%s"}' "$(json_str "$slug")" "$mt" "$b64" # quoted keys: the wiki reads data.js back to merge another writer's entries, and JSON.parse only takes quoted ones
   done < <(find "$KB" -type f -name '*.md' -print0 | sort -z)
   printf '\n];\n'
 } > "$OUT"
 
-echo "Wrote $OUT ($(grep -c 'slug:' "$OUT" 2>/dev/null || echo 0) pages)"
+echo "Wrote $OUT ($(grep -c '"slug":' "$OUT" 2>/dev/null || echo 0) pages)"

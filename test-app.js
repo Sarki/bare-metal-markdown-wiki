@@ -338,7 +338,7 @@ for (const [name, change] of [
   if (gone.length) { bad++; console.log('FAIL: after ' + name + ', the open result panel drops its hit once the folder is indexed again\n  ' + gone.join('\n  ')); }
 }
 const builtinWiki = (0, eval)('(function (window) {\n' +
-  'let RAW, TEXTRAW, IMAGES, PAGES, STEM, FILES, folderTexts, mode = "bundled", showAllText = false, sidebarSort = "title", activeTag = "", treeOpen = null, shownPage = "", landingPage = "", foldersOpen = false, sidebarOrder = "files", snapState = Object.create(null), snapSeeded = false;\n' +
+  'let RAW, TEXTRAW, IMAGES, PAGES, STEM, FILES, folderTexts, mode = "bundled", showAllText = false, sidebarSort = "title", activeTag = "", treeOpen = null, shownPage = "", landingPage = "", foldersOpen = false, sidebarOrder = "files", snapState = Object.create(null), snapKnown = Object.create(null), snapSeeded = false;\n' +
   'const els = {}; function el(id) { return els[id] = els[id] || { innerHTML: "", classList: { add() {} } }; } function markActive() {} function placeToc() {} function tr(k) { return k; } const liveDirs = [], liveListed = null, liveUnread = Object.create(null), liveHandle = null, editButton = true;\n' +
   'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null, openAsk = null;\n' + ['looseStepsMax', 'logStep', 'keepStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '\n' +
   ['b64toUtf8', 'loadBundled', 'snapshotSeed', 'escapeHtml', 'titleOf', 'parseFrontmatter', 'normalizeParts', 'resolveSlug', 'absPath', 'resolveMdPath', 'buildIndex', 'WIKI_LINK_RE', 'outLinks', 'outsideCode', 'wikiLinks',

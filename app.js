@@ -1006,11 +1006,11 @@
   // data.js is what a wiki opened without live render reads, so it has to follow the folder. The mirror
   // starts as the snapshot already on disk and only this session's changes move it: a write touches one
   // file, never the articles/ under it, which is the whole point on a share 200 people are working on.
-  let snapState = Object.create(null), snapSeeded = false, snapLast = null, snapPending = false, snapDirty = false, snapWriting = false;
+  let snapState = Object.create(null), snapKnown = Object.create(null), snapSeeded = false, snapLast = null, snapPending = false, snapDirty = false, snapWriting = false;
   function snapshotSeed() {
     if (snapSeeded) return; // once per open: leaving live mode reloads RAW from the same window.PAGES_BUNDLED, and re-seeding would put the old text back over what this session wrote
     snapSeeded = true;
-    RAW.forEach(function (p) { snapState[p.slug] = { mtime: p.mtime, src: p.src }; });
+    RAW.forEach(function (p) { snapState[p.slug] = { mtime: p.mtime, src: p.src }; snapKnown[p.slug] = true; });
   }
   function snapshotSet(slug, mtime, src) { snapState[slug] = { mtime: mtime, src: src }; queueSnapshot(); }
   function snapshotForget(slug) { // the trash took one page, or a folder and everything under it
@@ -1028,10 +1028,29 @@
     for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     return btoa(out);
   }
+  function snapshotBody(state) { // the array on its own: comparing this, and not the whole file, is what tells "nothing moved" from "the clock moved"
+    return 'window.PAGES_BUNDLED=[\n' + Object.keys(state).sort().map(function (s) {
+      return '{"slug":' + JSON.stringify(s) + ',"mtime":' + state[s].mtime + ',"content":"' + b64Utf8(state[s].src) + '"}';
+    }).join(',\n') + '\n];\n';
+  }
   function serializeSnapshot(state, builtAt) {
-    const slugs = Object.keys(state).sort();
-    return '/* written by the wiki: a snapshot of the live folder, refreshed after every change */\nwindow.PAGES_BUILT_AT=' + builtAt + ';\nwindow.PAGES_BUNDLED=[\n' +
-      slugs.map(function (s) { return '{"slug":' + JSON.stringify(s) + ',"mtime":' + state[s].mtime + ',"content":"' + b64Utf8(state[s].src) + '"}'; }).join(',\n') + '\n];\n';
+    return '/* written by the wiki: a snapshot of the live folder, refreshed after every change */\nwindow.PAGES_BUILT_AT=' + builtAt + ';\n' + snapshotBody(state);
+  }
+  function mergeSnapshots(mine, disk) { // two editors saving inside the same window: what is already on disk stays, this session's word wins per slug, and a page this session removed does not come back
+    const out = Object.create(null);
+    for (const s in disk) if (!(snapKnown[s] && mine[s] === undefined)) out[s] = disk[s];
+    for (const s in mine) out[s] = mine[s];
+    for (const s in out) snapKnown[s] = true;
+    return out;
+  }
+  async function readSnapshotFile() { // data.js as it sits on the share right now: another editor's write, or a build since this page loaded
+    try {
+      const m = /window\.PAGES_BUNDLED\s*=\s*(\[[\s\S]*\]);?\s*$/.exec(await (await (await wikiHandle.getFileHandle('data.js')).getFile()).text());
+      if (!m) return null;
+      const out = Object.create(null);
+      JSON.parse(m[1]).forEach(function (p) { if (p && p.slug) out[p.slug] = { mtime: p.mtime, src: b64toUtf8(p.content) }; });
+      return out;
+    } catch (e) { return null; } // no file yet, or one this page cannot read: the mirror stands on its own
   }
   function queueSnapshot() { // a burst of saves is one write, and the write waits for the folder to go quiet
     if (!wikiHandle) return;
@@ -1044,14 +1063,15 @@
     if (!wikiHandle || !snapDirty) return;
     if (snapWriting) return; // the write in flight re-queues at the end, so a change that arrived mid-write is not lost
     snapWriting = true; snapDirty = false;
-    const text = serializeSnapshot(snapState, Math.floor(Date.now() / 1000));
     try {
-      // shortcut: the mirror is seeded from the data.js this page loaded, so a snapshot rebuilt on disk since then is written back over — the re-read and per-slug merge closes that, next commit
-      if (text === snapLast) return; // nothing moved since the last write: no traffic on the share
+      const disk = await readSnapshotFile(); // one read of data.js, never of articles/: the merge is what keeps a colleague's save from being written back over
+      if (disk) snapState = mergeSnapshots(snapState, disk);
+      const body = snapshotBody(snapState);
+      if (body === snapLast) return; // nothing moved since the last write: no traffic on the share
       const t = Date.now();
       const w = await (await wikiHandle.getFileHandle('data.js', { create: true })).createWritable();
-      await w.write(text); await w.close();
-      snapLast = text;
+      await w.write(serializeSnapshot(snapState, Math.floor(Date.now() / 1000))); await w.close();
+      snapLast = body;
       logLine('snapshot  data.js  ' + Object.keys(snapState).length + ' pages  ' + (Date.now() - t) + ' ms');
     } catch (e) { logLine('snapshot  data.js  failed  ' + String((e && e.message) || e)); } // the folder is the source: a snapshot that will not write costs staleness and nothing else
     finally { snapWriting = false; if (snapDirty) queueSnapshot(); }
