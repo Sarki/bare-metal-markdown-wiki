@@ -1201,14 +1201,18 @@
     return /^[^\/\\:*?"<>|.][^\/\\:*?"<>|]*$/.test(n) && !n.endsWith('.');
   }
   function isNotFoundErr(e) { return ((e && e.name) + ' ' + (e && e.message)).indexOf('NotFound') !== -1; } // real API throws DOMException NotFoundError; the test stubs a plain Error
-  async function createEntry(root, page, folder, name) { // empty Name.md or a folder under folder; { error } for a bad or taken name
+  async function createEntry(root, page, folder, name) { // Name.md with the starter front matter and heading, or an empty folder under folder; { error } for a bad or taken name
     if (!validName(name)) return { error: tr('nameBad') };
     let dir = root;
     for (const part of folder ? folder.split('/') : []) dir = await dir.getDirectoryHandle(part);
     try {
       if (page) {
         try { await dir.getFileHandle(name + '.md'); return { error: tr('nameTaken') }; }
-        catch (e) { if (!isNotFoundErr(e)) throw e; await dir.getFileHandle(name + '.md', { create: true }); }
+        catch (e) { // only reached when no file answers, so the write below can never land on an existing page
+          if (!isNotFoundErr(e)) throw e;
+          const w = await (await dir.getFileHandle(name + '.md', { create: true })).createWritable();
+          await w.write('---\ntitle: ' + name + '\ntags:\n---\n\n# ' + name + '\n'); await w.close(); // the shape every article already has, so the title, the search box and the breadcrumb are right before a single word is typed; the empty tags: line waits for them
+        }
       } else {
         try { await dir.getDirectoryHandle(name); return { error: tr('nameTaken') }; }
         catch (e) { if (!isNotFoundErr(e)) throw e; await dir.getDirectoryHandle(name, { create: true }); }
@@ -2349,7 +2353,7 @@
       const a = e.target.closest('a[data-slug]');
       if (a && a.dataset.slug === shownPage) { e.preventDefault(); closeNav(); el('content').scrollTo({ top: 0, behavior: 'smooth' }); }
     });
-    el('tree').addEventListener('click', async function (e) { // live-mode sidebar buttons: + creates an empty page (then opens it) or a folder under the button's data-path, the rename button renames one in place, the trash removes one
+    el('tree').addEventListener('click', async function (e) { // live-mode sidebar buttons: + creates a page with the starter front matter and heading (then opens it) or a folder under the button's data-path, the rename button renames one in place, the trash removes one
       const n = e.target.closest('[data-new]'), d = e.target.closest('[data-del]'), m = e.target.closest('[data-ren]');
       if (!n && !d && !m) return;
       e.preventDefault(); // the folder-row buttons sit inside <summary>: the click must not toggle the folder open/closed

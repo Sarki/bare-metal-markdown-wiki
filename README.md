@@ -315,9 +315,10 @@ hide the button: the wiki still reads the live folder, it just cannot be
 edited from this copy.
 
 Beside the page list, live mode shows two small **+** buttons — one above the
-tree and one on each folder: they create an empty page or a new folder, each
-asked in a modal input for the name (the page's `.md` is added for you, and
-the new page opens once created). Names with `:` `/` `\` `*` `?`
+tree and one on each folder: they create a page or a new folder, each
+asked in a modal input for the name (the page's `.md` is added for you with
+the `title:` and `tags:` lines and the `# heading` already filled in from
+that name, and the new page opens once created). Names with `:` `/` `\` `*` `?`
 `"` `<` `>` `|`, a leading dot or a trailing dot are refused, as is any name
 already taken. Next to every page, listed text file and folder sit a small rename button (a
 text cursor in a field) and a trash button — with a mouse they are larger

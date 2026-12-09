@@ -352,8 +352,10 @@ async function main() {
     await page.locator('.modal-card input').fill('Created');
     await page.locator('.modal-card .btn--green').click();
     await page.waitForFunction(function () { return !!window.testFiles.Empty['Created.md']; });
+    assert.equal(await page.evaluate(function () { return window.testFiles.Empty['Created.md'].text; }), '---\ntitle: Created\ntags:\n---\n\n# Created\n', 'a new page must start with the title, the tags line and the heading');
     await page.waitForSelector('a[data-slug="Empty/Created"]');
     await page.waitForSelector('#editSave'); // a created page lands straight in the editor
+    assert.equal(await page.evaluate(function () { return document.querySelector('.CodeMirror').CodeMirror.getValue(); }), '---\ntitle: Created\ntags:\n---\n\n# Created\n', 'the editor must open on that starter text');
     await page.locator('#editCancel').click();
     await page.locator('[data-ren="page"][data-path="Empty/Created"]').click();
     await page.locator('.modal-card input').fill('Renamed');

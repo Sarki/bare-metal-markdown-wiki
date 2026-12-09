@@ -2107,22 +2107,23 @@ t('picking another folder mid-scan: the first scan stops writing to the badge', 
   return bad;
 });
 
-t('live mode creates empty pages and folders from the sidebar buttons: no overwrite, no path games', async function () {
+t('live mode creates a page with the starter text, and a folder: no overwrite, no path games', async function () {
   const tree = { 'Home.md': page('v1'), 'Guides': { 'Basics.md': page('b1') } }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
   const bad = [];
+  const starter = function (n) { return '---\ntitle: ' + n + '\ntags:\n---\n\n# ' + n + '\n'; };
   let r = await w.app.createEntry(f.root, true, '', 'New Page');
-  check(bad, r.ok === true && r.slug === 'New Page' && tree['New Page.md'] && textOf(tree['New Page.md']) === '', 'root page: ' + JSON.stringify(r));
+  check(bad, r.ok === true && r.slug === 'New Page' && textOf(tree['New Page.md']) === starter('New Page'), 'root page: ' + JSON.stringify(textOf(tree['New Page.md'])));
   check(bad, /already exists/.test((await w.app.createEntry(f.root, true, '', 'Home')).error || ''), 'an existing page could be overwritten');
   check(bad, /already exists/.test((await w.app.createEntry(f.root, false, '', 'Guides')).error || ''), 'an existing folder name was not refused');
   r = await w.app.createEntry(f.root, false, '', 'Sub');
   check(bad, r.ok === true && r.slug === 'Sub', 'folder: ' + JSON.stringify(r));
   r = await w.app.createEntry(f.root, true, 'Sub', 'Deep'); // into the folder that was just made
-  check(bad, r.ok === true && r.slug === 'Sub/Deep' && textOf(tree.Sub['Deep.md']) === '', 'page inside the new folder: ' + JSON.stringify(r));
+  check(bad, r.ok === true && r.slug === 'Sub/Deep' && textOf(tree.Sub['Deep.md']) === starter('Deep'), 'page inside the new folder: ' + JSON.stringify(textOf(tree.Sub['Deep.md'])));
   for (const n of ['', '.', '..', 'a/b', 'a\\b', 'a:b', 'a*b', 'x.', '"q"'])
     check(bad, /Invalid name/.test((await w.app.createEntry(f.root, true, '', n)).error || ''), 'name ' + JSON.stringify(n) + ' should be refused');
   await w.app.forceRefresh();
-  check(bad, w.app.pages['New Page'] && w.app.pages['Sub/Deep'] && w.app.pages['Sub/Deep'].content === '', 'the new pages never reached the index: ' + Object.keys(w.app.pages).join(','));
+  check(bad, w.app.pages['New Page'] && w.app.pages['Sub/Deep'], 'the new pages never reached the index: ' + Object.keys(w.app.pages).join(',')); // indexed from the last build, so the starter text only shows up once the page is read — same as before
   check(bad, w.app.dirs.indexOf('Sub') !== -1, 'the new empty folder never reached the scan: ' + w.app.dirs.join(','));
   return bad;
 });
