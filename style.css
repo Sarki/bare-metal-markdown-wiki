@@ -435,6 +435,7 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
 .tree-tools, .sidebar .modegrp { flex-shrink: 0; }
 #treeRows { flex: 1 0 68px; min-height: 68px; height: auto; border: 0; border-radius: 0; font-family: inherit; --wb-background-color: var(--bg); --wb-node-text-color: var(--text); --wb-hover-color: var(--hover); --wb-icon-outer-height: 32px; /* the widget tops its 20px icon boxes in 34px rows: labels sit 6px lower */ --wb-active-color: transparent; --wb-active-border-color: transparent; --wb-active-color-grayscale: transparent; --wb-active-border-color-grayscale: transparent; --wb-active-hover-color: transparent; --wb-active-hover-color-grayscale: transparent; /* all six active variables: the hover pair keeps the clicked-row box from repainting on scroll */ --wb-focus-border-color: var(--accent); }
 #treeRows .wb-row { border-color: transparent; }
+#treeRows .wb-row:not([aria-expanded]) .wb-expander { display: none; } /* leaves reserve no expander slot: the phantom 20px bumped file text right of the folder triangle and of the parent's label; nesting stays on the per-level wb-indent spacers */
 #treeRows .wb-row.wb-focus { outline: 1px solid var(--accent); outline-offset: -1px; }
 #treeRows .wb-title { display: inline-flex; align-items: center; vertical-align: top; min-width: 0; }
 #treeRows .wb-title > a, #treeRows .trow, #treeRows .folder-label { flex: 1; min-width: 0; }
