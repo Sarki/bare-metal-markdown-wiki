@@ -868,7 +868,8 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
 .cm-hint { position: absolute; z-index: 30; min-width: 170px; max-height: 240px; overflow: auto; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 9px; padding: 4px; font-size: 13px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); } /* link autocomplete list: lives inside the CodeMirror wrapper so the editor's own scroll carries it */
 .cm-hint div { padding: 3px 9px; border-radius: 6px; cursor: pointer; }
 .cm-hint div:hover, .cm-hint .cm-hint-sel { background: color-mix(in srgb, var(--accent) 16%, transparent); }
-.editor-bar { display: flex; gap: 8px; align-items: center; margin-top: 12px; padding: 6px 0; position: sticky; bottom: calc(0px - var(--padb, 0px)); z-index: 2; background: var(--bg); }
+/* the edge is the separation: --bg and --field are the same white in the light theme, so a bar hovering over the text area needs a border and a shadow cast upward to read as floating */
+.editor-bar { display: flex; gap: 8px; align-items: center; margin-top: 12px; padding: 6px 0; position: sticky; bottom: calc(0px - var(--padb, 0px)); z-index: 2; background: var(--bg); border-top: 1px solid var(--border-strong); box-shadow: 0 -10px 12px -10px rgba(0, 0, 0, 0.35); }
 #editSave { margin-left: auto; } /* pushes Save and Cancel to the right end, away from the Preview button — they used to sit adjacent and misclicks were real */
 #editWrap[aria-pressed="false"] { opacity: 0.45; } /* the long-line switch reads as off, and CodeMirror shows the line running past the edge instead of breaking it */
 .edit-msg { font-size: 13px; color: var(--muted); }
