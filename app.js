@@ -1053,11 +1053,16 @@
     catch (e) { return isNotFoundErr(e) ? {} : null; }
     const m = /window\.PAGES_BUNDLED\s*=\s*(\[[\s\S]*\]);?\s*$/.exec(text);
     if (!m) return null;
-    try {
-      const out = Object.create(null);
-      JSON.parse(m[1]).forEach(function (p) { if (p && p.slug) out[p.slug] = { mtime: p.mtime, src: b64toUtf8(p.content) }; });
-      return out;
-    } catch (e) { return null; } // a file in a shape this page cannot parse is not a file to write over
+    let list;
+    try { list = JSON.parse(m[1]); }
+    catch (e) { // data.js built before the wiki could read itself back: its keys were unquoted then, which JSON refuses
+      list = []; const re = /\{\s*slug\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*mtime\s*:\s*(\d+)\s*,\s*content\s*:\s*"([^"]*)"\s*\}/g; let e2;
+      while ((e2 = re.exec(m[1]))) { try { list.push({ slug: JSON.parse('"' + e2[1] + '"'), mtime: +e2[2], content: e2[3] }); } catch (e3) {} } // an entry that will not decode is left out: the next scan reads that page back from the folder
+      if (!list.length && !/^\s*\[\s*\]\s*$/.test(m[1])) return null; // entries this page cannot make sense of at all: not a file to write over
+    }
+    const out = Object.create(null);
+    list.forEach(function (p) { if (p && p.slug) out[p.slug] = { mtime: p.mtime, src: b64toUtf8(p.content) }; });
+    return out;
   }
   function queueSnapshot() { // a burst of saves is one write, and the write waits for the folder to go quiet
     if (!wikiHandle) return;

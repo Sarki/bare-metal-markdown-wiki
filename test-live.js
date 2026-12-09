@@ -861,6 +861,27 @@ test('a page changed outside the wiki reaches data.js on the next scan, even in 
   if (bad.length) throw new Error(bad.join('\n  '));
 });
 
+const oldFormat = function (list) { // the shape build.sh produced before the wiki could read data.js back: keys unquoted, values escaped the JSON way
+  return 'window.PAGES_BUNDLED=[\n' + list.map(function (p) { return '{slug:' + JSON.stringify(p[0]) + ', mtime:' + p[1] + ', content:"' + Buffer.from(p[2], 'utf8').toString('base64') + '"}'; }).join(',\n') + '\n];\n';
+};
+
+test('a data.js built before the wiki could read itself back is still understood: its pages seed the mirror and a new page reaches it', async function () {
+  const tree = { articles: { 'Home.md': page('# Home\n\nfirst') }, 'data.js': page('') };
+  const wiki = fakeFolder('wiki', tree);
+  tree['data.js'] = page(oldFormat([['Home', Math.floor(tree.articles['Home.md'].modified / 1000), '# Home\n\nfirst']]));
+  const w = makeApp({ hash: '#Home' });
+  w.env.remembered = wiki.root;
+  w.env.timers = [];
+  await w.app.boot();
+  const bad = [], flush = function () { w.env.timers.splice(0).forEach(function (work) { work(); }); };
+  const added = page('# Test\n\nadded outside the wiki'); added.modified += 5000; tree.articles['Test.md'] = added;
+  await w.app.forceRefresh(); await settle(); flush(); await settle(); flush(); await settle();
+  const held = bundledOf(textOf(tree['data.js']));
+  check(bad, held.Home && held.Home.src === '# Home\n\nfirst', 'the old-format page was lost: ' + JSON.stringify(Object.keys(held)));
+  check(bad, held.Test && held.Test.src === '# Test\n\nadded outside the wiki', 'the new page never reached data.js: ' + JSON.stringify(held));
+  if (bad.length) throw new Error(bad.join('\n  '));
+});
+
 test('a snapshot queued moments before leaving live mode is still written', async function () {
   const tree = { articles: { 'Home.md': page('h') }, 'data.js': page('') };
   const wiki = fakeFolder('wiki', tree);
