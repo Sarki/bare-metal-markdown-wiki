@@ -2184,6 +2184,11 @@
       e.preventDefault(); paint(); return true;
     });
   }
+  function settledEditorBar() { // the hairline separates a hovering bar; once the bar rests at the editor's end the line goes away
+    const bar = document.querySelector('.editor-bar');
+    const ta = document.querySelector('.EasyMDEContainer .CodeMirror') || document.querySelector('.editor > textarea');
+    if (bar) bar.classList.toggle('settled', !ta || el('content').getBoundingClientRect().bottom >= ta.getBoundingClientRect().bottom - 1);
+  }
   function makeEditor(ta, pagePath) {
     if (!window.EasyMDE) return null; // vendor/easymde.min.js missing: the plain textarea still edits
     const cm = new window.EasyMDE({
@@ -2236,7 +2241,7 @@
       ta.value = opened.text;
       editing.cm = makeEditor(ta, p.path);
       if (!editing.cm) ta.focus();
-      tocHtml = ''; placeToc(); renderSidebar(); el('backlinks').innerHTML = '';
+      tocHtml = ''; placeToc(); renderSidebar(); el('backlinks').innerHTML = ''; settledEditorBar();
     } catch (e) {}
   }
   async function saveEditor() {
@@ -2473,7 +2478,7 @@
     el('tree').addEventListener('click', tocScroll);
     el('tree').addEventListener('scroll', markTocPosition, true);
     let spyRaf = 0; // scroll-spy, rAF-throttled: one pass per frame at most
-    el('content').addEventListener('scroll', function () { if (!spyRaf) spyRaf = requestAnimationFrame(function () { spyRaf = 0; markTocPosition(); }); }, { passive: true });
+    el('content').addEventListener('scroll', function () { if (!spyRaf) spyRaf = requestAnimationFrame(function () { spyRaf = 0; markTocPosition(); settledEditorBar(); }); }, { passive: true });
     el('tree').addEventListener('click', function (e) { // clicking the current page's entry: same hash means no hashchange, so scroll the article back to the top
       const a = e.target.closest('a[data-slug]');
       if (a && a.dataset.slug === shownPage) { e.preventDefault(); closeNav(); el('content').scrollTo({ top: 0, behavior: 'smooth' }); }
