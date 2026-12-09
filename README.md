@@ -109,6 +109,10 @@ Instead of rebuilding, you can point the wiki directly at a folder on disk.
   (data.js)**, which leaves live render and forgets the folder — even
   mid-walk: a re-read in progress is abandoned and cannot put live render back
   after you left
+- In bundled mode the badge's tooltip says when `data.js` was built, so a stale
+  snapshot is visible without opening a folder. A scan also notices a page edited,
+  added or removed outside the wiki and reads it back into the snapshot — one page
+  at a time, and at most once a minute
 - The folder is **checked for changes every 5 seconds** (on a share too slow to
   finish a check in 5 s the gap grows to fit it, up to a minute, so the wiki
   stops queueing walks back to back on a drive that is already busy) and

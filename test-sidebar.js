@@ -281,7 +281,7 @@ async function main() {
       const slug = 'Folder' + String(Math.floor(i / 100)).padStart(4, '0') + '/Page' + String(i).padStart(6, '0');
       pages.push({ slug: slug, mtime: 1, content: Buffer.from((i === 0 ? '---\ntags: selected\n---\n' : '') + '# ' + slug.split('/').pop() + '\n\n## Section\n\nBody').toString('base64') });
     }
-    fs.writeFileSync(path.join(tmp, 'data.js'), 'window.PAGES_BUNDLED=' + JSON.stringify(pages) + ';window.IMAGES_BUNDLED={};');
+    fs.writeFileSync(path.join(tmp, 'data.js'), 'window.PAGES_BUILT_AT=1772600000;window.PAGES_BUNDLED=' + JSON.stringify(pages) + ';window.IMAGES_BUNDLED={};');
     const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1280, height: 800 } });
     page.setDefaultTimeout(5000);
     const errors = [];
@@ -290,6 +290,7 @@ async function main() {
     page.on('request', function (request) { if (/^https?:/.test(request.url())) remoteRequests.push(request.url()); });
     await page.goto(pathToFileURL(path.join(tmp, 'index.html')).href);
     await page.waitForSelector("#tree .wb-node-list .wb-row", { timeout: 5000 });
+    assert((await page.locator('#mode').getAttribute('title') || '').indexOf('Bundled snapshot built') === 0, 'the source badge must say when the snapshot was built');
     assert(await page.locator('.folder-label').first().evaluate(function (label) { const row = label.closest('.wb-row').getBoundingClientRect(), text = label.getBoundingClientRect(); return text.width > 0 && text.top >= row.top && text.bottom <= row.bottom; }), 'row labels must fit inside their painted row');
     assert(await page.locator("#tree .wb-node-list .wb-row").count() < 60, "a large sidebar must render only viewport rows");
     await assertExpander(page, false);

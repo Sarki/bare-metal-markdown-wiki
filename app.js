@@ -155,6 +155,7 @@
         saving: 'Saving\u2026', couldNotSave: 'Could not save: ',
         savedToast: 'Saved. Re-run the build (build.sh, or build.bat / build.ps1 on Windows) to refresh the bundled snapshot, so wikis opened without live render see this edit.',
         savedSnapshot: 'Saved. The bundled snapshot beside this wiki’s index.html refreshes itself, so wikis opened without live render see this edit.',
+        snapshotBuilt: 'Bundled snapshot built %1',
         conflictOnSave: 'Someone else saved this page while you were editing, on the same lines as you. Nothing was saved: choose what to keep above, then Save again.',
         someoneSaved: 'Someone else saved this page while you were editing.', mergeBtn: 'Merge their changes into mine', changesBtn: 'Show what changed',
         conflictsIntro: 'Your edit and theirs changed the same lines. For each place below, choose what to keep; the text box unlocks once every one is decided.',
@@ -208,6 +209,7 @@
         saving: 'Enregistrement\u2026', couldNotSave: 'Enregistrement impossible : ',
         savedToast: 'Enregistr\u00e9. Relancez le build (build.sh, ou build.bat / build.ps1 sous Windows) pour rafra\u00eechir l\u2019instantan\u00e9 embarqu\u00e9, afin que les wikis ouverts sans rendu en direct voient cette modification.',
         savedSnapshot: 'Enregistr\u00e9. L\u2019instantan\u00e9 embarqu\u00e9, \u00e0 c\u00f4t\u00e9 du index.html de ce wiki, se met \u00e0 jour tout seul : les wikis ouverts sans rendu en direct voient cette modification.',
+        snapshotBuilt: 'Instantan\u00e9 embarqu\u00e9 construit le %1',
         conflictOnSave: 'Quelqu\u2019un d\u2019autre a sauvegard\u00e9 cette page pendant votre \u00e9dition, sur les m\u00eames lignes. Rien n\u2019a \u00e9t\u00e9 sauvegard\u00e9 : choisissez quoi garder ci-dessus, puis enregistrez \u00e0 nouveau.',
         someoneSaved: 'Quelqu\u2019un d\u2019autre a sauvegard\u00e9 cette page pendant votre \u00e9dition.', mergeBtn: 'Fusionner ses changements dans les miens', changesBtn: 'Voir ce qui a chang\u00e9',
         conflictsIntro: 'Votre \u00e9dition et la sienne ont modifi\u00e9 les m\u00eames lignes. Pour chaque endroit ci-dessous, choisissez quoi garder ; la zone de texte se d\u00e9verrouille une fois tous les choix faits.',
@@ -919,6 +921,7 @@
     const e = el('mode');
     el('scanNote').textContent = '';
     e.textContent = m === 'live' ? ('live · ' + folderLabel()) : 'bundled · data.js';
+    if (m !== 'live' && builtAt) e.title = tr('snapshotBuilt').replace('%1', new Date(builtAt * 1000).toLocaleString()); // the markup's own help text stays for a snapshot with no stamp on it
     e.className = 'mode' + (m === 'live' ? ' live' : '');
     el('refresh').classList.toggle('hidden', m !== 'live');
     syncLeave();
@@ -1000,12 +1003,13 @@
     RAW = (window.PAGES_BUNDLED || []).map(function (p) { return { slug: p.slug, mtime: p.mtime, src: b64toUtf8(p.content) }; });
     BUNDLED = Object.create(null); RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; });
     IMAGES = Object.create(null); TEXTRAW = []; folderTexts = { folder: null, items: [] };
+    builtAt = window.PAGES_BUILT_AT || 0; // when data.js was made: the badge says it, so a stale snapshot is visible without opening a folder
   }
   // ---------- the bundled snapshot, kept in step with the folder ----------
   // data.js is what a wiki opened without live render reads, so it has to follow the folder. The mirror
   // belongs to the wiki folder it was seeded from and only this session's changes move it: a write touches
   // one file, never the articles/ under it, which is the whole point on a share 200 people work on.
-  let snapState = Object.create(null), snapKnown = Object.create(null), snapTrusted = false, snapLast = null, snapPending = false, snapDirty = false, snapWriting = false;
+  let snapState = Object.create(null), snapKnown = Object.create(null), snapTrusted = false, snapLast = null, snapPending = false, snapDirty = false, snapWriting = false, builtAt = 0;
   function snapshotFor() { // the mirror belongs to the wiki folder picked: starting over here is what keeps one wiki's pages out of another's data.js. Nothing is read yet — the first write reads that folder's data.js and trusts it or stops
     snapTrusted = false; snapLast = null; snapState = Object.create(null); snapKnown = Object.create(null);
   }
@@ -1064,16 +1068,17 @@
     if (snapWriting) return; // the write in flight re-queues at the end, so a change that arrived mid-write is not lost
     snapWriting = true; snapDirty = false;
     try {
+      // shortcut: the API has no exclusive create and no rename, so this read-merge-write cannot be atomic — two editors saving inside the same second can still lose one another's page, and the merge only narrows the window to one file read
       const disk = await readSnapshotFile(wikiHandle); // one read of data.js, never of articles/: the merge is what keeps a colleague's save from being written back over
       if (disk === null) { logLine('snapshot  data.js  left alone: this page cannot read it'); return; } // nothing is written over a file this page cannot make sense of
       snapTrusted = true;
       snapState = mergeSnapshots(snapState, disk);
       const body = snapshotBody(snapState);
       if (body === snapLast) return; // nothing moved since the last write: no traffic on the share
-      const t = Date.now();
+      const t = Date.now(), stamp = Math.floor(t / 1000);
       const w = await (await wikiHandle.getFileHandle('data.js', { create: true })).createWritable();
-      await w.write(serializeSnapshot(snapState, Math.floor(Date.now() / 1000))); await w.close();
-      snapLast = body;
+      await w.write(serializeSnapshot(snapState, stamp)); await w.close();
+      snapLast = body; builtAt = stamp; window.PAGES_BUILT_AT = stamp; // the badge says when the snapshot was made, and this wiki just made it
       logLine('snapshot  data.js  ' + Object.keys(snapState).length + ' pages  ' + (Date.now() - t) + ' ms');
     } catch (e) { logLine('snapshot  data.js  failed  ' + String((e && e.message) || e)); } // the folder is the source: a snapshot that will not write costs staleness and nothing else
     finally { snapWriting = false; if (snapDirty) queueSnapshot(); }
