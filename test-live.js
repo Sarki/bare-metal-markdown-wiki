@@ -7,15 +7,15 @@ require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
   'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'viewName', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'pendingForeground', 'cancelForegroundRead', 'readInFront', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'tokenWhenIdle', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'focusScan', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText', 'kbIsWikiFolder',
-  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'keepStep', 'logLine', 'clockOf', 'startAsk', 'askFor', 'endAsk', 'searchTyped', 'doSearch', 'markHits', 'snippet', 'intSetting', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger', 'kbUnder', 'folderLabel', 'snapshotSeed', 'snapshotSet', 'snapshotForget', 'snapshotRekey', 'b64Utf8', 'b64toUtf8', 'snapshotBody', 'serializeSnapshot', 'mergeSnapshots', 'readSnapshotFile', 'queueSnapshot', 'writeSnapshot'].map(grab).join('\n');
+  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'keepStep', 'logLine', 'clockOf', 'startAsk', 'askFor', 'endAsk', 'searchTyped', 'doSearch', 'markHits', 'snippet', 'intSetting', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger', 'kbUnder', 'folderLabel', 'snapshotFor', 'snapshotSet', 'snapshotForget', 'snapshotRekey', 'b64Utf8', 'b64toUtf8', 'snapshotBody', 'serializeSnapshot', 'mergeSnapshots', 'readSnapshotFile', 'queueSnapshot', 'writeSnapshot', 'reconcileSnapshot'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
   const el = env.el, location = env.location, document = env.document, window = env.window || {};
   const showDirectoryPicker = function (o) { env.pickOpts = o; return env.pick(); };
   const imgExtRe = /\\.(png|svg)$/i, wikiName = 'W', dirKey = 'dir /w/';
   const IDB = { get: async function () { return env.remembered; }, set: async function (k, v) { env.savedKey = k; env.savedHandle = v; }, del: async function () { env.forgot = true; } };
-  function loadBundled() { RAW = env.bundled || []; BUNDLED = Object.create(null); RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; }); IMAGES = {}; TEXTRAW = []; folderTexts = { folder: null, items: [] }; snapshotSeed(); } // env.bundled is the stand-in for data.js's PAGES_BUNDLED
-  let snapState = Object.create(null), snapKnown = Object.create(null), snapSeeded = false, snapLast = null, snapPending = false, snapDirty = false, snapWriting = false;
+  function loadBundled() { RAW = env.bundled || []; BUNDLED = Object.create(null); RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; }); IMAGES = {}; TEXTRAW = []; folderTexts = { folder: null, items: [] }; } // env.bundled is the stand-in for data.js's PAGES_BUNDLED
+  let snapState = Object.create(null), snapKnown = Object.create(null), snapTrusted = false, snapLast = null, snapPending = false, snapDirty = false, snapWriting = false, snapReconciling = false, snapReconciledAt = 0;
   let RAW = [], BUNDLED = Object.create(null), PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, wikiHandle = null, liveDirs = [], liveListed = null, liveUnread = {}, lastRefresh = 0, pollEvery = 5000, scanCache = {}, extensionSamples = Object.create(null), liveStamp = '', editing = null, editNext = null, wrapLines = true, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null, treeOpen = null;
   const navigator = { clipboard: { writeText: async function (text) { env.clipboard = text; } } };
   const setTimeout = function (work) { if (env.timers) env.timers.push(work); return 0; }, clearTimeout = function () {}; // no timer really runs, so the toast's 2.5s auto-hide cannot keep the test process awake; with env.timers set a test fires them itself
@@ -45,7 +45,7 @@ const factory = (0, eval)(`(function (env) {
     async start(h) { loadBundled(); applyLive(await loadLive(h)); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); return route(); }, // loadBundled first, like boot: the data.js text is what indexes live pages nobody has opened yet; route's promise resolves once the lazy read of the page on screen has landed
     async restore(h) { loadBundled(); buildIndex(); setMode('bundled'); route(); await showFolder(h); }, // the startup auto-restore path, mirror of app.js start(): snapshot GUI first, folder walk second
     loadBundled: loadBundled, searchTyped: searchTyped, showLoadLog: showLoadLog, hideLoadLog: hideLoadLog, copyLoadLog: copyLoadLog, snapshotForget: snapshotForget, snapshotSet: snapshotSet,
-    async boot() { loadBundled(); buildIndex(); setMode(mode); route(); const h = await IDB.get(dirKey); if (h) { const t = await kbUnder(h); wikiHandle = t.wiki; await showFolder(t.kb, true); } }, // mirrors app.js init: the stored handle is the wiki folder, articles/ under it is the KB
+    async boot() { loadBundled(); buildIndex(); setMode(mode); route(); const h = await IDB.get(dirKey); if (h) { const t = await kbUnder(h); wikiHandle = t.wiki; snapshotFor(); await showFolder(t.kb, true); } }, // mirrors app.js init: the stored handle is the wiki folder, articles/ under it is the KB
     forceRefresh(showProgress) { lastRefresh = 0; return refreshLive(showProgress); },
     clickFolderRow(path, isOpen) { sidebarExpanded(path, !isOpen); },
     setShowAllText(on) { showAllText = on; },
@@ -832,17 +832,33 @@ test('a page this session removed does not come back from the data.js still hold
   const wiki = fakeFolder('wiki', tree);
   tree['data.js'] = page(bundleText([['Home', 1, 'h'], ['Guide', 2, 'g']]));
   const w = makeApp({ hash: '#Home' });
-  w.env.bundled = [{ slug: 'Home', mtime: 1, src: 'h' }, { slug: 'Guide', mtime: 2, src: 'g' }];
   w.env.remembered = wiki.root;
   w.env.timers = [];
   await w.app.boot();
-  const bad = [];
-  w.app.snapshotForget('Guide');
-  w.env.timers.splice(0).forEach(function (work) { work(); });
-  await settle();
+  const bad = [], flush = function () { w.env.timers.splice(0).forEach(function (work) { work(); }); };
+  w.app.snapshotSet('Home', 1, 'h edited'); flush(); await settle(); // the first write is what reads data.js and trusts it
+  check(bad, bundledOf(textOf(tree['data.js'])).Guide, 'setup: the snapshot never took the pages data.js already held');
+  w.app.snapshotForget('Guide'); flush(); await settle();
   const held = bundledOf(textOf(tree['data.js']));
   check(bad, held.Guide === undefined, 'the removed page came back: ' + JSON.stringify(Object.keys(held)));
-  check(bad, held.Home && held.Home.src === 'h', 'the page that stayed is gone: ' + JSON.stringify(held));
+  check(bad, held.Home && held.Home.src === 'h edited', 'the page that stayed is gone: ' + JSON.stringify(held));
+  if (bad.length) throw new Error(bad.join('\n  '));
+});
+
+test('a page changed outside the wiki reaches data.js on the next scan', async function () {
+  const tree = { articles: { 'Home.md': page('# Home\n\nfirst') }, 'data.js': page('') };
+  const wiki = fakeFolder('wiki', tree);
+  tree['data.js'] = page(bundleText([['Home', Math.floor(tree.articles['Home.md'].modified / 1000), '# Home\n\nfirst']]));
+  const w = makeApp({ hash: '#Home' });
+  w.env.remembered = wiki.root;
+  w.env.timers = [];
+  await w.app.boot();
+  const bad = [], flush = function () { w.env.timers.splice(0).forEach(function (work) { work(); }); };
+  w.app.snapshotSet('Home', Math.floor(tree.articles['Home.md'].modified / 1000), '# Home\n\nfirst'); flush(); await settle(); // the first write reads data.js and trusts it
+  const edited = page('# Home\n\nedited in a text editor'); edited.modified += 5000; tree.articles['Home.md'] = edited; // a machine the wiki never saw: only the next scan can notice. The fake clock ticks by the millisecond, so the edit has to move the mtime a whole second
+  await w.app.forceRefresh(); await settle(); flush(); await settle();
+  const held = bundledOf(textOf(tree['data.js']));
+  check(bad, held.Home && held.Home.src === '# Home\n\nedited in a text editor', 'the out-of-band edit never reached data.js: ' + JSON.stringify(held));
   if (bad.length) throw new Error(bad.join('\n  '));
 });
 
