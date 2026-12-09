@@ -861,6 +861,24 @@ test('a page changed outside the wiki reaches data.js on the next scan, even in 
   if (bad.length) throw new Error(bad.join('\n  '));
 });
 
+test('a snapshot queued moments before leaving live mode is still written', async function () {
+  const tree = { articles: { 'Home.md': page('h') }, 'data.js': page('') };
+  const wiki = fakeFolder('wiki', tree);
+  tree['data.js'] = page(bundleText([['Home', Math.floor(tree.articles['Home.md'].modified / 1000), 'h']])); // a fresh snapshot: the boot scan finds no drift and writes nothing on its own
+  const w = makeApp({ hash: '#Home' });
+  w.env.remembered = wiki.root;
+  w.env.timers = [];
+  await w.app.boot();
+  const bad = [], flush = function () { w.env.timers.splice(0).forEach(function (work) { work(); }); };
+  w.app.snapshotSet('New', 1, 'starter text'); // a create, moments before leaving
+  w.app.leaveLive(); // back to bundled before the 2.5 s debounce fires: the queued write must survive the mode switch
+  flush(); await settle();
+  const held = bundledOf(textOf(tree['data.js']));
+  check(bad, held.New && held.New.src === 'starter text', 'the queued snapshot was dropped when live mode ended: ' + JSON.stringify(Object.keys(held)));
+  check(bad, held.Home && held.Home.src === 'h', 'the page that stayed is gone: ' + JSON.stringify(held));
+  if (bad.length) throw new Error(bad.join('\n  '));
+});
+
 test('the Bundled button goes back to the snapshot, never yanks the folder mid-edit, and forgets the folder', async function () {
   const tree = { 'Home.md': page('live home') }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#Home' }); w.env.bundled = [{ slug: 'Home', mtime: 1, src: 'bundled home' }];

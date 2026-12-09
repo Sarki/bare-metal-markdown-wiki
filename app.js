@@ -1069,17 +1069,18 @@
   async function writeSnapshot() {
     if (!wikiHandle || !snapDirty) return;
     if (snapWriting) return; // the write in flight re-queues at the end, so a change that arrived mid-write is not lost
+    const h = wikiHandle; // captured: leaving live mode clears wikiHandle while this write is still in flight, and the folder handle keeps working
     snapWriting = true; snapDirty = false;
     try {
       // shortcut: the API has no exclusive create and no rename, so this read-merge-write cannot be atomic — two editors saving inside the same second can still lose one another's page, and the merge only narrows the window to one file read
-      const disk = await readSnapshotFile(wikiHandle); // one read of data.js, never of articles/: the merge is what keeps a colleague's save from being written back over
+      const disk = await readSnapshotFile(h); // one read of data.js, never of articles/: the merge is what keeps a colleague's save from being written back over
       if (disk === null) { logLine('snapshot  data.js  left alone: this page cannot read it'); return; } // nothing is written over a file this page cannot make sense of
       snapTrusted = true;
       snapState = mergeSnapshots(snapState, disk);
       const body = snapshotBody(snapState);
       if (body === snapLast) return; // nothing moved since the last write: no traffic on the share
       const t = Date.now(), stamp = Math.floor(t / 1000);
-      const w = await (await wikiHandle.getFileHandle('data.js', { create: true })).createWritable();
+      const w = await (await h.getFileHandle('data.js', { create: true })).createWritable();
       await w.write(serializeSnapshot(snapState, stamp)); await w.close();
       snapLast = body; builtAt = stamp; window.PAGES_BUILT_AT = stamp; // the badge says when the snapshot was made, and this wiki just made it
       logLine('snapshot  data.js  ' + Object.keys(snapState).length + ' pages  ' + (Date.now() - t) + ' ms');
@@ -1965,6 +1966,7 @@
     showBundled();
   }
   function showBundled() {
+    if (snapDirty) writeSnapshot(); // leaving live mode must not drop a queued snapshot: the folder handle still works, and the change is in the folder whatever data.js says
     cancelForegroundRead();
     endAsk(openAsk, 'back to bundled');
     liveHandle = null; wikiHandle = null; liveDirs = []; liveListed = null; liveUnread = Object.create(null); liveStamp = ''; scanCache = Object.create(null); extensionSamples = Object.create(null); mode = 'bundled'; // the cache goes too: it is a whole KB's worth of text, and the snapshot has its own
