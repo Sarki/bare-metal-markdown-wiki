@@ -860,7 +860,7 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
   resize: vertical;
   transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
 }
-.editor > textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.editor > textarea:focus { outline: none; } /* no accent ring: the caret is the editor's focus mark; the ring stays for the search bar */
 .editor > textarea.nowrap { white-space: pre; overflow-x: auto; } /* the plain textarea's answer to the editor bar's long-line switch, for when vendor/easymde.min.js is missing */
 /* sticky: while editing a long file the Save/Cancel row follows you down the .content scroller,
    then settles at the editor's end; the background keeps text from sliding under the buttons.
@@ -1000,7 +1000,7 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
   padding: 14px 16px;
   transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
 }
-.EasyMDEContainer .CodeMirror-focused { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.EasyMDEContainer .CodeMirror-focused { outline: none; } /* no accent ring: the caret is the editor's focus mark; the ring stays for the search bar */
 .EasyMDEContainer .CodeMirror-cursor { border-left-color: var(--text); }
 .EasyMDEContainer .CodeMirror-focused .CodeMirror-selected, .EasyMDEContainer .CodeMirror-line > span > span::selection { background: var(--accent-soft); }
 .editor-toolbar {
