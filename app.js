@@ -1009,19 +1009,23 @@
   // data.js is what a wiki opened without live render reads, so it has to follow the folder. The mirror
   // belongs to the wiki folder it was seeded from and only this session's changes move it: a write touches
   // one file, never the articles/ under it, which is the whole point on a share 200 people work on.
-  let snapState = Object.create(null), snapKnown = Object.create(null), snapTrusted = false, snapLast = null, snapPending = false, snapDirty = false, snapWriting = false, builtAt = 0;
-  function snapshotFor() { // the mirror belongs to the wiki folder picked: starting over here is what keeps one wiki's pages out of another's data.js. Nothing is read yet — the first write reads that folder's data.js and trusts it or stops
-    snapTrusted = false; snapLast = null; snapState = Object.create(null); snapKnown = Object.create(null);
+  let snapState = Object.create(null), snapRemoved = Object.create(null), snapTrusted = false, snapLast = null, snapPending = false, snapDirty = false, snapWriting = false, builtAt = 0;
+  async function snapshotFor(h) { // the mirror belongs to the wiki folder picked: starting over here is what keeps one wiki's pages out of another's data.js. Seeding reads that folder's data.js once, so even a session that never saves still reconciles against what is really on the share
+    snapTrusted = false; snapLast = null; snapState = Object.create(null); snapRemoved = Object.create(null);
+    const disk = h ? await readSnapshotFile(h) : null;
+    if (disk === null) return; // unreadable: reconcile against nothing would read every page as new, and the write would refuse anyway
+    snapTrusted = true;
+    for (const s in disk) snapState[s] = disk[s];
   }
   function snapshotSet(slug, mtime, src) { snapState[slug] = { mtime: mtime, src: src }; queueSnapshot(); }
   function snapshotForget(slug) { // the trash took one page, or a folder and everything under it
     let gone = false;
-    for (const s in snapState) if (s === slug || s.indexOf(slug + '/') === 0) { delete snapState[s]; gone = true; }
+    for (const s in snapState) if (s === slug || s.indexOf(slug + '/') === 0) { delete snapState[s]; snapRemoved[s] = true; gone = true; }
     if (gone) queueSnapshot();
   }
   function snapshotRekey(from, to) { // a rename or a move changes the slug and never the text, so the mirror follows the new name; the next scan puts the new mtime right
     let moved = false;
-    for (const slug in snapState) if (slug === from || slug.indexOf(from + '/') === 0) { snapState[to + slug.slice(from.length)] = snapState[slug]; delete snapState[slug]; moved = true; }
+    for (const slug in snapState) if (slug === from || slug.indexOf(from + '/') === 0) { snapState[to + slug.slice(from.length)] = snapState[slug]; delete snapState[slug]; snapRemoved[slug] = true; moved = true; }
     if (moved) queueSnapshot();
   }
   function b64Utf8(s) { // build.sh's base64 from the browser, in chunks: one apply() over a whole file blows the stack
@@ -1037,11 +1041,10 @@
   function serializeSnapshot(state, builtAt) {
     return '/* written by the wiki: a snapshot of the live folder, refreshed after every change */\nwindow.PAGES_BUILT_AT=' + builtAt + ';\n' + snapshotBody(state);
   }
-  function mergeSnapshots(mine, disk) { // two editors saving inside the same window: what is already on disk stays, this session's word wins per slug, and a page this session removed does not come back
+  function mergeSnapshots(mine, disk) { // two editors saving inside the same window: what is already on disk stays, this session's word wins per slug, and a page removed this session — by the trash, a rename, or a scan that no longer sees it in the folder — does not come back
     const out = Object.create(null);
-    for (const s in disk) if (!(snapKnown[s] && mine[s] === undefined)) out[s] = disk[s];
+    for (const s in disk) if (!snapRemoved[s] && mine[s] === undefined) out[s] = disk[s];
     for (const s in mine) out[s] = mine[s];
-    for (const s in out) snapKnown[s] = true;
     return out;
   }
   async function readSnapshotFile(h) { // data.js as it sits on the share: {} when there is none yet, null when this page cannot read one — those are different answers and only the first is safe to write over
@@ -1089,13 +1092,13 @@
     const seen = Object.create(null), stale = [];
     RAW.forEach(function (p) { seen[p.slug] = 1; const held = snapState[p.slug]; if (!held || held.mtime !== p.mtime) stale.push(p); });
     let gone = false;
-    for (const slug in snapState) if (!seen[slug]) { delete snapState[slug]; gone = true; } // removed outside the wiki
+    for (const slug in snapState) if (!seen[slug]) { delete snapState[slug]; snapRemoved[slug] = true; gone = true; } // removed outside the wiki: the folder is the source, so the snapshot loses it too
     if (!stale.length && !gone) return; // the mirror already says what the folder says: no reads, no write
     snapReconciling = true; snapReconciledAt = Date.now();
     try {
       for (const p of stale) { // one at a time, and only the pages that actually moved: a fresh snapshot costs no reads at all
-        try { const f = await (await fileAt(liveHandle, p.path)).getFile(); snapState[p.slug] = { mtime: p.mtime, src: await f.text() }; snapKnown[p.slug] = true; }
-        catch (e) { delete snapState[p.slug]; } // unreadable: out of the snapshot rather than stale text kept in it
+        try { const f = await (await fileAt(liveHandle, p.path)).getFile(); snapState[p.slug] = { mtime: p.mtime, src: await f.text() }; }
+        catch (e) { delete snapState[p.slug]; snapRemoved[p.slug] = true; } // unreadable: out of the snapshot rather than stale text kept in it
       }
       queueSnapshot();
     } finally { snapReconciling = false; }
@@ -1943,7 +1946,7 @@
       const h = await showDirectoryPicker({ mode: 'readwrite', id: 'w' + hid.toString(36) });
       const t = await kbUnder(h);
       wikiHandle = t.wiki;
-      snapshotFor(); // the mirror starts over for the folder just picked
+      await snapshotFor(t.wiki); // the mirror starts over for the folder just picked, seeded from that folder's data.js: awaited so the first walk's reconcile already has it
       extensionSamples = Object.create(null);
       scanCache = Object.create(null);
       liveStamp = '';
@@ -2642,7 +2645,7 @@
     lastRefresh = Date.now();
     try { // the auto-restore waits for the snapshot GUI to be on screen, then showFolder owns the whole walk: spin ↻ with a note, and flip the view to live once the folder has been read
       const h = await IDB.get(dirKey);
-      if (h) { const t = await kbUnder(h); wikiHandle = t.wiki; snapshotFor(); await showFolder(t.kb, true); } // what is stored is the wiki folder: articles/ is looked for again every time
+      if (h) { const t = await kbUnder(h); wikiHandle = t.wiki; await snapshotFor(t.wiki); await showFolder(t.kb, true); } // what is stored is the wiki folder: articles/ is looked for again every time
     } catch (e) {}
   }
   document.addEventListener('DOMContentLoaded', init);

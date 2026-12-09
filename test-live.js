@@ -15,7 +15,7 @@ const factory = (0, eval)(`(function (env) {
   const imgExtRe = /\\.(png|svg)$/i, wikiName = 'W', dirKey = 'dir /w/';
   const IDB = { get: async function () { return env.remembered; }, set: async function (k, v) { env.savedKey = k; env.savedHandle = v; }, del: async function () { env.forgot = true; } };
   function loadBundled() { RAW = env.bundled || []; BUNDLED = Object.create(null); RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; }); IMAGES = {}; TEXTRAW = []; folderTexts = { folder: null, items: [] }; } // env.bundled is the stand-in for data.js's PAGES_BUNDLED
-  let snapState = Object.create(null), snapKnown = Object.create(null), snapTrusted = false, snapLast = null, snapPending = false, snapDirty = false, snapWriting = false, snapReconciling = false, snapReconciledAt = 0, builtAt = 0;
+  let snapState = Object.create(null), snapRemoved = Object.create(null), snapTrusted = false, snapLast = null, snapPending = false, snapDirty = false, snapWriting = false, snapReconciling = false, snapReconciledAt = 0, builtAt = 0;
   let RAW = [], BUNDLED = Object.create(null), PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, wikiHandle = null, liveDirs = [], liveListed = null, liveUnread = {}, lastRefresh = 0, pollEvery = 5000, scanCache = {}, extensionSamples = Object.create(null), liveStamp = '', editing = null, editNext = null, wrapLines = true, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null, treeOpen = null;
   const navigator = { clipboard: { writeText: async function (text) { env.clipboard = text; } } };
   const setTimeout = function (work) { if (env.timers) env.timers.push(work); return 0; }, clearTimeout = function () {}; // no timer really runs, so the toast's 2.5s auto-hide cannot keep the test process awake; with env.timers set a test fires them itself
@@ -45,7 +45,7 @@ const factory = (0, eval)(`(function (env) {
     async start(h) { loadBundled(); applyLive(await loadLive(h)); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); return route(); }, // loadBundled first, like boot: the data.js text is what indexes live pages nobody has opened yet; route's promise resolves once the lazy read of the page on screen has landed
     async restore(h) { loadBundled(); buildIndex(); setMode('bundled'); route(); await showFolder(h); }, // the startup auto-restore path, mirror of app.js start(): snapshot GUI first, folder walk second
     loadBundled: loadBundled, searchTyped: searchTyped, showLoadLog: showLoadLog, hideLoadLog: hideLoadLog, copyLoadLog: copyLoadLog, snapshotForget: snapshotForget, snapshotSet: snapshotSet,
-    async boot() { loadBundled(); buildIndex(); setMode(mode); route(); const h = await IDB.get(dirKey); if (h) { const t = await kbUnder(h); wikiHandle = t.wiki; snapshotFor(); await showFolder(t.kb, true); } }, // mirrors app.js init: the stored handle is the wiki folder, articles/ under it is the KB
+    async boot() { loadBundled(); buildIndex(); setMode(mode); route(); const h = await IDB.get(dirKey); if (h) { const t = await kbUnder(h); wikiHandle = t.wiki; await snapshotFor(t.wiki); await showFolder(t.kb, true); } }, // mirrors app.js init: the stored handle is the wiki folder, articles/ under it is the KB
     forceRefresh(showProgress) { lastRefresh = 0; return refreshLive(showProgress); },
     clickFolderRow(path, isOpen) { sidebarExpanded(path, !isOpen); },
     setShowAllText(on) { showAllText = on; },
@@ -811,16 +811,16 @@ const bundledOf = function (text) {
 test('a save merges into the data.js another writer changed instead of writing its own mirror over it', async function () {
   const tree = { articles: { 'Home.md': page('# Home\n\nold text') }, 'data.js': page('') };
   const wiki = fakeFolder('wiki', tree);
-  tree['data.js'] = page(bundleText([['Home', 1, '# Home\n\nold text'], ['Guide', 7, '# Guide\n\nwritten by someone else']])); // a colleague saved after this page loaded its snapshot
   const w = makeApp({ hash: '#Home' });
-  w.env.bundled = [{ slug: 'Home', mtime: 1, src: '# Home\n\nold text' }]; // what data.js held when this wiki was opened
   w.env.remembered = wiki.root;
   w.env.timers = [];
   await w.app.boot();
-  const bad = [];
+  const bad = [], flush = function () { w.env.timers.splice(0).forEach(function (work) { work(); }); };
+  // a colleague's wiki saves between my scan and my write: their page is in the folder and in data.js, and my scan has not run since
+  tree.articles['Guide.md'] = page('# Guide\n\nwritten by someone else');
+  tree['data.js'] = page(bundleText([['Home', Math.floor(tree.articles['Home.md'].modified / 1000), '# Home\n\nold text'], ['Guide', Math.floor(tree.articles['Guide.md'].modified / 1000), '# Guide\n\nwritten by someone else']]));
   await w.app.openEditor(); w.editor().value = '# Home\n\nmy edit'; await w.app.saveEditor();
-  w.env.timers.splice(0).forEach(function (work) { work(); });
-  await settle();
+  flush(); await settle();
   const held = bundledOf(textOf(tree['data.js']));
   check(bad, held.Guide && held.Guide.src === '# Guide\n\nwritten by someone else', 'the colleague page was written over: ' + JSON.stringify(Object.keys(held)));
   check(bad, held.Home && held.Home.src === '# Home\n\nmy edit', 'my edit did not land: ' + JSON.stringify(held.Home));
@@ -845,18 +845,17 @@ test('a page this session removed does not come back from the data.js still hold
   if (bad.length) throw new Error(bad.join('\n  '));
 });
 
-test('a page changed outside the wiki reaches data.js on the next scan', async function () {
+test('a page changed outside the wiki reaches data.js on the next scan, even in a session that never saves', async function () {
   const tree = { articles: { 'Home.md': page('# Home\n\nfirst') }, 'data.js': page('') };
   const wiki = fakeFolder('wiki', tree);
-  tree['data.js'] = page(bundleText([['Home', Math.floor(tree.articles['Home.md'].modified / 1000), '# Home\n\nfirst']]));
+  tree['data.js'] = page(bundleText([['Home', Math.floor(tree.articles['Home.md'].modified / 1000), '# Home\n\nfirst']])); // a fresh snapshot: picking the folder seeds the mirror from it
   const w = makeApp({ hash: '#Home' });
   w.env.remembered = wiki.root;
   w.env.timers = [];
   await w.app.boot();
   const bad = [], flush = function () { w.env.timers.splice(0).forEach(function (work) { work(); }); };
-  w.app.snapshotSet('Home', Math.floor(tree.articles['Home.md'].modified / 1000), '# Home\n\nfirst'); flush(); await settle(); // the first write reads data.js and trusts it
   const edited = page('# Home\n\nedited in a text editor'); edited.modified += 5000; tree.articles['Home.md'] = edited; // a machine the wiki never saw: only the next scan can notice. The fake clock ticks by the millisecond, so the edit has to move the mtime a whole second
-  await w.app.forceRefresh(); await settle(); flush(); await settle();
+  await w.app.forceRefresh(); await settle(); flush(); await settle(); flush(); await settle();
   const held = bundledOf(textOf(tree['data.js']));
   check(bad, held.Home && held.Home.src === '# Home\n\nedited in a text editor', 'the out-of-band edit never reached data.js: ' + JSON.stringify(held));
   if (bad.length) throw new Error(bad.join('\n  '));
