@@ -1,5 +1,6 @@
 /* ══════════════ STYLE TWEAKS (edit me) ══════════════
-   Yours, like config.js: a wiki upgrade replaces style.css, never this file.
+   Ships as user.css.example: copy it to user.css and that copy is yours —
+   git ignores it and a wiki upgrade replaces style.css, never this file.
    Loaded after style.css, so anything here wins. The colors and sizes below
    are the app's CSS variables — override only what you want to change. */
 

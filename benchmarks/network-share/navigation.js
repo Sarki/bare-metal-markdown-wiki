@@ -114,14 +114,15 @@ async function main() {
       const requested = new URL(route.request().url()).pathname.slice('/wiki/'.length);
       const file = path.resolve(root, requested);
       assert(file.startsWith(root + path.sep));
+      const src = fs.existsSync(file) ? file : file + '.example'; // a fresh clone has the .example templates, not the real config.js/user.css
       if (requested === 'index.html') {
         const setup = '<script>window.showDirectoryPicker=async function(){return (await parent.benchmarkRoot.getDirectoryHandle(' + JSON.stringify(path.basename(created)) + ')).getDirectoryHandle(' + JSON.stringify(activeFixture) + ');};</script>';
         return route.fulfill({ contentType: 'text/html', body: fs.readFileSync(file, 'utf8').replace('<head>', '<head>' + setup) });
       }
       if (requested === 'app.js') return route.fulfill({ contentType: 'text/javascript', body: trialSource(activeVariant) });
-      if (requested === 'config.js') return route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(file, 'utf8') + '\nwindow.WIKI.foldersOpen=true;' });
+      if (requested === 'config.js') return route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(src, 'utf8') + '\nwindow.WIKI.foldersOpen=true;' });
       const type = file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'application/octet-stream';
-      await route.fulfill({ contentType: type, body: fs.readFileSync(file) });
+      await route.fulfill({ contentType: type, body: fs.readFileSync(src) });
     });
     netem('100ms');
     for (let round = 0; round < 3; round++) {

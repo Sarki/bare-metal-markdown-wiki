@@ -5,8 +5,10 @@ This is a wiki that runs entirely in your browser, on a folder of plain Markdown
 **No server. No runtime. No build dependencies. No network.** 
 
 The site is one static HTML frame (`index.html` + `app.js`) that reads `.md` files and renders
-them on the fly. Clone it, open `index.html`, done — it works offline, and it
-works from a plain `file://` double-click.
+them on the fly. Clone it, copy `config.js.example` to `config.js` and
+`user.css.example` to `user.css` — those copies are yours, git ignores them,
+no upgrade replaces them — then open `index.html`, done: it works offline,
+and it works from a plain `file://` double-click.
 
 ![Screenshot](Screenshot.png)
 
@@ -444,7 +446,9 @@ long as the editor is open — save or cancel first.
 
 ## Settings
 
-Local-first means settings live in the file, not in the UI. Edit `config.js`:
+Local-first means settings live in the file, not in the UI. The repo ships
+`config.js.example`; copy it to `config.js` — that copy is yours and no upgrade
+touches it — then edit it:
 
 ```javascript
 window.WIKI = {
@@ -506,10 +510,12 @@ snippets) are not translated — your articles are already in your language.
 
 ## Upgrading the wiki code
 
-`config.js`, `user.css` and `articles/` are yours; everything else is the app.
-Drop the new version on top of the folder (index.html, style.css, app.js,
-build.sh/bat/ps1, vendor/), keep those three, then re-run the build. Style tweaks
-go in `user.css`, which loads after `style.css` — override the `--bg`/`--accent`
+Your `config.js`, `user.css` and `articles/` are yours; everything else is the
+app. The repo ships the first two as `config.js.example` and `user.css.example`:
+copy them once, and from then on git ignores them and dropping a new version on
+top of the folder (index.html, style.css, app.js, build.sh/bat/ps1, vendor/)
+never replaces them. Then re-run the build. Style tweaks go in `user.css`,
+which loads after `style.css` — override the `--bg`/`--accent`
 etc. variables or any selector there instead of editing `style.css` (the edit box
 is `.EasyMDEContainer .CodeMirror`, the toolbar `.editor-toolbar`).
 
@@ -669,8 +675,8 @@ folder ──File System Access API──────┘
 ```
 index.html        the frame (layout + UI chrome, no logic)
 style.css         styling
-user.css          your style tweaks (loaded after style.css) — survives upgrades
-config.js         your settings — survives upgrades
+user.css.example  template for your style tweaks — copy to user.css (yours, survives upgrades)
+config.js.example template for your settings — copy to config.js (yours, survives upgrades)
 app.js            all logic: loaders, renderer, search, navigation
 data.js           generated snapshot of articles/ (rebuild, don't edit)
 build.sh          offline rebuild — bash

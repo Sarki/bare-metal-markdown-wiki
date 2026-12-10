@@ -9,7 +9,8 @@ const out = path.resolve(process.argv[2] || path.join(root, 'index-all.html'));
 const FONTS = { woff2: { type: 'font/woff2', format: 'woff2' }, woff: { type: 'font/woff', format: 'woff' }, ttf: { type: 'font/ttf', format: 'truetype' } };
 
 function source(file, closingTag) {
-  const text = fs.readFileSync(path.join(root, file), 'utf8');
+  const p = path.join(root, file); // config.js/user.css ship as .example: a fresh clone has no real file, so the bundle falls back to the example
+  const text = fs.readFileSync(fs.existsSync(p) ? p : p + '.example', 'utf8');
   if (text.toLowerCase().includes(closingTag)) throw new Error(file + ' contains ' + closingTag + ', so it cannot be inlined');
   return text;
 }

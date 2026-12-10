@@ -6,6 +6,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
+const repoFile = f => { const p = path.join(__dirname, f); return fs.existsSync(p) ? p : p + '.example'; }; // config.js/user.css ship as .example templates; the real ones are the user's
 
 function installFolder() {
   let modified = Date.now();
@@ -240,7 +241,7 @@ const regressionChecks = [
 async function runRegressionChecks(browser, tmp) {
   function site(name, pages) {
     const dir = path.join(tmp, name); fs.mkdirSync(dir);
-    for (const file of ['index.html', 'app.js', 'config.js', 'style.css', 'user.css']) fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
+    for (const file of ['index.html', 'app.js', 'config.js', 'style.css', 'user.css']) fs.copyFileSync(repoFile(file), path.join(dir, file));
     fs.appendFileSync(path.join(dir, 'config.js'), '\nWIKI.tocSide="left";WIKI.foldersOpen=false;');
     fs.symlinkSync(path.join(__dirname, 'vendor'), path.join(dir, 'vendor'), 'dir');
     fs.writeFileSync(path.join(dir, 'data.js'), 'window.PAGES_BUNDLED=' + JSON.stringify(pages.map(function (p) { return { slug: p[0], mtime: 1, content: Buffer.from(p[1]).toString('base64') }; })) + ';window.IMAGES_BUNDLED={};');
@@ -273,7 +274,7 @@ async function main() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wiki-sidebar-'));
   const browser = await chromium.launch({ args: ['--allow-file-access-from-files'] });
   try {
-    for (const file of ['index.html', 'app.js', 'config.js', 'style.css', 'user.css']) fs.copyFileSync(path.join(__dirname, file), path.join(tmp, file));
+    for (const file of ['index.html', 'app.js', 'config.js', 'style.css', 'user.css']) fs.copyFileSync(repoFile(file), path.join(tmp, file));
     fs.appendFileSync(path.join(tmp, 'config.js'), '\nWIKI.tocSide="left";WIKI.foldersOpen=false;');
     fs.symlinkSync(path.join(__dirname, 'vendor'), path.join(tmp, 'vendor'), 'dir');
     const pages = [];

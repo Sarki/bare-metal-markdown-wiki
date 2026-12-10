@@ -9,6 +9,7 @@ const { chromium } = require('playwright');
 async function main() {
   const root = path.join(__dirname, '..');
   const baseline = '50427d2b2266e2dd218517183a81bbdaffe1350e';
+  const repoFile = f => { const p = path.join(root, f); return fs.existsSync(p) ? p : p + '.example'; }; // config.js/user.css ship as .example templates; the real ones are the user's
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wiki-integration-benchmark-'));
   const browser = await chromium.launch({ args: ['--allow-file-access-from-files'] });
   const results = [];
@@ -16,7 +17,7 @@ async function main() {
     for (const variant of ['baseline', 'integrated']) {
       const folder = path.join(tmp, variant); fs.mkdirSync(folder);
       for (const name of ['index.html', 'app.js', 'style.css', 'config.js', 'user.css']) {
-        const content = variant === 'baseline' && ['index.html', 'app.js', 'style.css'].includes(name) ? execFileSync('git', ['show', baseline + ':' + name], { cwd: root }) : fs.readFileSync(path.join(root, name));
+        const content = variant === 'baseline' && ['index.html', 'app.js', 'style.css'].includes(name) ? execFileSync('git', ['show', baseline + ':' + name], { cwd: root }) : fs.readFileSync(repoFile(name));
         fs.writeFileSync(path.join(folder, name), content);
       }
       fs.appendFileSync(path.join(folder, 'config.js'), '\nWIKI.tocSide="left";WIKI.foldersOpen=false;');

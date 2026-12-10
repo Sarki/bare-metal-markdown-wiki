@@ -108,7 +108,7 @@ async function main() {
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
     await page.addScriptTag({ path: path.join(__dirname, '../../vendor/istextorbinary.min.js') });
     const extracted = ['extRe', 'isTextSample', 'textExtRe', 'binaryExtRe'].map(grab).join('\n');
-    const config = fs.readFileSync(path.join(__dirname, '../../config.js'), 'utf8');
+    const cfgPath = path.join(__dirname, '../../config.js'); const config = fs.readFileSync(fs.existsSync(cfgPath) ? cfgPath : cfgPath + '.example', 'utf8'); // the real config.js is the user's; a fresh clone only has the .example
     await page.addScriptTag({ content: config + '\n' + extracted + '\nconst imgExtRe = extRe(WIKI.imageExts); window.ours = isTextSample;' });
     await page.locator('input').setInputFiles(files.map(file => path.join(tmp, file.name)));
     const metadata = files.map(({ bytes, ...file }) => ({ ...file, size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex') }));

@@ -10,7 +10,8 @@ const { gunzipSync } = require('zlib');
 async function test() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bundle-'));
   const out = path.join(tmp, 'index-all.html');
-  const read = f => fs.readFileSync(path.join(__dirname, f), 'utf8');
+  const repoFile = f => { const p = path.join(__dirname, f); return fs.existsSync(p) ? p : p + '.example'; }; // the real config.js/user.css are the user's; a fresh clone only has the .example
+  const read = f => fs.readFileSync(repoFile(f), 'utf8');
   const sources = ['index.html', 'app.js', 'config.js', 'style.css', 'user.css'];
   const before = sources.map(read);
   execFileSync(process.execPath, [path.join(__dirname, 'bundle.js'), out], { stdio: 'inherit' });

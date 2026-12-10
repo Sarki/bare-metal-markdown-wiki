@@ -1,7 +1,8 @@
 /* ══════════════ SETTINGS (edit me) ══════════════
    Local-first: your settings live here, in this file — not in the UI.
-   This file and articles/ are YOURS: a wiki upgrade replaces everything
-   else, so keep these and nothing is lost. Missing keys fall back to the
+   This file ships as config.js.example: copy it to config.js and that copy
+   is yours — git ignores it and a wiki upgrade never replaces it, so your
+   changes survive. articles/ is yours too. Missing keys fall back to the
    app's built-in defaults, so an old config still works with a new version.
 
    maxResults  : maximum number of search results to display
