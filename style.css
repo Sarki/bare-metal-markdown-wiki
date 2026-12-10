@@ -520,7 +520,7 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
 
 /* ── 4. Article content ──────────────────────────────────── */
 
-.content { --padt: 28px; --padb: 80px; padding: var(--padt) 32px var(--padb); overflow: auto; }
+.content { --padt: 28px; --padb: 24px; padding: var(--padt) 32px var(--padb); overflow: auto; }
 .main-col { min-width: 0; }
 .page { max-width: var(--page-w, 860px); margin: 0 auto; } /* width set from the pageWidth setting */
 
@@ -879,7 +879,7 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
 .editor-bar { display: flex; gap: 8px; align-items: center; margin-top: 12px; padding: 6px 0; position: sticky; bottom: calc(0px - var(--padb, 0px)); z-index: 2; background: var(--bg); border-top: 1px solid var(--border-strong); }
 .editor-bar.settled { border-top-color: transparent; } /* at rest below the editor the line has nothing to separate */
 #editSave { margin-left: auto; } /* pushes Save and Cancel to the right end, away from the Preview button — they used to sit adjacent and misclicks were real */
-#editWrap[aria-pressed="false"] { opacity: 0.45; } /* the long-line switch reads as off, and CodeMirror shows the line running past the edge instead of breaking it */
+#editWrap[aria-pressed="false"], #editLineNums[aria-pressed="false"] { opacity: 0.45; } /* the switches read as off when off; the wrap one also shows CodeMirror's line running past the edge instead of breaking it */
 .edit-msg { font-size: 13px; color: var(--muted); }
 .edit-preview {
   position: fixed; /* modal over everything: covers the topbar, the draft floats where the page was */
