@@ -64,6 +64,7 @@
   const heavyTextBytes = 1000000;
   let sidebarSort = 'title';
   let wrapLines = true;         // break the long lines in the editor, or let them run past the edge; CodeMirror's lineWrapping
+  let lineNums = false;         // show the gutter with the line numbers; CodeMirror's lineNumbers
   let activeTag = '';
   let extensionSamples = Object.create(null);
   let liveHandle = null;       // FileSystemDirectoryHandle, once connected: the KB folder, which is articles/ under the wiki folder when there is one
@@ -151,7 +152,7 @@
         pageCut: 'This page is %1 bytes; only the first %2 are shown, and it cannot be edited here.', pageTooBig: 'This page is now over %1 bytes and cannot be edited here.',
         utf8Note: 'This page is not saved as UTF-8 text, so saving it here would damage its special characters. Convert it to UTF-8 in a text editor first.',
         notUtf8Error: 'someone saved this page in a format other than UTF-8 text, so saving here would damage its special characters. Your text is still in the box; convert the file to UTF-8 in a text editor, then save again.',
-        preview: 'Preview', save: 'Save', cancel: 'Cancel', previewHint: 'Click outside or press Esc to close.', wrapLines: 'Break the long lines in the editor',
+        preview: 'Preview', save: 'Save', cancel: 'Cancel', previewHint: 'Click outside or press Esc to close.', wrapLines: 'Break the long lines in the editor', lineNums: 'Line numbers in the editor',
         saving: 'Saving\u2026', couldNotSave: 'Could not save: ',
         savedToast: 'Saved. Re-run the build (build.sh, or build.bat / build.ps1 on Windows) to refresh the bundled snapshot, so wikis opened without live render see this edit.',
         savedSnapshot: 'Saved. The bundled snapshot beside this wiki’s index.html refreshes itself, so wikis opened without live render see this edit.',
@@ -205,7 +206,7 @@
         pageCut: 'Cette page fait %1 octets ; seuls les %2 premiers sont affich\u00e9s, et elle ne peut pas \u00eatre modifi\u00e9e ici.', pageTooBig: 'Cette page d\u00e9passe maintenant %1 octets et ne peut pas \u00eatre modifi\u00e9e ici.',
         utf8Note: 'Cette page n\u2019est pas encod\u00e9e en UTF-8 : la sauvegarder ici ab\u00eemerait ses caract\u00e8res sp\u00e9ciaux. Convertissez-la d\u2019abord en UTF-8 dans un \u00e9diteur de texte.',
         notUtf8Error: 'quelqu\u2019un a sauvegard\u00e9 cette page dans un format autre que du texte UTF-8 : la sauvegarder ici ab\u00eemerait ses caract\u00e8res sp\u00e9ciaux. Votre texte est toujours dans la zone de saisie ; convertissez le fichier en UTF-8 dans un \u00e9diteur de texte, puis enregistrez \u00e0 nouveau.',
-        preview: 'Aper\u00e7u', save: 'Enregistrer', cancel: 'Annuler', previewHint: 'Cliquez hors de l\u2019aper\u00e7u ou appuyez sur \u00c9chap pour fermer.', wrapLines: 'Casser les lignes longues dans l\u2019\u00e9diteur',
+        preview: 'Aper\u00e7u', save: 'Enregistrer', cancel: 'Annuler', previewHint: 'Cliquez hors de l\u2019aper\u00e7u ou appuyez sur \u00c9chap pour fermer.', wrapLines: 'Casser les lignes longues dans l\u2019\u00e9diteur', lineNums: 'Num\u00e9ros de ligne dans l\u2019\u00e9diteur',
         saving: 'Enregistrement\u2026', couldNotSave: 'Enregistrement impossible : ',
         savedToast: 'Enregistr\u00e9. Relancez le build (build.sh, ou build.bat / build.ps1 sous Windows) pour rafra\u00eechir l\u2019instantan\u00e9 embarqu\u00e9, afin que les wikis ouverts sans rendu en direct voient cette modification.',
         savedSnapshot: 'Enregistr\u00e9. L\u2019instantan\u00e9 embarqu\u00e9, \u00e0 c\u00f4t\u00e9 du index.html de ce wiki, se met \u00e0 jour tout seul : les wikis ouverts sans rendu en direct voient cette modification.',
@@ -2198,6 +2199,7 @@
         { name: 'wiki-break', title: '', action: function () {} }].concat(wikiButtons()) // the invisible break: the wiki buttons always start on their own row, so they never get cut in half by the wrap (and no separator dangles at the row end)
     });
     translateToolbar(cm);
+    if (cm.codemirror) cm.codemirror.setOption('lineNumbers', lineNums); // the gutter opens in the state the button remembers, not the vendor default
     if (cm.codemirror && cm.codemirror.on) attachLinkHint(cm.codemirror, pagePath); // needs the real CodeMirror event API; a fallback editor just has no completion
     return cm;
   }
@@ -2231,8 +2233,9 @@
       const page = el('page');
       page.innerHTML = crumbHtml(slug + '.md') + '<div class="editor"><div id="editAlert" class="edit-alert"></div><div id="editConflicts" class="edit-conflicts"></div>' +
         '<textarea id="editText" spellcheck="false"' + (wrapLines ? '' : ' class="nowrap"') + '></textarea>' +
-        '<div class="editor-bar"><button id="editPreview" class="btn" type="button" data-edit="preview"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" stroke="currentColor" stroke-width="1.5" fill="none"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/></svg>' + tr('preview') + '</button>' +
+        '<div class="editor-bar"><button id="editPreview" class="btn btn--blue" type="button" data-edit="preview"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" stroke="currentColor" stroke-width="1.5" fill="none"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/></svg>' + tr('preview') + '</button>' +
         '<button id="editWrap" class="btn icon-btn" type="button" data-edit="wrap" title="' + tr('wrapLines') + '" aria-label="' + tr('wrapLines') + '" aria-pressed="' + wrapLines + '"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 4.5h10a2.5 2.5 0 0 1 0 5H7M9 7.5 7 9.5l2 2M2.5 9.5h2" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
+        '<button id="editLineNums" class="btn icon-btn" type="button" data-edit="linenums" title="' + tr('lineNums') + '" aria-label="' + tr('lineNums') + '" aria-pressed="' + lineNums + '"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6.5 3v10M2.5 5.5h2M2.5 8h2M2.5 10.5h2" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg></button>' +
         '<button id="editSave" class="btn btn--green" type="button" data-edit="save"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 3h8l2.5 2.5V13H3z" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/><path d="M5.5 3v3.5h5V3M5.5 13V9.5h5V13" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/></svg>' + tr('save') + '</button>' +
         '<button id="editCancel" class="btn btn--red" type="button" data-edit="cancel"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>' + tr('cancel') + '</button>' +
         '<span id="editMsg" class="edit-msg"></span></div>' +
@@ -2240,6 +2243,7 @@
       const ta = el('editText');
       ta.value = opened.text;
       editing.cm = makeEditor(ta, p.path);
+      el('editLineNums').disabled = !editing.cm; // the plain textarea has no gutter to show
       if (!editing.cm) ta.focus();
       tocHtml = ''; placeToc(); renderSidebar(); el('backlinks').innerHTML = ''; settledEditorBar();
     } catch (e) {}
@@ -2380,6 +2384,13 @@
     el('editWrap').setAttribute('aria-pressed', String(wrapLines));
   }
 
+  function toggleLineNums() { // the same switch pattern as toggleWrap: CodeMirror's own gutter, remembered like the other editor habits; the plain textarea fallback has no gutter, so the button is disabled there
+    lineNums = !lineNums;
+    try { localStorage.setItem('editor-line-nums', lineNums ? '1' : '0'); } catch (e) {} // blocked storage: the choice stands for this session only
+    if (editing && editing.cm) editing.cm.codemirror.setOption('lineNumbers', lineNums);
+    el('editLineNums').setAttribute('aria-pressed', String(lineNums));
+  }
+
   // ---------- init ----------
   async function init() {
     document.documentElement.setAttribute('lang', tr('langCode')); // <html lang> follows the interface language tr() picked
@@ -2446,7 +2457,7 @@
       const ed = e.target.closest('[data-edit]');
       if (ed) {
         if (ed.dataset.edit === 'pick') pickConflict(Number(ed.dataset.k), ed.dataset.side);
-        else ({ open: openEditor, save: saveEditor, cancel: cancelEditor, merge: mergeIncoming, changes: showChanges, preview: previewEditor, wrap: toggleWrap })[ed.dataset.edit]();
+        else ({ open: openEditor, save: saveEditor, cancel: cancelEditor, merge: mergeIncoming, changes: showChanges, preview: previewEditor, wrap: toggleWrap, linenums: toggleLineNums })[ed.dataset.edit]();
         return;
       }
       const fa = e.target.closest('a.file-link');
@@ -2610,7 +2621,7 @@
       window.addEventListener('pointerup', up);
     });
 
-    try { const saved = localStorage.getItem('sidebar-sort'); if (Object.keys(sidebarOrderSpecs()).indexOf(saved) !== -1) sidebarSort = saved; showAllText = localStorage.getItem('all-text') === '1'; wrapLines = localStorage.getItem('editor-wrap') !== '0'; } catch (e) {}
+    try { const saved = localStorage.getItem('sidebar-sort'); if (Object.keys(sidebarOrderSpecs()).indexOf(saved) !== -1) sidebarSort = saved; showAllText = localStorage.getItem('all-text') === '1'; wrapLines = localStorage.getItem('editor-wrap') !== '0'; lineNums = localStorage.getItem('editor-line-nums') === '1'; } catch (e) {}
     el('allText').checked = showAllText;
     loadBundled(); // the snapshot first: it is what the screen shows while a folder is being read
     el('mode').addEventListener('click', function () {

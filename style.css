@@ -1011,6 +1011,8 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
 }
 .EasyMDEContainer .CodeMirror-focused { outline: none; } /* no accent ring: the caret is the editor's focus mark; the ring stays for the search bar */
 .EasyMDEContainer .CodeMirror-cursor { border-left-color: var(--text); }
+#page .EasyMDEContainer .CodeMirror-gutters { background: var(--field); border-right: 1px solid var(--border); } /* the gutter is part of the field, not a card: same background as the text area, both themes */
+#page .EasyMDEContainer .CodeMirror-linenumber { color: var(--muted); }
 .EasyMDEContainer .CodeMirror-focused .CodeMirror-selected, .EasyMDEContainer .CodeMirror-line > span > span::selection { background: var(--accent-soft); }
 .editor-toolbar {
   background: var(--panel);
