@@ -1,4 +1,5 @@
 @echo off
-REM Offline snapshot of articles\ -> data.js. No network, no server. Runs build.ps1.
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0build.ps1"
+REM Offline snapshot of articles\ -> data.js. No network, no server. Runs build.js through cscript.
+cd /d "%~dp0"
+cscript //nologo //E:jscript build.js
 exit /b %errorlevel%

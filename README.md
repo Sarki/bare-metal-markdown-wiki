@@ -77,8 +77,7 @@ A small sample knowledge base in `articles/` demonstrates every feature.
 
    ```bash
    ./build.sh          # Linux/macOS — pure bash, offline
-   build.bat           # Windows — double-click, offline
-   ./build.ps1         # PowerShell (Windows, or pwsh anywhere) — offline
+   build.bat           # Windows — double-click, offline (build.js through cscript)
    ```
 
 3. Reopen `index.html` (or just refresh — the snapshot is read at load)
@@ -513,7 +512,7 @@ snippets) are not translated — your articles are already in your language.
 Your `config.js`, `user.css` and `articles/` are yours; everything else is the
 app. The repo ships the first two as `config.js.example` and `user.css.example`:
 copy them once, and from then on git ignores them and dropping a new version on
-top of the folder (index.html, style.css, app.js, build.sh/bat/ps1, vendor/)
+top of the folder (index.html, style.css, app.js, build.sh/bat, vendor/)
 never replaces them. Then re-run the build. Style tweaks go in `user.css`,
 which loads after `style.css` — override the `--bg`/`--accent`
 etc. variables or any selector there instead of editing `style.css` (the edit box
@@ -680,8 +679,8 @@ config.js.example template for your settings — copy to config.js (yours, survi
 app.js            all logic: loaders, renderer, search, navigation
 data.js           generated snapshot of articles/ (rebuild, don't edit)
 build.sh          offline rebuild — bash
-build.bat         offline rebuild — Windows (runs build.ps1)
-build.ps1         offline rebuild — PowerShell
+build.bat         offline rebuild — Windows (runs build.js through cscript)
+build.js          the same rebuild as WSH JScript — what build.bat feeds cscript, not node
 articles/         the knowledge base (sample pages included)
 vendor/           markdown-it, mdit-extras, highlight.js, KaTeX (+fonts), mermaid, EasyMDE, Wunderbaum
 test-render.js    smoke test: node test-render.js (run after upgrading vendor/)
