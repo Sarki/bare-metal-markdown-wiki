@@ -694,6 +694,9 @@ make-stress-folder.js  writes a big test folder: node make-stress-folder.js <fol
 
 ## Limitations
 
+The quick list; the full picture — what it is for, the hard lines, and when to
+pick something else — in [LIMITS.md](LIMITS.md).
+
 - Live render: Chrome/Edge only; the remembered folder is per-browser and per-origin,
   and some Chrome builds on `file://` may re-ask for permission between sessions
 - Search is substring matching — plenty for a local KB
