@@ -154,6 +154,7 @@
         notUtf8Error: 'someone saved this page in a format other than UTF-8 text, so saving here would damage its special characters. Your text is still in the box; convert the file to UTF-8 in a text editor, then save again.',
         preview: 'Preview', save: 'Save', cancel: 'Cancel', previewHint: 'Click outside or press Esc to close.', wrapLines: 'Break the long lines in the editor', lineNums: 'Line numbers in the editor',
         dropZone: 'drag and drop or paste files here: images land in img/ beside the page, everything else in attachments/',
+        depositBusy: 'writing %1\u2026',
         replaceTitle: 'Replace the file?', replaceRisk: 'The dropped copy overwrites %1 in attachments/, and the wiki keeps no history, so the old one is gone.', replaceGo: 'Replace',
         depositFail: 'The file could not be written to the folder.',
         saving: 'Saving\u2026', couldNotSave: 'Could not save: ',
@@ -211,6 +212,7 @@
         notUtf8Error: 'quelqu\u2019un a sauvegard\u00e9 cette page dans un format autre que du texte UTF-8 : la sauvegarder ici ab\u00eemerait ses caract\u00e8res sp\u00e9ciaux. Votre texte est toujours dans la zone de saisie ; convertissez le fichier en UTF-8 dans un \u00e9diteur de texte, puis enregistrez \u00e0 nouveau.',
         preview: 'Aper\u00e7u', save: 'Enregistrer', cancel: 'Annuler', previewHint: 'Cliquez hors de l\u2019aper\u00e7u ou appuyez sur \u00c9chap pour fermer.', wrapLines: 'Casser les lignes longues dans l\u2019\u00e9diteur', lineNums: 'Num\u00e9ros de ligne dans l\u2019\u00e9diteur',
         dropZone: 'glissez-d\u00e9posez ou collez des fichiers ici : les images vont dans img/ \u00e0 c\u00f4t\u00e9 de la page, tout le reste dans attachments/',
+        depositBusy: '\u00e9criture de %1\u2026',
         replaceTitle: 'Remplacer le fichier ?', replaceRisk: 'La copie d\u00e9pos\u00e9e \u00e9crase %1 dans attachments/ et le wiki ne garde pas d\u2019historique : l\u2019ancien est perdu.', replaceGo: 'Remplacer',
         depositFail: 'Le fichier n\u2019a pas pu \u00eatre \u00e9crit dans le dossier.',
         saving: 'Enregistrement\u2026', couldNotSave: 'Enregistrement impossible : ',
@@ -2208,6 +2210,12 @@
     return sub.split('+')[0];
   }
   async function handleExists(dir, name) { try { await dir.getFileHandle(name); return true; } catch (e) { return false; } }
+  function depositBusy(z, file) { // the bar's slot is the deposit's readout while the bytes are in flight, and keeps its own count on the element: a write that outlives the editor releases the ghost of a slot that is gone, instead of sticking the bar on the next editor's
+    if (!z) return;
+    z.dep = (z.dep || 0) + (file ? 1 : -1);
+    if (z.dep > 0) { z.classList.add('busy'); z.textContent = tr('depositBusy').replace('%1', file.name + ' \u00b7 ' + bytesNote(file)); }
+    else if (z.dep === 0) { z.classList.remove('busy'); z.textContent = tr('dropZone'); }
+  }
   async function depositFile(file, cb, errored) { // what a dropped or pasted file becomes: an image lands in img/ beside the page under a stamped name, everything else in attachments/ under the dropped name kept; the callback receives the markdown to insert
     const ed = editing;
     if (!ed || !ed.root || !file || !file.name) return;
@@ -2227,9 +2235,12 @@
         name = file.name;
         if (await handleExists(dir, name) && !(await askConfirm(tr('replaceTitle'), [tr('replaceRisk').replace('%1', escapeHtml(name))], 'replaceGo'))) return;
       }
-      const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); // create:true on an existing name is the overwrite the confirm just asked for
-      await w.write(file);
-      await w.close();
+      const z = el('editDrop'); depositBusy(z, file); // createWritable, write and close are the seconds a slow share spends, and the editor shows nothing through them
+      try {
+        const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); // create:true on an existing name is the overwrite the confirm just asked for
+        await w.write(file);
+        await w.close();
+      } finally { depositBusy(z, null); }
     } catch (e) { fail(tr('depositFail')); return; }
     const rel = (isImg ? 'img/' : 'attachments/') + name;
     if (isImg) IMAGES[(folder ? folder + '/' : '') + rel] = {}; // the one move the folder scan makes when it finds an image: the autocomplete pool reads IMAGES per keystroke, so the entry is there at once

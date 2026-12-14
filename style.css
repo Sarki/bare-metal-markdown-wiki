@@ -880,6 +880,9 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
 .editor-bar.settled { border-top-color: transparent; } /* at rest below the editor the line has nothing to separate */
 .drop-zone { flex: 0 0 100%; order: -1; border: 1.5px dotted var(--accent); border-radius: 8px; padding: 9px 12px; text-align: center; font-size: 13px; color: var(--muted); } /* the file slot rides its own row inside the sticky bar — outside it scrolled away exactly when a long file needs it */
 .drop-zone.over { background: var(--accent-soft); color: var(--accent); } /* while a drag hovers the slot, it lights up like the accent says yes */
+.drop-zone.busy { color: var(--accent); position: relative; overflow: hidden; } /* a deposit in flight: the slot names the file and runs a bar under it, because a big file over a slow share is otherwise seconds of a silent editor */
+.drop-zone.busy::after { content: ''; position: absolute; left: 0; bottom: 0; height: 2px; width: 35%; background: var(--accent); animation: dropbar 1.2s ease-in-out infinite; } /* indeterminate on purpose: the File System Access API exposes no byte progress, so a percentage would be a lie */
+@keyframes dropbar { 0% { left: -35%; } 100% { left: 100%; } }
 #editSave { margin-left: auto; } /* pushes Save and Cancel to the right end, away from the Preview button — they used to sit adjacent and misclicks were real */
 #editWrap[aria-pressed="false"], #editLineNums[aria-pressed="false"] { opacity: 0.45; } /* the switches read as off when off; the wrap one also shows CodeMirror's line running past the edge instead of breaking it */
 .edit-msg { font-size: 13px; color: var(--muted); }

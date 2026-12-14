@@ -7,7 +7,7 @@ require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
   'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'viewName', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'pendingForeground', 'cancelForegroundRead', 'readInFront', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'tokenWhenIdle', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'focusScan', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText', 'kbIsWikiFolder',
-  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'keepStep', 'logLine', 'clockOf', 'startAsk', 'askFor', 'endAsk', 'searchTyped', 'doSearch', 'markHits', 'snippet', 'intSetting', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger', 'kbUnder', 'folderLabel', 'snapshotFor', 'snapshotSet', 'snapshotForget', 'snapshotRekey', 'b64Utf8', 'b64toUtf8', 'snapshotBody', 'serializeSnapshot', 'mergeSnapshots', 'readSnapshotFile', 'queueSnapshot', 'writeSnapshot', 'reconcileSnapshot', 'depositStamp', 'depositExt', 'handleExists', 'depositFile'].map(grab).join('\n');
+  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'keepStep', 'logLine', 'clockOf', 'startAsk', 'askFor', 'endAsk', 'searchTyped', 'doSearch', 'markHits', 'snippet', 'intSetting', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger', 'kbUnder', 'folderLabel', 'snapshotFor', 'snapshotSet', 'snapshotForget', 'snapshotRekey', 'b64Utf8', 'b64toUtf8', 'snapshotBody', 'serializeSnapshot', 'mergeSnapshots', 'readSnapshotFile', 'queueSnapshot', 'writeSnapshot', 'reconcileSnapshot', 'depositStamp', 'depositExt', 'handleExists', 'depositBusy', 'depositFile'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
   const el = env.el, location = env.location, document = env.document, window = env.window || {};
@@ -186,6 +186,20 @@ t('the ↻ button dims while the editor is open and comes back when it closes, s
   check(bad, isDim() === false, '↻ stayed dim after Cancel: disabled=' + isDim());
   await w.app.openEditor(); w.editor().value = 'v2'; await w.app.saveEditor();
   check(bad, isDim() === false, '↻ stayed dim after Save: disabled=' + isDim());
+  return bad;
+});
+
+t('a deposit in flight turns the bar slot into its readout — the name and the size of the file — and gives it back when the bytes land', async function () {
+  const tree = { 'Guides': { 'Basics.md': page('v1') } }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Guides/Basics' }); await w.app.start(f.root);
+  await w.app.openEditor();
+  const bad = [], slot = w.env.el('editDrop');
+  f.ctl.holdWrite.add('Guides/attachments/big.epub'); // the hold sits at close(), which is where a slow share spends its seconds
+  const p = w.app.depositFile({ name: 'big.epub', type: 'application/epub+zip', size: 3145728, bytes: Buffer.alloc(3145728) }, function () {});
+  await settle();
+  check(bad, slot.classList.has('busy') && /big\.epub/.test(slot.textContent) && /3,145,728 bytes/.test(slot.textContent), 'slot mid-write: ' + JSON.stringify(slot.textContent) + ' busy=' + slot.classList.has('busy'));
+  f.releaseAll(); await p; await settle();
+  check(bad, !slot.classList.has('busy') && !/big\.epub/.test(slot.textContent), 'slot after the write: ' + JSON.stringify(slot.textContent));
   return bad;
 });
 
