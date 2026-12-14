@@ -174,6 +174,21 @@ test('baseline: an edit is saved and the saved text is shown', async function ()
   if (bad.length) throw new Error(bad.join('\n  '));
 });
 
+t('the ↻ button dims while the editor is open and comes back when it closes, since re-reading would clobber an open draft', async function () {
+  const tree = { 'Home.md': page('v1') }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Home' }); await w.app.start(f.root);
+  const bad = [];
+  const isDim = function () { return w.env.el('refresh').disabled; };
+  check(bad, isDim() === false, '↻ starts live: disabled=' + isDim());
+  await w.app.openEditor();
+  check(bad, isDim() === true, '↻ still live while editing: disabled=' + isDim());
+  w.app.cancelEditor(); await settle();
+  check(bad, isDim() === false, '↻ stayed dim after Cancel: disabled=' + isDim());
+  await w.app.openEditor(); w.editor().value = 'v2'; await w.app.saveEditor();
+  check(bad, isDim() === false, '↻ stayed dim after Save: disabled=' + isDim());
+  return bad;
+});
+
 test('dropping an image beside a page deposits it in img/ under a stamped name, registers it for the autocomplete and hands back the markdown', async function () {
   const tree = { 'Guides': { 'Basics.md': page('v1') } }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#Guides/Basics' }); await w.app.start(f.root);

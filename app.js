@@ -979,6 +979,7 @@
     const leavesEditor = !!editing;
     if (shownPage !== slug || !FILES[slug]) textRender = null;
     shownPage = slug; editing = null;
+    el('refresh').disabled = false; // the editor is gone (saved, cancelled or navigated away): ↻ is live again
     async function renderView() {
     syncLeave(); // an editor was maybe just torn down: the Back to bundled entry hidden with it comes back here
     el('page').classList.remove('home');
@@ -2295,6 +2296,7 @@
       }
       if (loading && loading.h === h && loading.walk && loading.walk.showAll) loading.walk.showAll();
       editing = { root: h, slug: slug, path: p.path, version: opened.version, saving: false, incoming: null, conflict: null, cm: null };
+      el('refresh').disabled = true; // ↻ can't re-render over an open draft, so it dims here instead of looking broken when a click does nothing
       cancelForegroundRead(); wakeWalk();
       endAsk(openAsk, 'editor opened');
       syncLeave();
