@@ -59,6 +59,7 @@ const factory = (0, eval)(`(function (env) {
 
 let clock = Date.now();
 function page(text) { return { bytes: Buffer.isBuffer(text) ? text : Buffer.from(text, 'utf8'), modified: ++clock }; }
+function dropFile(name, type, bytes) { return { name: name, type: type, size: bytes.length, bytes: bytes, slice(a, b) { const part = bytes.subarray(a, b); return { async arrayBuffer() { return part.buffer.slice(part.byteOffset, part.byteOffset + part.length); } }; } }; } // the File a real deposit receives: slice() is what the chunked write eats
 function textOf(f) { return f.bytes.toString('utf8'); }
 function isFile(n) { return Buffer.isBuffer(n.bytes); }
 function fakeFolder(name, tree) {
@@ -101,7 +102,7 @@ function fakeFolder(name, tree) {
       async createWritable() {
         let buf = '';
         return {
-          async write(s) { if (s && s.bytes) buf = s.bytes.toString('utf8'); else buf += s; }, // write(file) is the copy path: real File is a Blob, the stub carries .bytes
+          async write(s) { if (s && s.bytes) buf = s.bytes.toString('utf8'); else if (s && typeof s.arrayBuffer === 'function') buf = Buffer.from(await s.arrayBuffer()).toString('utf8'); else buf += s; }, // write(file) is the copy path: real File is a Blob, the stub carries .bytes, and a chunked deposit hands over Blob slices
           async close() {
             if (ctl.holdWrite.has(p)) await new Promise(function (res) { ctl.pendingWrites.push(res); });
             f.bytes = Buffer.from(buf, 'utf8'); f.modified = ++clock;
@@ -127,7 +128,8 @@ function makeApp(opts) {
   const els = {}; let html = ''; let editorEls = null;
   function mk() {
     return { innerHTML: '', value: '', textContent: '', scrollTop: 0, children: [], appendChild(child) { child.parent = this; this.children.push(child); }, remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }, readOnly: false, disabled: false, selectionStart: 0, selectionEnd: 0, scrolledTo: false,
-      classList: (function () { const s = new Set(); return { add(c) { s.add(c); }, remove(c) { s.delete(c); }, toggle(c, on) { if (on === undefined) { if (s.has(c)) s.delete(c); else s.add(c); } else if (on) s.add(c); else s.delete(c); }, has(c) { return s.has(c); }, contains(c) { return s.has(c); } }; })(), // real enough that the loading-note overlay's hidden state can be asserted
+      style: { props: {}, setProperty(k, v) { this.props[k] = v; } }, // the deposit bar's fill rides a custom property; the stub keeps what was set so tests can read it back
+      classList: (function () { const s = new Set(); return { add(c) { s.add(c); }, remove(...cs) { cs.forEach(function (c) { s.delete(c); }); }, toggle(c, on) { if (on === undefined) { if (s.has(c)) s.delete(c); else s.add(c); } else if (on) s.add(c); else s.delete(c); }, has(c) { return s.has(c); }, contains(c) { return s.has(c); } }; })(), // real enough that the loading-note overlay's hidden state can be asserted
       focus() {}, scrollIntoView() { this.scrolledTo = true; }, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; },
       addEventListener() {}, removeEventListener() {} }; // the editor bar's drop zone wires listeners on open: a no-op is enough for the shim
   }
@@ -195,11 +197,12 @@ t('a deposit in flight turns the bar slot into its readout — the name and the 
   await w.app.openEditor();
   const bad = [], slot = w.env.el('editDrop');
   f.ctl.holdWrite.add('Guides/attachments/big.epub'); // the hold sits at close(), which is where a slow share spends its seconds
-  const p = w.app.depositFile({ name: 'big.epub', type: 'application/epub+zip', size: 3145728, bytes: Buffer.alloc(3145728) }, function () {});
+  const p = w.app.depositFile(dropFile('big.epub', 'application/epub+zip', Buffer.alloc(3145728)), function () {});
   await settle();
   check(bad, slot.classList.has('busy') && /big\.epub/.test(slot.textContent) && /3,145,728 bytes/.test(slot.textContent), 'slot mid-write: ' + JSON.stringify(slot.textContent) + ' busy=' + slot.classList.has('busy'));
+  check(bad, slot.classList.has('sealing') && slot.style.props['--dep'] === '100%', 'the flush held with the fill full: --dep ' + JSON.stringify(slot.style.props) + ' sealing=' + slot.classList.has('sealing'));
   f.releaseAll(); await p; await settle();
-  check(bad, !slot.classList.has('busy') && !/big\.epub/.test(slot.textContent), 'slot after the write: ' + JSON.stringify(slot.textContent));
+  check(bad, !slot.classList.has('busy') && !slot.classList.has('sealing') && !/big\.epub/.test(slot.textContent), 'slot after the write: ' + JSON.stringify(slot.textContent));
   return bad;
 });
 
@@ -208,7 +211,7 @@ test('dropping an image beside a page deposits it in img/ under a stamped name, 
   const w = makeApp({ hash: '#Guides/Basics' }); await w.app.start(f.root);
   await w.app.openEditor();
   let md = null;
-  await w.app.depositFile({ name: 'My Pic.png', type: 'image/png', size: 4, bytes: Buffer.from('png!') }, function (s) { md = s; });
+  await w.app.depositFile(dropFile('My Pic.png', 'image/png', Buffer.from('png!')), function (s) { md = s; });
   const bad = [], names = Object.keys(tree.Guides.img || {});
   check(bad, names.length === 1 && /^Basics_\d{4}-\d{2}-\d{2}-\d{6}\.png$/.test(names[0]), 'img/ holds ' + JSON.stringify(names));
   check(bad, names.length === 1 && textOf(tree.Guides.img[names[0]]) === 'png!', 'the bytes did not land whole');
@@ -223,7 +226,7 @@ test('a non-image drop keeps its dropped name in attachments/ and hands back a l
   const w = makeApp({ hash: '#Guides/Basics' }); await w.app.start(f.root);
   await w.app.openEditor();
   let md = null;
-  await w.app.depositFile({ name: 'report final.pdf', type: 'application/pdf', size: 4, bytes: Buffer.from('pdf!') }, function (s) { md = s; });
+  await w.app.depositFile(dropFile('report final.pdf', 'application/pdf', Buffer.from('pdf!')), function (s) { md = s; });
   const bad = [], ent = (tree.Guides.attachments || {})['report final.pdf'];
   check(bad, !!ent && textOf(ent) === 'pdf!', 'attachments/ did not keep the dropped name: ' + JSON.stringify(Object.keys(tree.Guides.attachments || {})));
   check(bad, md === '[report final.pdf](attachments/report final.pdf)', 'the markdown handed back: ' + JSON.stringify(md));

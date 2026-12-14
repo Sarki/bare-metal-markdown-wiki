@@ -2210,11 +2210,14 @@
     return sub.split('+')[0];
   }
   async function handleExists(dir, name) { try { await dir.getFileHandle(name); return true; } catch (e) { return false; } }
-  function depositBusy(z, file) { // the bar's slot is the deposit's readout while the bytes are in flight, and keeps its own count on the element: a write that outlives the editor releases the ghost of a slot that is gone, instead of sticking the bar on the next editor's
+  function depositBusy(z, file, done) { // the bar's slot is the deposit's readout while the bytes are in flight, and keeps its own count on the element: a write that outlives the editor releases the ghost of a slot that is gone, instead of sticking the bar on the next editor's; done is the bytes the folder has accepted so far, so the fill is measured, not a timer
     if (!z) return;
-    z.dep = (z.dep || 0) + (file ? 1 : -1);
-    if (z.dep > 0) { z.classList.add('busy'); z.textContent = tr('depositBusy').replace('%1', file.name + ' \u00b7 ' + bytesNote(file)); }
-    else if (z.dep === 0) { z.classList.remove('busy'); z.textContent = tr('dropZone'); }
+    if (file) {
+      if (done === 0) z.dep = (z.dep || 0) + 1; // a new deposit on top of any still in flight; the chunk updates below must not count
+      z.classList.add('busy');
+      z.textContent = tr('depositBusy').replace('%1', file.name + ' \u00b7 ' + bytesNote(file));
+      z.style.setProperty('--dep', (file.size ? Math.min(100, Math.round(done * 100 / file.size)) : 100) + '%');
+    } else if (z.dep > 0 && --z.dep === 0) { z.classList.remove('busy', 'sealing'); z.textContent = tr('dropZone'); }
   }
   async function depositFile(file, cb, errored) { // what a dropped or pasted file becomes: an image lands in img/ beside the page under a stamped name, everything else in attachments/ under the dropped name kept; the callback receives the markdown to insert
     const ed = editing;
@@ -2235,10 +2238,15 @@
         name = file.name;
         if (await handleExists(dir, name) && !(await askConfirm(tr('replaceTitle'), [tr('replaceRisk').replace('%1', escapeHtml(name))], 'replaceGo'))) return;
       }
-      const z = el('editDrop'); depositBusy(z, file); // createWritable, write and close are the seconds a slow share spends, and the editor shows nothing through them
+      const z = el('editDrop'); depositBusy(z, file, 0); // createWritable, write and close are the seconds a slow share spends, and the editor shows nothing through them
       try {
         const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); // create:true on an existing name is the overwrite the confirm just asked for
-        await w.write(file);
+        for (let off = 0; off < file.size; off += 8388608) { // 8 MB at a time: big enough that a latency-prone share isn't drowned in write calls, small enough that the fill moves while the share bites; each write resolves when the folder has taken the chunk, which is the only byte-level truth the platform offers
+          const end = Math.min(off + 8388608, file.size);
+          await w.write(file.slice(off, end));
+          depositBusy(z, file, end);
+        }
+        z.classList.add('sealing'); // close() still flushes after the last byte was accepted, and on a share that flush can block: the full bar pulses rather than the slot going silent again
         await w.close();
       } finally { depositBusy(z, null); }
     } catch (e) { fail(tr('depositFail')); return; }
