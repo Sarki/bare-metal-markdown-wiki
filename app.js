@@ -408,10 +408,10 @@
       const h = a.getAttribute('href');
       if (!h || h.charAt(0) === '#') return;
       if (/^(https?:|mailto:|file:)/i.test(h)) { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); a.classList.add('ext-link'); } // external + file: links: keep the wiki in place
-      else { const ref = decodeLinkRef(h); // local refs only: the PAGES/IMAGES keys and the files on disk carry real spaces, not %20
-        if (/\.md($|#|\?)/i.test(ref)) { const s = resolveMdPath(ref, base); if (s) a.setAttribute('href', '#' + encodeURIComponent(s)); }
-        else if (/\.html?($|#|\?)/i.test(ref)) { const abs = absPath(ref, base); if (abs) { a.setAttribute('href', 'articles/' + abs); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); a.classList.add('html-file'); } } // local HTML files leave the frame: new tab, like external links
-        else if (fileExtRe.test(absPath(ref, base))) { const abs = absPath(ref, base); a.setAttribute('href', 'articles/' + abs); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); a.classList.add('file-link'); } // attachments: no download attribute on purpose — the browser opens what it natively speaks (pdf, csv) and saves the rest
+      else { const ref = decodeLinkRef(h); const abs = absPath(ref, base); // local refs only: the PAGES/IMAGES keys and the files on disk carry real spaces, not %20
+        if (/(^|\/)attachments\//.test(abs) || fileExtRe.test(abs)) { a.setAttribute('href', 'articles/' + abs); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); a.classList.add('file-link'); } // a deposit always lands in attachments/, so anything linked from there is a file to open or download whatever its extension — epub, txt, anything; fileExts only names the hand-linked ones elsewhere. No download attribute on purpose — the browser opens what it natively speaks (pdf, csv) and saves the rest
+        else if (/\.md($|#|\?)/i.test(ref)) { const s = resolveMdPath(ref, base); if (s) a.setAttribute('href', '#' + encodeURIComponent(s)); }
+        else if (/\.html?($|#|\?)/i.test(ref)) { if (abs) { a.setAttribute('href', 'articles/' + abs); a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); a.classList.add('html-file'); } } // local HTML files leave the frame: new tab, like external links
       }
     });
     pageNode.querySelectorAll('img[src]').forEach(function (im) { // local images resolve against the page folder, same as .md links

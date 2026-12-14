@@ -2485,6 +2485,21 @@ t('a live page asks the folder for an image only as it shows it, blank while wai
   return bad;
 });
 
+t('a link into attachments/ is a file link whatever its extension, while page, whitelisted and external links keep their own branch', function () {
+  const PAGES = { 'Guides/Basics': { folder: 'Guides', title: 'Basics', tags: [] } };
+  const api = (0, eval)('(function (PAGES, mode, IMAGES) { let loadLog = [], looseSteps = [], loadLogOpen = false;' + ['fixMdLinks', 'absPath', 'normalizeParts', 'decodeLinkRef', 'resolveMdPath', 'extRe'].map(grab).join('\n') + '; const fileExtRe = extRe(null, "zip|tar|gz|tgz|bz2|xz|7z|rar|msg|eml|xls|xlsx|doc|docx|csv|pdf"); return { fixMdLinks: fixMdLinks }; })')(PAGES, 'live', {});
+  const mkA = function (href) { const a = { href: href, attrs: {}, classes: [], getAttribute: function (k) { return k === 'href' ? a.href : (k in a.attrs ? a.attrs[k] : null); }, setAttribute: function (k, v) { if (k === 'href') a.href = v; else a.attrs[k] = v; }, classList: { add: function (c) { if (a.classes.indexOf(c) === -1) a.classes.push(c); } } }; return a; };
+  const epub = mkA('attachments/book.epub'), txt = mkA('attachments/notes.txt'), csv = mkA('files/data.csv'), md = mkA('Basics.md'), ext = mkA('https://example.com/x.pdf');
+  const bad = [];
+  api.fixMdLinks({ querySelectorAll: function (sel) { return sel === 'a[href]' ? [epub, txt, csv, md, ext] : []; } }, 'Guides');
+  check(bad, epub.classes.indexOf('file-link') !== -1 && epub.href === 'articles/Guides/attachments/book.epub', 'the epub deposit link: ' + JSON.stringify([epub.classes, epub.href]));
+  check(bad, txt.classes.indexOf('file-link') !== -1 && txt.href === 'articles/Guides/attachments/notes.txt', 'the txt deposit link: ' + JSON.stringify([txt.classes, txt.href]));
+  check(bad, csv.classes.indexOf('file-link') !== -1 && csv.href === 'articles/Guides/files/data.csv', 'a hand-linked whitelisted file: ' + JSON.stringify([csv.classes, csv.href]));
+  check(bad, md.classes.length === 0 && md.href === '#Guides%2FBasics', 'the page link moved: ' + JSON.stringify([md.classes, md.href]));
+  check(bad, ext.classes.indexOf('ext-link') !== -1 && ext.href === 'https://example.com/x.pdf', 'the external link: ' + JSON.stringify([ext.classes, ext.href]));
+  return bad;
+});
+
 t('a rescan reads nothing at all, and the view of a changed page reads it fresh', async function () {
   const tree = { 'A.md': page('a1'), 'B.md': page('b1') }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#A' }); await w.app.start(f.root);
