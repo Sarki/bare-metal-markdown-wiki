@@ -155,6 +155,7 @@
         preview: 'Preview', save: 'Save', cancel: 'Cancel', previewHint: 'Click outside or press Esc to close.', wrapLines: 'Break the long lines in the editor', lineNums: 'Line numbers in the editor',
         dropZone: 'drag and drop or paste files here: images land in img/ beside the page, everything else in attachments/',
         depositBusy: 'writing %1\u2026',
+        dropVeil: 'drop to add the file to this page',
         replaceTitle: 'Replace the file?', replaceRisk: 'The dropped copy overwrites %1 in attachments/, and the wiki keeps no history, so the old one is gone.', replaceGo: 'Replace',
         depositFail: 'The file could not be written to the folder.',
         saving: 'Saving\u2026', couldNotSave: 'Could not save: ',
@@ -213,6 +214,7 @@
         preview: 'Aper\u00e7u', save: 'Enregistrer', cancel: 'Annuler', previewHint: 'Cliquez hors de l\u2019aper\u00e7u ou appuyez sur \u00c9chap pour fermer.', wrapLines: 'Casser les lignes longues dans l\u2019\u00e9diteur', lineNums: 'Num\u00e9ros de ligne dans l\u2019\u00e9diteur',
         dropZone: 'glissez-d\u00e9posez ou collez des fichiers ici : les images vont dans img/ \u00e0 c\u00f4t\u00e9 de la page, tout le reste dans attachments/',
         depositBusy: '\u00e9criture de %1\u2026',
+        dropVeil: 'd\u00e9posez pour ajouter le fichier \u00e0 cette page',
         replaceTitle: 'Remplacer le fichier ?', replaceRisk: 'La copie d\u00e9pos\u00e9e \u00e9crase %1 dans attachments/ et le wiki ne garde pas d\u2019historique : l\u2019ancien est perdu.', replaceGo: 'Remplacer',
         depositFail: 'Le fichier n\u2019a pas pu \u00eatre \u00e9crit dans le dossier.',
         saving: 'Enregistrement\u2026', couldNotSave: 'Enregistrement impossible : ',
@@ -2265,6 +2267,25 @@
       ta.focus();
     }
   }
+  function veilFiles(e) { const t = e.dataTransfer && e.dataTransfer.types || []; return Array.prototype.indexOf.call(t, 'Files') !== -1; } // a selection dragged inside the text is not a file drop and must not raise the veil
+  function armSurfaceDrop(ed) { // the writing surface answers a hovering file drag with a veil naming the zone: the vendor catches the drop but shows nothing, and without it a plain textarea would hand the file to the browser
+    if (!ed) return;
+    let depth = 0;
+    const veil = document.createElement('div');
+    veil.className = 'drop-veil'; veil.textContent = tr('dropVeil'); veil.hidden = true;
+    ed.appendChild(veil);
+    ed.addEventListener('dragenter', function (e) { if (veilFiles(e)) { depth++; veil.hidden = false; } }, true); // capture: the vendor stops propagation of its own drag events, so a bubble-phase listener here never sees them
+    ed.addEventListener('dragover', function (e) { if (veilFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }, true);
+    ed.addEventListener('dragleave', function () { if (depth > 0 && --depth === 0) veil.hidden = true; }, true);
+    ed.addEventListener('drop', function (e) {
+      depth = 0; veil.hidden = true;
+      if (e.target && e.target.closest && e.target.closest('#editDrop')) return; // the bar's slot deposits on its own; a second handler here would deposit twice
+      const files = e.dataTransfer && Array.prototype.slice.call(e.dataTransfer.files || []);
+      if (!files.length || !editing || editing.cm) return; // the vendor's own drop handler deposits when it is there; a plain textarea has none, and a drop it did not prevent the browser would open the file
+      e.preventDefault();
+      (async function () { for (let i = 0; i < files.length; i++) await depositFile(files[i], insertDeposit); })();
+    }, true);
+  }
   function attachDropZone() { // the bar's slot: the vendor's own drop/paste covers the editor surface, this covers the bar
     const z = el('editDrop');
     if (!z) return;
@@ -2334,6 +2355,7 @@
       editing.cm = makeEditor(ta, p.path);
       el('editLineNums').disabled = !editing.cm; // the plain textarea has no gutter to show
       attachDropZone();
+      armSurfaceDrop(el('page').querySelector('.editor')); // the veil's box is the editor's, vendor or plain text alike
       if (!editing.cm) ta.focus();
       tocHtml = ''; placeToc(); renderSidebar(); el('backlinks').innerHTML = ''; settledEditorBar();
     } catch (e) {}

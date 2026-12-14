@@ -7,7 +7,7 @@ require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
   'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'viewName', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'pendingForeground', 'cancelForegroundRead', 'readInFront', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'tokenWhenIdle', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'focusScan', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText', 'kbIsWikiFolder',
-  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'keepStep', 'logLine', 'clockOf', 'startAsk', 'askFor', 'endAsk', 'searchTyped', 'doSearch', 'markHits', 'snippet', 'intSetting', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger', 'kbUnder', 'folderLabel', 'snapshotFor', 'snapshotSet', 'snapshotForget', 'snapshotRekey', 'b64Utf8', 'b64toUtf8', 'snapshotBody', 'serializeSnapshot', 'mergeSnapshots', 'readSnapshotFile', 'queueSnapshot', 'writeSnapshot', 'reconcileSnapshot', 'depositStamp', 'depositExt', 'handleExists', 'depositBusy', 'depositFile'].map(grab).join('\n');
+  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'keepStep', 'logLine', 'clockOf', 'startAsk', 'askFor', 'endAsk', 'searchTyped', 'doSearch', 'markHits', 'snippet', 'intSetting', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger', 'kbUnder', 'folderLabel', 'snapshotFor', 'snapshotSet', 'snapshotForget', 'snapshotRekey', 'b64Utf8', 'b64toUtf8', 'snapshotBody', 'serializeSnapshot', 'mergeSnapshots', 'readSnapshotFile', 'queueSnapshot', 'writeSnapshot', 'reconcileSnapshot', 'depositStamp', 'depositExt', 'handleExists', 'depositBusy', 'depositFile', 'insertDeposit', 'armSurfaceDrop', 'veilFiles'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
   const el = env.el, location = env.location, document = env.document, window = env.window || {};
@@ -40,7 +40,7 @@ const factory = (0, eval)(`(function (env) {
   function renderMarkdown(t) { return 'MD[' + t + ']'; } function fixMdLinks() {} function highlightCode() {} function runKaTeX() {} function runMermaid(node) { env.mermaidSawHidden = !!(node && node.hidden); } // previewEditor's friends, stubbed so the test checks the wiring, not the renderer; runMermaid records whether its box was on screen, since a hidden box now means "wait forever"
   ${GRABBED}
   return {
-    route: route, showChange: showChange, refreshLive: refreshLive, pollLive: pollLive, openEditor: openEditor, saveEditor: saveEditor, cancelEditor: cancelEditor, chooseFolder: chooseFolder, leaveLive: leaveLive, depositFile: depositFile,
+    route: route, showChange: showChange, refreshLive: refreshLive, pollLive: pollLive, openEditor: openEditor, saveEditor: saveEditor, cancelEditor: cancelEditor, chooseFolder: chooseFolder, leaveLive: leaveLive, depositFile: depositFile, armSurfaceDrop: armSurfaceDrop,
     mergeIncoming: mergeIncoming, showChanges: showChanges, pickConflict: pickConflict, previewEditor: previewEditor, createEntry: createEntry, deleteEntry: deleteEntry, folderStamp: folderStamp, moveEntry: moveEntry, hintTrigger: hintTrigger, imageBytes: imageBytes, pageText: pageText,
     async start(h) { loadBundled(); applyLive(await loadLive(h)); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); return route(); }, // loadBundled first, like boot: the data.js text is what indexes live pages nobody has opened yet; route's promise resolves once the lazy read of the page on screen has landed
     async restore(h) { loadBundled(); buildIndex(); setMode('bundled'); route(); await showFolder(h); }, // the startup auto-restore path, mirror of app.js start(): snapshot GUI first, folder walk second
@@ -129,8 +129,9 @@ function makeApp(opts) {
   function mk() {
     return { innerHTML: '', value: '', textContent: '', scrollTop: 0, children: [], appendChild(child) { child.parent = this; this.children.push(child); }, remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }, readOnly: false, disabled: false, selectionStart: 0, selectionEnd: 0, scrolledTo: false,
       style: { props: {}, setProperty(k, v) { this.props[k] = v; } }, // the deposit bar's fill rides a custom property; the stub keeps what was set so tests can read it back
+      querySelector() { return null; }, // the surface veil finds its box through it; the shim's boxes have none, so the wiring stands down unless a test fakes one
       classList: (function () { const s = new Set(); return { add(c) { s.add(c); }, remove(...cs) { cs.forEach(function (c) { s.delete(c); }); }, toggle(c, on) { if (on === undefined) { if (s.has(c)) s.delete(c); else s.add(c); } else if (on) s.add(c); else s.delete(c); }, has(c) { return s.has(c); }, contains(c) { return s.has(c); } }; })(), // real enough that the loading-note overlay's hidden state can be asserted
-      focus() {}, scrollIntoView() { this.scrolledTo = true; }, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; },
+      focus() {}, scrollIntoView() { this.scrolledTo = true; }, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; }, setRangeText() {}, dispatchEvent() {}, // insertDeposit writes into the plain textarea and pings it; the shim keeps the calls harmless
       addEventListener() {}, removeEventListener() {} }; // the editor bar's drop zone wires listeners on open: a no-op is enough for the shim
   }
   const pageEl = mk();
@@ -203,6 +204,27 @@ t('a deposit in flight turns the bar slot into its readout — the name and the 
   check(bad, slot.classList.has('sealing') && slot.style.props['--dep'] === '100%', 'the flush held with the fill full: --dep ' + JSON.stringify(slot.style.props) + ' sealing=' + slot.classList.has('sealing'));
   f.releaseAll(); await p; await settle();
   check(bad, !slot.classList.has('busy') && !slot.classList.has('sealing') && !/big\.epub/.test(slot.textContent), 'slot after the write: ' + JSON.stringify(slot.textContent));
+  return bad;
+});
+
+t('a file drag hovering the writing surface raises the veil, a text drag does not, and a drop on the plain-text editor deposits instead of handing the file to the browser', async function () {
+  const tree = { 'Guides': { 'Basics.md': page('v1') } }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Guides/Basics' }); await w.app.start(f.root);
+  await w.app.openEditor(); // no vendor in the shim: the plain textarea is the editor, and it has no drop handler of its own
+  const bad = [];
+  const ed = { ls: {}, addEventListener(t, fn) { (this.ls[t] = this.ls[t] || []).push(fn); }, appendChild(c) { this.veil = c; } };
+  w.app.armSurfaceDrop(ed);
+  const fire = function (t, e) { ed.ls[t].forEach(function (fn) { fn(e); }); };
+  const drag = { types: ['Files'], files: [dropFile('note.txt', 'text/plain', Buffer.from('hi'))] };
+  fire('dragenter', { dataTransfer: drag });
+  check(bad, ed.veil.hidden === false, 'no veil for a file drag: hidden=' + ed.veil.hidden);
+  fire('dragleave', {});
+  check(bad, ed.veil.hidden === true, 'the veil stuck after the drag left: hidden=' + ed.veil.hidden);
+  fire('dragenter', { dataTransfer: { types: ['text/plain'] } });
+  check(bad, ed.veil.hidden === true, 'a selection dragged inside the text raised the veil');
+  fire('drop', { dataTransfer: drag, preventDefault() {} });
+  await settle();
+  check(bad, Object.keys(tree.Guides.attachments || {}).length === 1, 'the plain-text drop did not deposit: ' + JSON.stringify(Object.keys(tree.Guides.attachments || {})));
   return bad;
 });
 
