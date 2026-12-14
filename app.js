@@ -153,7 +153,7 @@
         utf8Note: 'This page is not saved as UTF-8 text, so saving it here would damage its special characters. Convert it to UTF-8 in a text editor first.',
         notUtf8Error: 'someone saved this page in a format other than UTF-8 text, so saving here would damage its special characters. Your text is still in the box; convert the file to UTF-8 in a text editor, then save again.',
         preview: 'Preview', save: 'Save', cancel: 'Cancel', previewHint: 'Click outside or press Esc to close.', wrapLines: 'Break the long lines in the editor', lineNums: 'Line numbers in the editor',
-        dropZone: 'Drop files here: images land in img/ beside this page, everything else in attachments/',
+        dropZone: 'drag and drop or paste files here: images land in img/ beside the page, everything else in attachments/',
         replaceTitle: 'Replace the file?', replaceRisk: 'The dropped copy overwrites %1 in attachments/, and the wiki keeps no history, so the old one is gone.', replaceGo: 'Replace',
         depositFail: 'The file could not be written to the folder.',
         saving: 'Saving\u2026', couldNotSave: 'Could not save: ',
@@ -210,7 +210,7 @@
         utf8Note: 'Cette page n\u2019est pas encod\u00e9e en UTF-8 : la sauvegarder ici ab\u00eemerait ses caract\u00e8res sp\u00e9ciaux. Convertissez-la d\u2019abord en UTF-8 dans un \u00e9diteur de texte.',
         notUtf8Error: 'quelqu\u2019un a sauvegard\u00e9 cette page dans un format autre que du texte UTF-8 : la sauvegarder ici ab\u00eemerait ses caract\u00e8res sp\u00e9ciaux. Votre texte est toujours dans la zone de saisie ; convertissez le fichier en UTF-8 dans un \u00e9diteur de texte, puis enregistrez \u00e0 nouveau.',
         preview: 'Aper\u00e7u', save: 'Enregistrer', cancel: 'Annuler', previewHint: 'Cliquez hors de l\u2019aper\u00e7u ou appuyez sur \u00c9chap pour fermer.', wrapLines: 'Casser les lignes longues dans l\u2019\u00e9diteur', lineNums: 'Num\u00e9ros de ligne dans l\u2019\u00e9diteur',
-        dropZone: 'D\u00e9posez des fichiers ici : les images vont dans img/ \u00e0 c\u00f4t\u00e9 de cette page, tout le reste dans attachments/',
+        dropZone: 'glissez-d\u00e9posez ou collez des fichiers ici : les images vont dans img/ \u00e0 c\u00f4t\u00e9 de la page, tout le reste dans attachments/',
         replaceTitle: 'Remplacer le fichier ?', replaceRisk: 'La copie d\u00e9pos\u00e9e \u00e9crase %1 dans attachments/ et le wiki ne garde pas d\u2019historique : l\u2019ancien est perdu.', replaceGo: 'Remplacer',
         depositFail: 'Le fichier n\u2019a pas pu \u00eatre \u00e9crit dans le dossier.',
         saving: 'Enregistrement\u2026', couldNotSave: 'Enregistrement impossible : ',
@@ -2299,10 +2299,10 @@
       const page = el('page');
       page.innerHTML = crumbHtml(slug + '.md') + '<div class="editor"><div id="editAlert" class="edit-alert"></div><div id="editConflicts" class="edit-conflicts"></div>' +
         '<textarea id="editText" spellcheck="false"' + (wrapLines ? '' : ' class="nowrap"') + '></textarea>' +
+        '<div id="editDrop" class="drop-zone">' + tr('dropZone') + '</div>' +
         '<div class="editor-bar"><button id="editPreview" class="btn btn--blue" type="button" data-edit="preview"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" stroke="currentColor" stroke-width="1.5" fill="none"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/></svg>' + tr('preview') + '</button>' +
         '<button id="editWrap" class="btn icon-btn" type="button" data-edit="wrap" title="' + tr('wrapLines') + '" aria-label="' + tr('wrapLines') + '" aria-pressed="' + wrapLines + '"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 4.5h10a2.5 2.5 0 0 1 0 5H7M9 7.5 7 9.5l2 2M2.5 9.5h2" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
         '<button id="editLineNums" class="btn icon-btn" type="button" data-edit="linenums" title="' + tr('lineNums') + '" aria-label="' + tr('lineNums') + '" aria-pressed="' + lineNums + '"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 2.5v11M8 5h5.5M8 8h5.5M8 11h5.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg></button>' +
-        '<button id="editDrop" class="btn icon-btn drop-zone" type="button" title="' + tr('dropZone') + '" aria-label="' + tr('dropZone') + '"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 12.5 6 8.5l2.5 2.5 3-3.5 2 2.5M2.5 3.5h11v9h-11z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.2" cy="6.4" r="1.1" fill="currentColor"/></svg></button>' +
         '<button id="editSave" class="btn btn--green" type="button" data-edit="save"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 3h8l2.5 2.5V13H3z" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/><path d="M5.5 3v3.5h5V3M5.5 13V9.5h5V13" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/></svg>' + tr('save') + '</button>' +
         '<button id="editCancel" class="btn btn--red" type="button" data-edit="cancel"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>' + tr('cancel') + '</button>' +
         '<span id="editMsg" class="edit-msg"></span></div>' +
