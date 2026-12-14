@@ -2232,6 +2232,8 @@
     } catch (e) { fail(tr('depositFail')); return; }
     const rel = (isImg ? 'img/' : 'attachments/') + name;
     if (isImg) IMAGES[(folder ? folder + '/' : '') + rel] = {}; // the one move the folder scan makes when it finds an image: the autocomplete pool reads IMAGES per keystroke, so the entry is there at once
+    const dirPath = (folder ? folder + '/' : '') + (isImg ? 'img' : 'attachments');
+    if (liveDirs.indexOf(dirPath) === -1) { liveDirs = liveDirs.concat([dirPath]); renderSidebar(); } // the folder this deposit just made belongs in the tree at once: the poll that would otherwise re-scan is paused while editing, so showChange cannot run and the tree is told directly
     cb((isImg ? '![' + escapeHtml(file.name) + '](' : '[' + escapeHtml(file.name) + '](') + rel + ')'); // raw spaces stay raw in the source: renderMarkdown's encodeLinkSpaces is what makes markdown-it accept them
   }
   function insertDeposit(text) { // where a deposited file's markdown lands: at the caret — the CodeMirror one when the vendor is there, the plain textarea otherwise

@@ -185,6 +185,7 @@ test('dropping an image beside a page deposits it in img/ under a stamped name, 
   check(bad, names.length === 1 && textOf(tree.Guides.img[names[0]]) === 'png!', 'the bytes did not land whole');
   check(bad, md === '![My Pic.png](img/' + names[0] + ')', 'the markdown handed back: ' + JSON.stringify(md));
   check(bad, !!w.app.images['Guides/img/' + names[0]], 'the autocomplete pool missed it: ' + JSON.stringify(Object.keys(w.app.images)));
+  check(bad, w.app.dirs.indexOf('Guides/img') !== -1, 'the deposit did not put img/ in the tree folder list: ' + JSON.stringify(w.app.dirs));
   if (bad.length) throw new Error(bad.join('\n  '));
 });
 
@@ -197,6 +198,7 @@ test('a non-image drop keeps its dropped name in attachments/ and hands back a l
   const bad = [], ent = (tree.Guides.attachments || {})['report final.pdf'];
   check(bad, !!ent && textOf(ent) === 'pdf!', 'attachments/ did not keep the dropped name: ' + JSON.stringify(Object.keys(tree.Guides.attachments || {})));
   check(bad, md === '[report final.pdf](attachments/report final.pdf)', 'the markdown handed back: ' + JSON.stringify(md));
+  check(bad, w.app.dirs.indexOf('Guides/attachments') !== -1, 'the deposit did not put attachments/ in the tree folder list: ' + JSON.stringify(w.app.dirs));
   if (bad.length) throw new Error(bad.join('\n  '));
 });
 
