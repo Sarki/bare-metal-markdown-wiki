@@ -322,6 +322,15 @@ permission to write to the folder. Set `editButton: false` in `config.js` to
 hide the button: the wiki still reads the live folder, it just cannot be
 edited from this copy.
 
+Files can also be brought in by dropping or pasting them on the editor, or on
+the small dashed slot in the editor bar: images land in an `img/` folder
+beside the page under a stamped name (`Basics_2026-12-14-1030.png`), anything
+else in an `attachments/` folder under the name it was dropped with, and the
+matching Markdown link — `![…](img/…)` or `[…](attachments/…)` — is inserted
+at the caret. The link autocomplete knows a deposited image at once. An
+attachment whose name is already taken is asked about first: replacing it
+destroys the old file, the wiki keeps no history.
+
 Beside the page list, live mode shows two small **+** buttons — one above the
 tree and one on each folder: they create a page or a new folder, each
 asked in a modal input for the name (the page's `.md` is added for you with

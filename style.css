@@ -878,6 +878,8 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
 /* the hairline is the separation: --bg and --field are the same white in the light theme, so a bar hovering over the text area needs an edge to read as floating — a simple grey line, same grey and width as the text area's own border */
 .editor-bar { display: flex; gap: 8px; align-items: center; margin-top: 12px; padding: 6px 0; position: sticky; bottom: calc(0px - var(--padb, 0px)); z-index: 2; background: var(--bg); border-top: 1px solid var(--border-strong); }
 .editor-bar.settled { border-top-color: transparent; } /* at rest below the editor the line has nothing to separate */
+.drop-zone { border: 1px dashed var(--border-strong); } /* the bar's drop slot: dashed reads as an opening, not as a button */
+.drop-zone.over { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); } /* while a drag hovers the slot, it lights up like the accent says yes */
 #editSave { margin-left: auto; } /* pushes Save and Cancel to the right end, away from the Preview button — they used to sit adjacent and misclicks were real */
 #editWrap[aria-pressed="false"], #editLineNums[aria-pressed="false"] { opacity: 0.45; } /* the switches read as off when off; the wrap one also shows CodeMirror's line running past the edge instead of breaking it */
 .edit-msg { font-size: 13px; color: var(--muted); }

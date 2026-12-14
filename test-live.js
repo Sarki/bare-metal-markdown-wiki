@@ -7,7 +7,7 @@ require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
   'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'viewName', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'pendingForeground', 'cancelForegroundRead', 'readInFront', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'tokenWhenIdle', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'focusScan', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText', 'kbIsWikiFolder',
-  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'keepStep', 'logLine', 'clockOf', 'startAsk', 'askFor', 'endAsk', 'searchTyped', 'doSearch', 'markHits', 'snippet', 'intSetting', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger', 'kbUnder', 'folderLabel', 'snapshotFor', 'snapshotSet', 'snapshotForget', 'snapshotRekey', 'b64Utf8', 'b64toUtf8', 'snapshotBody', 'serializeSnapshot', 'mergeSnapshots', 'readSnapshotFile', 'queueSnapshot', 'writeSnapshot', 'reconcileSnapshot'].map(grab).join('\n');
+  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'keepStep', 'logLine', 'clockOf', 'startAsk', 'askFor', 'endAsk', 'searchTyped', 'doSearch', 'markHits', 'snippet', 'intSetting', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger', 'kbUnder', 'folderLabel', 'snapshotFor', 'snapshotSet', 'snapshotForget', 'snapshotRekey', 'b64Utf8', 'b64toUtf8', 'snapshotBody', 'serializeSnapshot', 'mergeSnapshots', 'readSnapshotFile', 'queueSnapshot', 'writeSnapshot', 'reconcileSnapshot', 'depositStamp', 'depositExt', 'handleExists', 'depositFile'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
   const el = env.el, location = env.location, document = env.document, window = env.window || {};
@@ -40,7 +40,7 @@ const factory = (0, eval)(`(function (env) {
   function renderMarkdown(t) { return 'MD[' + t + ']'; } function fixMdLinks() {} function highlightCode() {} function runKaTeX() {} function runMermaid(node) { env.mermaidSawHidden = !!(node && node.hidden); } // previewEditor's friends, stubbed so the test checks the wiring, not the renderer; runMermaid records whether its box was on screen, since a hidden box now means "wait forever"
   ${GRABBED}
   return {
-    route: route, showChange: showChange, refreshLive: refreshLive, pollLive: pollLive, openEditor: openEditor, saveEditor: saveEditor, cancelEditor: cancelEditor, chooseFolder: chooseFolder, leaveLive: leaveLive,
+    route: route, showChange: showChange, refreshLive: refreshLive, pollLive: pollLive, openEditor: openEditor, saveEditor: saveEditor, cancelEditor: cancelEditor, chooseFolder: chooseFolder, leaveLive: leaveLive, depositFile: depositFile,
     mergeIncoming: mergeIncoming, showChanges: showChanges, pickConflict: pickConflict, previewEditor: previewEditor, createEntry: createEntry, deleteEntry: deleteEntry, folderStamp: folderStamp, moveEntry: moveEntry, hintTrigger: hintTrigger, imageBytes: imageBytes, pageText: pageText,
     async start(h) { loadBundled(); applyLive(await loadLive(h)); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); return route(); }, // loadBundled first, like boot: the data.js text is what indexes live pages nobody has opened yet; route's promise resolves once the lazy read of the page on screen has landed
     async restore(h) { loadBundled(); buildIndex(); setMode('bundled'); route(); await showFolder(h); }, // the startup auto-restore path, mirror of app.js start(): snapshot GUI first, folder walk second
@@ -128,7 +128,8 @@ function makeApp(opts) {
   function mk() {
     return { innerHTML: '', value: '', textContent: '', scrollTop: 0, children: [], appendChild(child) { child.parent = this; this.children.push(child); }, remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }, readOnly: false, disabled: false, selectionStart: 0, selectionEnd: 0, scrolledTo: false,
       classList: (function () { const s = new Set(); return { add(c) { s.add(c); }, remove(c) { s.delete(c); }, toggle(c, on) { if (on === undefined) { if (s.has(c)) s.delete(c); else s.add(c); } else if (on) s.add(c); else s.delete(c); }, has(c) { return s.has(c); }, contains(c) { return s.has(c); } }; })(), // real enough that the loading-note overlay's hidden state can be asserted
-      focus() {}, scrollIntoView() { this.scrolledTo = true; }, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; } };
+      focus() {}, scrollIntoView() { this.scrolledTo = true; }, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; },
+      addEventListener() {}, removeEventListener() {} }; // the editor bar's drop zone wires listeners on open: a no-op is enough for the shim
   }
   const pageEl = mk();
   Object.defineProperty(pageEl, 'innerHTML', {
@@ -170,6 +171,32 @@ test('baseline: an edit is saved and the saved text is shown', async function ()
   check(bad, w.screen().includes('| v2'), 'screen: ' + w.screen());
   check(bad, /^Saved\./.test(w.toastMsg() || ''), 'no centered overlay after Save: ' + JSON.stringify(w.toastMsg()));
   check(bad, /build/.test(w.toastMsg() || ''), 'no build reminder in the overlay: ' + JSON.stringify(w.toastMsg()));
+  if (bad.length) throw new Error(bad.join('\n  '));
+});
+
+test('dropping an image beside a page deposits it in img/ under a stamped name, registers it for the autocomplete and hands back the markdown', async function () {
+  const tree = { 'Guides': { 'Basics.md': page('v1') } }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Guides/Basics' }); await w.app.start(f.root);
+  await w.app.openEditor();
+  let md = null;
+  await w.app.depositFile({ name: 'My Pic.png', type: 'image/png', size: 4, bytes: Buffer.from('png!') }, function (s) { md = s; });
+  const bad = [], names = Object.keys(tree.Guides.img || {});
+  check(bad, names.length === 1 && /^Basics_\d{4}-\d{2}-\d{2}-\d{6}\.png$/.test(names[0]), 'img/ holds ' + JSON.stringify(names));
+  check(bad, names.length === 1 && textOf(tree.Guides.img[names[0]]) === 'png!', 'the bytes did not land whole');
+  check(bad, md === '![My Pic.png](img/' + names[0] + ')', 'the markdown handed back: ' + JSON.stringify(md));
+  check(bad, !!w.app.images['Guides/img/' + names[0]], 'the autocomplete pool missed it: ' + JSON.stringify(Object.keys(w.app.images)));
+  if (bad.length) throw new Error(bad.join('\n  '));
+});
+
+test('a non-image drop keeps its dropped name in attachments/ and hands back a link, no stamp', async function () {
+  const tree = { 'Guides': { 'Basics.md': page('v1') } }; const f = fakeFolder('A', tree);
+  const w = makeApp({ hash: '#Guides/Basics' }); await w.app.start(f.root);
+  await w.app.openEditor();
+  let md = null;
+  await w.app.depositFile({ name: 'report final.pdf', type: 'application/pdf', size: 4, bytes: Buffer.from('pdf!') }, function (s) { md = s; });
+  const bad = [], ent = (tree.Guides.attachments || {})['report final.pdf'];
+  check(bad, !!ent && textOf(ent) === 'pdf!', 'attachments/ did not keep the dropped name: ' + JSON.stringify(Object.keys(tree.Guides.attachments || {})));
+  check(bad, md === '[report final.pdf](attachments/report final.pdf)', 'the markdown handed back: ' + JSON.stringify(md));
   if (bad.length) throw new Error(bad.join('\n  '));
 });
 

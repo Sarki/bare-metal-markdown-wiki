@@ -153,6 +153,9 @@
         utf8Note: 'This page is not saved as UTF-8 text, so saving it here would damage its special characters. Convert it to UTF-8 in a text editor first.',
         notUtf8Error: 'someone saved this page in a format other than UTF-8 text, so saving here would damage its special characters. Your text is still in the box; convert the file to UTF-8 in a text editor, then save again.',
         preview: 'Preview', save: 'Save', cancel: 'Cancel', previewHint: 'Click outside or press Esc to close.', wrapLines: 'Break the long lines in the editor', lineNums: 'Line numbers in the editor',
+        dropZone: 'Drop files here: images land in img/ beside this page, everything else in attachments/',
+        replaceTitle: 'Replace the file?', replaceRisk: 'The dropped copy overwrites %1 in attachments/, and the wiki keeps no history, so the old one is gone.', replaceGo: 'Replace',
+        depositFail: 'The file could not be written to the folder.',
         saving: 'Saving\u2026', couldNotSave: 'Could not save: ',
         savedToast: 'Saved. Re-run the build (build.sh, or build.bat on Windows) to refresh the bundled snapshot, so wikis opened without live render see this edit.',
         savedSnapshot: 'Saved. The bundled snapshot beside this wiki’s index.html refreshes itself, so wikis opened without live render see this edit.',
@@ -207,6 +210,9 @@
         utf8Note: 'Cette page n\u2019est pas encod\u00e9e en UTF-8 : la sauvegarder ici ab\u00eemerait ses caract\u00e8res sp\u00e9ciaux. Convertissez-la d\u2019abord en UTF-8 dans un \u00e9diteur de texte.',
         notUtf8Error: 'quelqu\u2019un a sauvegard\u00e9 cette page dans un format autre que du texte UTF-8 : la sauvegarder ici ab\u00eemerait ses caract\u00e8res sp\u00e9ciaux. Votre texte est toujours dans la zone de saisie ; convertissez le fichier en UTF-8 dans un \u00e9diteur de texte, puis enregistrez \u00e0 nouveau.',
         preview: 'Aper\u00e7u', save: 'Enregistrer', cancel: 'Annuler', previewHint: 'Cliquez hors de l\u2019aper\u00e7u ou appuyez sur \u00c9chap pour fermer.', wrapLines: 'Casser les lignes longues dans l\u2019\u00e9diteur', lineNums: 'Num\u00e9ros de ligne dans l\u2019\u00e9diteur',
+        dropZone: 'D\u00e9posez des fichiers ici : les images vont dans img/ \u00e0 c\u00f4t\u00e9 de cette page, tout le reste dans attachments/',
+        replaceTitle: 'Remplacer le fichier ?', replaceRisk: 'La copie d\u00e9pos\u00e9e \u00e9crase %1 dans attachments/ et le wiki ne garde pas d\u2019historique : l\u2019ancien est perdu.', replaceGo: 'Remplacer',
+        depositFail: 'Le fichier n\u2019a pas pu \u00eatre \u00e9crit dans le dossier.',
         saving: 'Enregistrement\u2026', couldNotSave: 'Enregistrement impossible : ',
         savedToast: 'Enregistr\u00e9. Relancez le build (build.sh, ou build.bat sous Windows) pour rafra\u00eechir l\u2019instantan\u00e9 embarqu\u00e9, afin que les wikis ouverts sans rendu en direct voient cette modification.',
         savedSnapshot: 'Enregistr\u00e9. L\u2019instantan\u00e9 embarqu\u00e9, \u00e0 c\u00f4t\u00e9 du index.html de ce wiki, se met \u00e0 jour tout seul : les wikis ouverts sans rendu en direct voient cette modification.',
@@ -2190,10 +2196,70 @@
     const ta = document.querySelector('.EasyMDEContainer .CodeMirror') || document.querySelector('.editor > textarea');
     if (bar) bar.classList.toggle('settled', !ta || el('content').getBoundingClientRect().bottom >= ta.getBoundingClientRect().bottom - 1);
   }
+  function depositStamp() { // wall-clock stamp inside the name, seconds included: two drops inside one drag never collide
+    const d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return '' + d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+  function depositExt(file) { // the dropped name's own extension, MIME fallback for a name that carries none
+    const m = /\.([a-z0-9]+)$/i.exec(file.name || '');
+    if (m) return m[1];
+    const sub = (file.type || '').split('/')[1] || 'bin';
+    return sub.split('+')[0];
+  }
+  async function handleExists(dir, name) { try { await dir.getFileHandle(name); return true; } catch (e) { return false; } }
+  async function depositFile(file, cb, errored) { // what a dropped or pasted file becomes: an image lands in img/ beside the page under a stamped name, everything else in attachments/ under the dropped name kept; the callback receives the markdown to insert
+    const ed = editing;
+    if (!ed || !ed.root || !file || !file.name) return;
+    if (!file.type && !file.size) return; // an empty typeless entry is a dragged folder, not a file
+    const isImg = file.type.indexOf('image/') === 0;
+    const folder = ed.path.indexOf('/') === -1 ? '' : ed.path.slice(0, ed.path.lastIndexOf('/'));
+    const fail = errored || function (m) { toast(m); };
+    let dir = ed.root, name;
+    try { // the walk and the write are one failure unit: a folder that can't be reached or written gets one toast, never a silent drop
+      for (const part of folder ? folder.split('/') : []) dir = await dir.getDirectoryHandle(part);
+      dir = await dir.getDirectoryHandle(isImg ? 'img' : 'attachments', { create: true });
+      if (isImg) {
+        const base = ed.path.slice(ed.path.lastIndexOf('/') + 1).replace(/\.md$/i, ''), stamp = depositStamp(), ext = depositExt(file);
+        name = base + '_' + stamp + '.' + ext;
+        for (let n = 2; await handleExists(dir, name); n++) name = base + '_' + stamp + '-' + n + '.' + ext; // the stamp is down to the second, but a same-second pair still gets a suffix rather than a silent loss
+      } else {
+        name = file.name;
+        if (await handleExists(dir, name) && !(await askConfirm(tr('replaceTitle'), [tr('replaceRisk').replace('%1', escapeHtml(name))], 'replaceGo'))) return;
+      }
+      const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); // create:true on an existing name is the overwrite the confirm just asked for
+      await w.write(file);
+      await w.close();
+    } catch (e) { fail(tr('depositFail')); return; }
+    const rel = (isImg ? 'img/' : 'attachments/') + name;
+    if (isImg) IMAGES[(folder ? folder + '/' : '') + rel] = {}; // the one move the folder scan makes when it finds an image: the autocomplete pool reads IMAGES per keystroke, so the entry is there at once
+    cb((isImg ? '![' + escapeHtml(file.name) + '](' : '[' + escapeHtml(file.name) + '](') + rel + ')'); // raw spaces stay raw in the source: renderMarkdown's encodeLinkSpaces is what makes markdown-it accept them
+  }
+  function insertDeposit(text) { // where a deposited file's markdown lands: at the caret — the CodeMirror one when the vendor is there, the plain textarea otherwise
+    if (editing && editing.cm) { editing.cm.codemirror.replaceSelection(text); editing.cm.codemirror.focus(); }
+    else {
+      const ta = el('editText');
+      ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end');
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      ta.focus();
+    }
+  }
+  function attachDropZone() { // the bar's slot: the vendor's own drop/paste covers the editor surface, this covers the bar
+    const z = el('editDrop');
+    if (!z) return;
+    z.addEventListener('dragover', function (e) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; z.classList.add('over'); });
+    z.addEventListener('dragleave', function () { z.classList.remove('over'); });
+    z.addEventListener('drop', function (e) {
+      e.preventDefault(); z.classList.remove('over');
+      const files = Array.prototype.slice.call(e.dataTransfer.files || []);
+      (async function () { for (let i = 0; i < files.length; i++) await depositFile(files[i], insertDeposit); })();
+    });
+  }
   function makeEditor(ta, pagePath) {
     if (!window.EasyMDE) return null; // vendor/easymde.min.js missing: the plain textarea still edits
     const cm = new window.EasyMDE({
       element: ta, spellChecker: false, status: false, lineWrapping: wrapLines, minHeight: '50vh', autofocus: true,
+      uploadImage: true, // only this flag makes the vendor bind its drop/paste handlers at all; the network upload itself stays off because imageUploadFunction is set and no endpoint is
+      imageUploadFunction: function (file) { depositFile(file, insertDeposit); }, // the vendor's drop/paste pipeline, pointed at the folder; its own inserted() would wrap the argument in a ![](#url#) template and its errored() ends in alert(), so both callbacks stay ours
       autoDownloadFontAwesome: false, // EasyMDE's own link/image buttons are left out: they prompt for a URL in English and skip the wiki's page and image lists; ins-link/ins-image in wikiSnippets() replace them
       toolbar: ['bold', 'italic', 'strikethrough', 'heading', '|', 'quote', 'code', '|', 'unordered-list', 'ordered-list', 'table', '|', 'undo', 'redo',
         { name: 'wiki-break', title: '', action: function () {} }].concat(wikiButtons()) // the invisible break: the wiki buttons always start on their own row, so they never get cut in half by the wrap (and no separator dangles at the row end)
@@ -2236,6 +2302,7 @@
         '<div class="editor-bar"><button id="editPreview" class="btn btn--blue" type="button" data-edit="preview"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" stroke="currentColor" stroke-width="1.5" fill="none"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/></svg>' + tr('preview') + '</button>' +
         '<button id="editWrap" class="btn icon-btn" type="button" data-edit="wrap" title="' + tr('wrapLines') + '" aria-label="' + tr('wrapLines') + '" aria-pressed="' + wrapLines + '"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 4.5h10a2.5 2.5 0 0 1 0 5H7M9 7.5 7 9.5l2 2M2.5 9.5h2" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
         '<button id="editLineNums" class="btn icon-btn" type="button" data-edit="linenums" title="' + tr('lineNums') + '" aria-label="' + tr('lineNums') + '" aria-pressed="' + lineNums + '"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 2.5v11M8 5h5.5M8 8h5.5M8 11h5.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg></button>' +
+        '<button id="editDrop" class="btn icon-btn drop-zone" type="button" title="' + tr('dropZone') + '" aria-label="' + tr('dropZone') + '"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 12.5 6 8.5l2.5 2.5 3-3.5 2 2.5M2.5 3.5h11v9h-11z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.2" cy="6.4" r="1.1" fill="currentColor"/></svg></button>' +
         '<button id="editSave" class="btn btn--green" type="button" data-edit="save"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 3h8l2.5 2.5V13H3z" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/><path d="M5.5 3v3.5h5V3M5.5 13V9.5h5V13" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/></svg>' + tr('save') + '</button>' +
         '<button id="editCancel" class="btn btn--red" type="button" data-edit="cancel"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>' + tr('cancel') + '</button>' +
         '<span id="editMsg" class="edit-msg"></span></div>' +
@@ -2244,6 +2311,7 @@
       ta.value = opened.text;
       editing.cm = makeEditor(ta, p.path);
       el('editLineNums').disabled = !editing.cm; // the plain textarea has no gutter to show
+      attachDropZone();
       if (!editing.cm) ta.focus();
       tocHtml = ''; placeToc(); renderSidebar(); el('backlinks').innerHTML = ''; settledEditorBar();
     } catch (e) {}
