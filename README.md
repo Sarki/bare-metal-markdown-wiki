@@ -323,8 +323,8 @@ hide the button: the wiki still reads the live folder, it just cannot be
 edited from this copy.
 
 Files can also be brought in by dropping or pasting them on the editor, or on
-the dotted rectangle below it that names what it takes: images land in an
-`img/` folder
+the dotted rectangle in the save bar that names what it takes: images land in
+an `img/` folder
 beside the page under a stamped name (`Basics_2026-12-14-1030.png`), anything
 else in an `attachments/` folder under the name it was dropped with, and the
 matching Markdown link — `![…](img/…)` or `[…](attachments/…)` — is inserted
