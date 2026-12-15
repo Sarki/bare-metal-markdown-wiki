@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="vendor/wunderbaum.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="user.css">
-  <script>try { const allowed = getComputedStyle(document.documentElement).colorScheme.split(' '); if (!allowed.includes('light') || !allowed.includes('dark')) document.documentElement.dataset.ownerTheme = ''; else { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.style.colorScheme = t; } } catch (e) {}</script>
+  <script>try { const root = document.documentElement, sysDark = matchMedia('(prefers-color-scheme: dark)').matches; const allowed = getComputedStyle(root).colorScheme.split(' '); if (!allowed.includes('light') || !allowed.includes('dark')) root.dataset.ownerTheme = ''; else { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') root.style.colorScheme = t; } const eff = getComputedStyle(root).colorScheme.split(' '); root.dataset.scheme = eff.includes('dark') && (sysDark || !eff.includes('light')) ? 'dark' : 'light'; } catch (e) {}</script> <!-- data-scheme: the mode on screen, first paint; app.js keeps it in sync — same rule as usesDarkScheme() there -->
 </head>
 <body>
   <header class="topbar">

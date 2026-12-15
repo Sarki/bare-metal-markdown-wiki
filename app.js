@@ -41,6 +41,7 @@
   injectBadgeColors();
   const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
   function currentMermaidTheme() { return usesDarkScheme(getComputedStyle(document.documentElement).colorScheme, systemDark.matches) ? 'dark' : 'default'; }
+  function syncScheme() { document.documentElement.dataset.scheme = usesDarkScheme(getComputedStyle(document.documentElement).colorScheme, systemDark.matches) ? 'dark' : 'light'; } // publish the mode on screen for CSS that cannot see the theme button's inline choice: the per-mode logo recipe in user.css.example keys off [data-scheme]; the <head> script sets the same attribute for first paint
   function initMermaid(theme) { if (window.mermaid) { try { mermaid.initialize({ startOnLoad: false, theme: theme }); } catch (e) {} } }
   let mermaidTheme = currentMermaidTheme();
   initMermaid(mermaidTheme);
@@ -2532,10 +2533,10 @@
     themeBtn.addEventListener('click', function () {
       const t = nextTheme(themeBtn.dataset.theme);
       document.documentElement.style.colorScheme = t === 'system' ? '' : t;
-      showTheme(t); redrawMermaid();
+      showTheme(t); syncScheme(); redrawMermaid();
       try { localStorage.setItem('theme', t); } catch (e) {} // blocked storage: the choice lasts until reload
     });
-    systemDark.addEventListener('change', redrawMermaid);
+    systemDark.addEventListener('change', function () { syncScheme(); redrawMermaid(); });
     const mac = /Mac|iPhone|iPad/.test(navigator.platform);
     el('searchKey').textContent = mac ? '\u2318K' : 'Ctrl K';
     document.addEventListener('keydown', function (e) {

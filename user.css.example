@@ -68,4 +68,12 @@
 
  for a monochrome logo that follows the text color, swap the background line for:
    mask: url('logo.svg') center / contain no-repeat; background: currentColor;
+
+ two logos, one per mode: drop logo-light.svg and logo-dark.svg next to
+ index.html, use logo-light.svg in the block above, then add the dark swap:
+
+   [data-scheme="dark"] .brand::before { background-image: url('logo-dark.svg'); }
+
+ data-scheme always names the mode on screen — system, the theme button or a
+ mode forced at the top of this file — so the pair follows every choice
  */

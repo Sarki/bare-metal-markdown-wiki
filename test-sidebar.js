@@ -235,14 +235,34 @@ const regressionChecks = [
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Escape');
     if (await page.evaluate(function () { return document.body.classList.contains('nav-open'); })) return 'drawer still open after Escape';
+  }],
+  ['data-scheme must name the mode on screen: system, the theme button or a forced one', {}, async function (page, { wiki, forcedLight }) {
+    const scheme = function () { return page.evaluate(function () { return document.documentElement.dataset.scheme; }); };
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto(wiki);
+    if (await scheme() !== 'dark') return 'a dark system painted data-scheme="' + await scheme() + '"';
+    await page.locator('#themeBtn').click();
+    if (await scheme() !== 'light') return 'the Light button left data-scheme="' + await scheme() + '"';
+    await page.locator('#themeBtn').click();
+    if (await scheme() !== 'dark') return 'the Dark button left data-scheme="' + await scheme() + '"';
+    await page.emulateMedia({ colorScheme: 'light' });
+    await settle(page);
+    if (await scheme() !== 'dark') return 'a light system outranked the Dark button';
+    await page.locator('#themeBtn').click();
+    if (await scheme() !== 'light') return 'System stopped following the light system';
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto(forcedLight);
+    const forced = await page.evaluate(function () { return { scheme: document.documentElement.dataset.scheme, owner: document.documentElement.hasAttribute('data-owner-theme'), btn: getComputedStyle(document.getElementById('themeBtn')).display }; });
+    if (forced.scheme !== 'light' || !forced.owner || forced.btn !== 'none') return 'a forced light mode said ' + JSON.stringify(forced);
   }]
 ];
 
 async function runRegressionChecks(browser, tmp) {
-  function site(name, pages) {
+  function site(name, pages, userCss) {
     const dir = path.join(tmp, name); fs.mkdirSync(dir);
     for (const file of ['index.html', 'app.js', 'config.js', 'style.css', 'user.css']) fs.copyFileSync(repoFile(file), path.join(dir, file));
     fs.appendFileSync(path.join(dir, 'config.js'), '\nWIKI.tocSide="left";WIKI.foldersOpen=false;');
+    if (userCss) fs.appendFileSync(path.join(dir, 'user.css'), '\n' + userCss);
     fs.symlinkSync(path.join(__dirname, 'vendor'), path.join(dir, 'vendor'), 'dir');
     fs.writeFileSync(path.join(dir, 'data.js'), 'window.PAGES_BUNDLED=' + JSON.stringify(pages.map(function (p) { return { slug: p[0], mtime: 1, content: Buffer.from(p[1]).toString('base64') }; })) + ';window.IMAGES_BUNDLED={};');
     return pathToFileURL(path.join(dir, 'index.html')).href;
@@ -258,12 +278,13 @@ async function runRegressionChecks(browser, tmp) {
   }));
   const toplevel = site('toplevel', [['Alpha', '# Alpha'], ['Beta', '# Beta']]);
   const emptyWiki = site('empty', []);
+  const forcedLight = site('forced-light', [['Home', '# Home']], ':root { color-scheme: light; }');
   const defects = [];
   for (const [name, opts, run] of regressionChecks) {
     const page = await browser.newPage({ locale: 'en-US', viewport: { width: opts.width || 1280, height: opts.height || 800 } });
     page.setDefaultTimeout(5000);
     let verdict;
-    try { verdict = await run(page, { wiki: wiki, nested: nested, emptyWiki: emptyWiki, tagged: tagged, toplevel: toplevel }); } catch (error) { verdict = 'check could not finish: ' + error.message.split('\n')[0]; }
+    try { verdict = await run(page, { wiki: wiki, nested: nested, emptyWiki: emptyWiki, tagged: tagged, toplevel: toplevel, forcedLight: forcedLight }); } catch (error) { verdict = 'check could not finish: ' + error.message.split('\n')[0]; }
     if (verdict) defects.push(name + ': ' + verdict);
     await page.close();
   }
