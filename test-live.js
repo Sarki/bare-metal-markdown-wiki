@@ -7,7 +7,7 @@ require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
   'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'viewName', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'pendingForeground', 'cancelForegroundRead', 'readInFront', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'tokenWhenIdle', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'focusScan', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText', 'kbIsWikiFolder',
-  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'keepStep', 'logLine', 'clockOf', 'startAsk', 'askFor', 'endAsk', 'searchTyped', 'doSearch', 'markHits', 'snippet', 'intSetting', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger', 'kbUnder', 'folderLabel', 'snapshotFor', 'snapshotSet', 'snapshotForget', 'snapshotRekey', 'b64Utf8', 'b64toUtf8', 'snapshotBody', 'serializeSnapshot', 'mergeSnapshots', 'readSnapshotFile', 'queueSnapshot', 'writeSnapshot', 'reconcileSnapshot', 'depositStamp', 'depositExt', 'handleExists', 'depositBusy', 'depositFile', 'insertDeposit', 'armSurfaceDrop', 'veilFiles'].map(grab).join('\n');
+  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'keepStep', 'logLine', 'clockOf', 'startAsk', 'askFor', 'endAsk', 'searchTyped', 'doSearch', 'markHits', 'snippet', 'intSetting', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger', 'kbUnder', 'folderLabel', 'snapshotFor', 'snapshotSet', 'snapshotForget', 'snapshotRekey', 'b64Utf8', 'b64toUtf8', 'snapshotBody', 'serializeSnapshot', 'mergeSnapshots', 'readSnapshotFile', 'queueSnapshot', 'writeSnapshot', 'reconcileSnapshot', 'depositStamp', 'depositExt', 'handleExists', 'depositBusy', 'depositFile', 'insertDeposit', 'armSurfaceDrop', 'veilFiles', 'snapSettled'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
   const el = env.el, location = env.location, document = env.document, window = env.window || {};
@@ -15,7 +15,7 @@ const factory = (0, eval)(`(function (env) {
   const imgExtRe = /\\.(png|svg)$/i, wikiName = 'W', dirKey = 'dir /w/';
   const IDB = { get: async function () { return env.remembered; }, set: async function (k, v) { env.savedKey = k; env.savedHandle = v; }, del: async function () { env.forgot = true; } };
   function loadBundled() { RAW = env.bundled || []; BUNDLED = Object.create(null); RAW.forEach(function (p) { BUNDLED[p.slug] = p.src; }); IMAGES = {}; TEXTRAW = []; folderTexts = { folder: null, items: [] }; } // env.bundled is the stand-in for data.js's PAGES_BUNDLED
-  let snapState = Object.create(null), snapRemoved = Object.create(null), snapTrusted = false, snapLast = null, snapPending = false, snapDirty = false, snapWriting = false, snapReconciling = false, snapReconciledAt = 0, builtAt = 0;
+  let snapState = Object.create(null), snapRemoved = Object.create(null), snapTrusted = false, snapLast = null, snapPending = false, snapDirty = false, snapWriting = false, snapFlight = null, snapReconciling = false, snapReconciledAt = 0, builtAt = 0;
   let RAW = [], BUNDLED = Object.create(null), PAGES = {}, IMAGES = {}, STEM = {}, mode = 'bundled', liveHandle = null, wikiHandle = null, liveDirs = [], liveListed = null, liveUnread = {}, lastRefresh = 0, pollEvery = 5000, scanCache = {}, extensionSamples = Object.create(null), liveStamp = '', editing = null, editNext = null, wrapLines = true, lineNums = false, shownPage = '', loading = null, liveWarned = false, tocHtml = '', toastTimer = null, treeOpen = null;
   const navigator = { clipboard: { writeText: async function (text) { env.clipboard = text; } } };
   const setTimeout = function (work) { if (env.timers) env.timers.push(work); return 0; }, clearTimeout = function () {}; // no timer really runs, so the toast's 2.5s auto-hide cannot keep the test process awake; with env.timers set a test fires them itself
@@ -140,7 +140,7 @@ function makeApp(opts) {
     set(v) { html = v; editorEls = {}; ['editText', 'editMsg', 'editSave', 'editCancel', 'editAlert', 'editConflicts', 'editPreview', 'editPreviewBox'].forEach(function (id) { if (v.indexOf('id="' + id + '"') !== -1) editorEls[id] = mk(); }); }
   });
   const env = {
-    showAllText: opts.showAllText, location: { hash: opts.hash || '' }, document: { hidden: false, title: '', createElement: mk }, landingPage: opts.landingPage || '', label: '', pick: null, window: Object.assign({ WikiTextDetector: detectorContext.WikiTextDetector }, opts.window),
+    showAllText: opts.showAllText, location: { hash: opts.hash || '', reload: function () { env.reloads = (env.reloads || 0) + 1; } }, document: { hidden: false, title: '', createElement: mk }, landingPage: opts.landingPage || '', label: '', pick: null, window: Object.assign({ WikiTextDetector: detectorContext.WikiTextDetector }, opts.window),
     el(id) { if (id === 'page') return pageEl; if (/^edit(Text|Msg|Save|Cancel|Alert|Conflicts|Preview|PreviewBox)$/.test(id)) return (editorEls && editorEls[id]) || null; return els[id] || (els[id] = mk()); }
   };
   const app = factory(env);
@@ -980,6 +980,32 @@ test('a snapshot queued moments before leaving live mode is still written', asyn
   const held = bundledOf(textOf(tree['data.js']));
   check(bad, held.New && held.New.src === 'starter text', 'the queued snapshot was dropped when live mode ended: ' + JSON.stringify(Object.keys(held)));
   check(bad, held.Home && held.Home.src === 'h', 'the page that stayed is gone: ' + JSON.stringify(held));
+  if (bad.length) throw new Error(bad.join('\n  '));
+});
+
+test('leaving live reloads the page only once the snapshot write has landed and the folder is forgotten', async function () {
+  const tree = { articles: { 'Home.md': page('h') }, 'data.js': page('') };
+  const wiki = fakeFolder('wiki', tree);
+  tree['data.js'] = page(bundleText([['Home', Math.floor(tree.articles['Home.md'].modified / 1000), 'h']])); // a fresh snapshot: the boot scan finds no drift and writes nothing on its own
+  const w = makeApp({ hash: '#Home' });
+  w.env.remembered = wiki.root;
+  w.env.timers = [];
+  await w.app.boot();
+  const bad = [];
+  wiki.ctl.holdWrite.add('data.js'); // the write will sit at close(): reloading now would read a half-written data.js
+  w.app.snapshotSet('New', 1, 'starter text');
+  w.app.pause(); // fire the debounce so the write is in flight, parked at close()
+  await settle();
+  w.app.leaveLive();
+  await settle();
+  check(bad, w.env.label === 'bundled', 'the view did not switch to bundled on the click');
+  check(bad, w.env.reloads === undefined, 'the page reloaded while data.js was still half-written');
+  wiki.releaseAll();
+  await settle();
+  const held = bundledOf(textOf(tree['data.js']));
+  check(bad, held.New && held.New.src === 'starter text', 'the held snapshot never landed: ' + JSON.stringify(Object.keys(held)));
+  check(bad, w.env.reloads === 1, 'the page reloaded ' + w.env.reloads + ' times after the write landed, not once');
+  check(bad, w.env.forgot === true, 'the reload went out before the folder was forgotten');
   if (bad.length) throw new Error(bad.join('\n  '));
 });
 

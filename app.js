@@ -1022,7 +1022,7 @@
   // data.js is what a wiki opened without live render reads, so it has to follow the folder. The mirror
   // belongs to the wiki folder it was seeded from and only this session's changes move it: a write touches
   // one file, never the articles/ under it, which is the whole point on a share 200 people work on.
-  let snapState = Object.create(null), snapRemoved = Object.create(null), snapTrusted = false, snapLast = null, snapPending = false, snapDirty = false, snapWriting = false, builtAt = 0;
+  let snapState = Object.create(null), snapRemoved = Object.create(null), snapTrusted = false, snapLast = null, snapPending = false, snapDirty = false, snapWriting = false, snapFlight = null, builtAt = 0;
   async function snapshotFor(h) { // the mirror belongs to the wiki folder picked: starting over here is what keeps one wiki's pages out of another's data.js. Seeding reads that folder's data.js once, so even a session that never saves still reconciles against what is really on the share
     snapTrusted = false; snapLast = null; snapState = Object.create(null); snapRemoved = Object.create(null);
     const disk = h ? await readSnapshotFile(h) : null;
@@ -1084,26 +1084,39 @@
     snapPending = true; // a flag, not the timer's id: the test harness hands back 0, which would read as "nothing pending"
     setTimeout(function () { snapPending = false; writeSnapshot(); }, 2500);
   }
-  async function writeSnapshot() {
-    if (!wikiHandle || !snapDirty) return;
-    if (snapWriting) return; // the write in flight re-queues at the end, so a change that arrived mid-write is not lost
-    const h = wikiHandle; // captured: leaving live mode clears wikiHandle while this write is still in flight, and the folder handle keeps working
-    snapWriting = true; snapDirty = false;
-    try {
-      // shortcut: the API has no exclusive create and no rename, so this read-merge-write cannot be atomic — two editors saving inside the same second can still lose one another's page, and the merge only narrows the window to one file read
-      const disk = await readSnapshotFile(h); // one read of data.js, never of articles/: the merge is what keeps a colleague's save from being written back over
-      if (disk === null) { logLine('snapshot  data.js  left alone: this page cannot read it'); return; } // nothing is written over a file this page cannot make sense of
-      snapTrusted = true;
-      snapState = mergeSnapshots(snapState, disk);
-      const body = snapshotBody(snapState);
-      if (body === snapLast) return; // nothing moved since the last write: no traffic on the share
-      const t = Date.now(), stamp = Math.floor(t / 1000);
-      const w = await (await h.getFileHandle('data.js', { create: true })).createWritable();
-      await w.write(serializeSnapshot(snapState, stamp)); await w.close();
-      snapLast = body; builtAt = stamp; window.PAGES_BUILT_AT = stamp; // the badge says when the snapshot was made, and this wiki just made it
-      logLine('snapshot  data.js  ' + Object.keys(snapState).length + ' pages  ' + (Date.now() - t) + ' ms');
-    } catch (e) { logLine('snapshot  data.js  failed  ' + String((e && e.message) || e)); } // the folder is the source: a snapshot that will not write costs staleness and nothing else
-    finally { snapWriting = false; if (snapDirty) queueSnapshot(); }
+  function writeSnapshot() { // a plain fn, not async: the promise this call starts is stored in snapFlight, so leaveLive can settle on a write in flight instead of reloading over a half-written data.js
+    let owned = false;
+    const flight = (async function () {
+      if (!wikiHandle || !snapDirty) return;
+      if (snapWriting) return; // the write in flight re-queues at the end, so a change that arrived mid-write is not lost
+      owned = true; // set before the first await: only the call that owns the write may overwrite snapFlight
+      const h = wikiHandle; // captured: leaving live mode clears wikiHandle while this write is still in flight, and the folder handle keeps working
+      snapWriting = true; snapDirty = false;
+      try {
+        // shortcut: the API has no exclusive create and no rename, so this read-merge-write cannot be atomic — two editors saving inside the same second can still lose one another's page, and the merge only narrows the window to one file read
+        const disk = await readSnapshotFile(h); // one read of data.js, never of articles/: the merge is what keeps a colleague's save from being written back over
+        if (disk === null) { logLine('snapshot  data.js  left alone: this page cannot read it'); return; } // nothing is written over a file this page cannot make sense of
+        snapTrusted = true;
+        snapState = mergeSnapshots(snapState, disk);
+        const body = snapshotBody(snapState);
+        if (body === snapLast) return; // nothing moved since the last write: no traffic on the share
+        const t = Date.now(), stamp = Math.floor(t / 1000);
+        const w = await (await h.getFileHandle('data.js', { create: true })).createWritable();
+        await w.write(serializeSnapshot(snapState, stamp)); await w.close();
+        snapLast = body; builtAt = stamp; window.PAGES_BUILT_AT = stamp; // the badge says when the snapshot was made, and this wiki just made it
+        logLine('snapshot  data.js  ' + Object.keys(snapState).length + ' pages  ' + (Date.now() - t) + ' ms');
+      } catch (e) { logLine('snapshot  data.js  failed  ' + String((e && e.message) || e)); } // the folder is the source: a snapshot that will not write costs staleness and nothing else
+      finally { snapWriting = false; if (snapDirty) queueSnapshot(); }
+    })();
+    if (owned) snapFlight = flight;
+    return flight;
+  }
+  async function snapSettled() { // leaving live mode reloads the page: the fresh data.js must be whole on disk first, so flush the queue now instead of waiting out its debounce, and wait for the write in flight
+    while (snapDirty || snapWriting) {
+      if (snapWriting) await snapFlight;
+      else if (wikiHandle) writeSnapshot();
+      else break; // no handle means nothing can be written: spinning on the guard would hang the leave
+    }
   }
   let snapReconciling = false, snapReconciledAt = 0;
   async function reconcileSnapshot() { // a scan is the only thing that sees a change made outside the wiki: a page edited in a text editor, added on another machine, or removed
@@ -1975,13 +1988,15 @@
       await IDB.set(dirKey, h); // the wiki folder is what gets remembered: the articles/ under it is derived again on every open
     } catch (e) { /* cancelled or permission denied */ }
   }
-  function leaveLive() { // the way back out: bundled snapshot now, and this wiki forgets the folder so the next open does not quietly live-render it again
+  function leaveLive() { // the way back out: bundled snapshot now, the folder forgotten, and then a reload so the view reads the data.js this session just wrote
     if (editing || mode !== 'live') return;
     loading = null; // a walk in flight must forfeit its slot: both walks re-check ownership before they land, so this stops it from silently putting live back under the click. ↻ spin and note are cleared here because the dead walk's finally skips its cleanup once it is no longer the owner
     el('refresh').classList.remove('scanning');
     const n = el('loadNote'); if (n) n.classList.add('hidden');
-    IDB.del(dirKey).catch(function () {}); // best effort: if IDB is broken, the cost is just the folder reopening next time
+    const settled = snapSettled(); // the flush and the write in flight must land before the reload re-reads data.js, and snapSettled starts while the folder handle is still here
+    const forget = IDB.del(dirKey).catch(function () {}); // best effort: if IDB is broken, the cost is just the folder reopening next time
     showBundled();
+    Promise.all([settled, forget]).then(function () { location.reload(); });
   }
   function showBundled() {
     if (snapDirty) writeSnapshot(); // leaving live mode must not drop a queued snapshot: the folder handle still works, and the change is in the folder whatever data.js says
