@@ -471,6 +471,9 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
   color: var(--accent);
   font-weight: 600;
 }
+/* the browsed document parents its TOC rows, so its tree row grows an expander caret: the caret must sit inside the haze, not beside it — one pill from caret to text, no notch at the seam */
+#treeRows .wb-row[aria-expanded]:has(a[aria-current="page"]) .wb-expander { background: var(--accent-soft); border-radius: 8px 0 0 8px; }
+#treeRows .wb-row[aria-expanded]:has(a[aria-current="page"]) .wb-title > a { border-radius: 0 8px 8px 0; }
 /* live mode: page link + its trash button share one row */
 #refresh.scanning { color: #1a7f37; animation: refreshspin 1.1s linear infinite; } /* a rescan is running: the ↻ turns green and turns with it */
 @keyframes refreshspin { to { transform: rotate(360deg); } }

@@ -254,6 +254,19 @@ const regressionChecks = [
     await page.goto(forcedLight);
     const forced = await page.evaluate(function () { return { scheme: document.documentElement.dataset.scheme, owner: document.documentElement.hasAttribute('data-owner-theme'), btn: getComputedStyle(document.getElementById('themeBtn')).display }; });
     if (forced.scheme !== 'light' || !forced.owner || forced.btn !== 'none') return 'a forced light mode said ' + JSON.stringify(forced);
+  }],
+  ['the caret of the browsed document sits inside its haze, seam and all', {}, async function (page, { wiki }) {
+    await page.goto(wiki + '#Folder0000%2FPage000000');
+    await page.waitForSelector('#tree a[data-slug].active');
+    const m = await page.evaluate(function () {
+      const row = document.querySelector('#tree a[data-slug].active').closest('.wb-row');
+      const exp = row.querySelector('.wb-expander'), a = row.querySelector('a.active');
+      const er = exp.getBoundingClientRect(), ar = a.getBoundingClientRect();
+      return { painted: getComputedStyle(exp).backgroundColor !== 'rgba(0, 0, 0, 0)', seam: Math.round(er.right) === Math.round(ar.left), squared: getComputedStyle(a).borderTopLeftRadius === '0px' };
+    });
+    if (!m.painted) return 'the caret of the browsed row is bare, outside the haze';
+    if (!m.seam) return 'the caret cell and the haze pill do not meet: ' + JSON.stringify(m);
+    if (!m.squared) return 'the haze still curves away from the caret: ' + JSON.stringify(m);
   }]
 ];
 
