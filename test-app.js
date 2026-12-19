@@ -125,7 +125,7 @@ for (const [from, want] of themeCases) {
 const sidebarFactory = (0, eval)('(function (env) {\n' +
   'let PAGES = env.pages, FILES = env.files, mode = env.mode, showAllText = env.showAllText, sidebarSort = env.sort, activeTag = "", treeOpen = null, shownPage = env.shown || "", landingPage = "", foldersOpen = false, sidebarOrder = env.order;\n' +
   'const liveDirs = env.dirs || [], liveListed = null, liveUnread = Object.assign(Object.create(null), env.unread), liveHandle = env.handle || null, editButton = true; const out = {}; function el() { return out; } function markActive() {} function tr(k) { return k; }\n' +
-  [grab('escapeHtml'), grab('titleOf'), grab('taggedSlugs'), grab('sidebarOrderSpecs'), grab('offeredOrders'), grab('shownOrder'), grab('kindKey'), grab('sidebarSource')].join('\n') +
+  [grab('escapeHtml'), grab('titleOf'), grab('taggedSlugs'), grab('sidebarOrderSpecs'), grab('offeredOrders'), grab('shownOrder'), grab('kindKey'), grab('PENCIL_PATH'), grab('sidebarSource')].join('\n') +
   '\nreturn sidebarSource(); })');
 function sidebarRows(source) {
   return source.children.flatMap(function visit(node) { return [node].concat((node.children || []).flatMap(visit)); });
@@ -213,7 +213,7 @@ const pageFactory = (0, eval)('(function (env) {\n' +
   'const pageEl = { innerHTML: "", insertAdjacentHTML(where, h) { this.innerHTML = h + this.innerHTML; }, querySelector() { return crumbs; } };\n' +
   'function el(id) { return id === "page" ? pageEl : { innerHTML: "" }; } function tr(k) { return k + " %1 %2"; } function placeToc() {} function crumbHtml() { return ""; }\n' +
   'function renderMarkdown(t) { return "MD[" + t.length + "]"; } function fixMdLinks() {} function highlightCode() {} function runKaTeX() {} function runMermaid() {} function addCopyButtons() {} function buildToc() {} function renderBacklinks() {}\n' +
-  [grab('escapeHtml'), grab('heavyTextBytes'), grab('renderPage')].join('\n') +
+  [grab('escapeHtml'), grab('heavyTextBytes'), grab('PENCIL_PATH'), grab('renderPage')].join('\n') +
   '\nrenderPage("Big"); return pageEl.innerHTML + crumbs.html; })');
 const cutPage = pageFactory({ page: { slug: 'Big', title: 'Big', folder: '', content: 'x', fullBytes: 209715200 } });
 const wholePage = pageFactory({ page: { slug: 'Big', title: 'Big', folder: '', content: 'x', fullBytes: 900000 } });

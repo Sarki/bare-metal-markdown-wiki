@@ -1591,7 +1591,7 @@ t('a save of A/Home that lands after a switch to B does not put A\'s text into B
 
 function sidebarModel(shown, hash, treeOpen, live, folders) {
   const tree = { innerHTML: '' };
-  const fn = grab('taggedSlugs') + grab('sidebarOrderSpecs') + grab('offeredOrders') + grab('shownOrder') + grab('kindKey') + grab('sidebarSource');
+  const fn = grab('taggedSlugs') + grab('sidebarOrderSpecs') + grab('offeredOrders') + grab('shownOrder') + grab('kindKey') + grab('PENCIL_PATH') + grab('sidebarSource');
   const f = (0, eval)('(function (tree, location, shownPage) { const PAGES = { "guides/setup": { folder: "guides", tags: [], title: "Setup" }, Home: { folder: "", tags: [], title: "Home" } }; const activeTag = "", landingPage = "", foldersOpen = false, sidebarOrder = "files", FILES = {}, mode = "bundled", showAllText = false, sidebarSort = "title"; let treeOpen = arguments[3]; let liveHandle = arguments[4] ? { name: "A" } : null; let liveDirs = arguments[5] || []; let liveListed = arguments[6] ? Object.fromEntries(arguments[6].map(function (p) { return [p, true]; })) : null; const liveUnread = {}; const editButton = true; function tr(k) { return k; } function el() { return tree; } function escapeHtml(s) { return s; } function titleOf(s) { return PAGES[s].title; } ' + fn + ' return sidebarSource(); })');
   const source = f(tree, { hash: hash }, shown, treeOpen || null, live, folders || [], arguments[5] || null);
   const nodes = source.children.flatMap(function visit(node) { return [node].concat((node.children || []).flatMap(visit)); });

@@ -63,6 +63,8 @@
   let textRender = null;
   let foregroundRead = null;
   const heavyTextBytes = 1000000;
+  // the edit pencil, shared with the rename button: one glyph for "change this", not two drawings
+  const PENCIL_PATH = '<path d="M2.5 13.5l.6-2.8 8-8 2.2 2.2-8 8zM10.6 3.2l2.2 2.2" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
   let sidebarSort = 'title';
   let wrapLines = true;         // break the long lines in the editor, or let them run past the edge; CodeMirror's lineWrapping
   let lineNums = false;         // show the gutter with the line numbers; CodeMirror's lineNumbers
@@ -557,7 +559,7 @@
     page.innerHTML = (cut ? '<p class="meta">' + tr('pageCut').replace('%1', p.fullBytes.toLocaleString()).replace('%2', heavyTextBytes.toLocaleString()) + '</p>' : '') + renderMarkdown(p.content);
     page.insertAdjacentHTML('afterbegin', crumbHtml(slug + '.md'));
     if (mode === 'live' && editButton && !cut) { // the Edit button rides the crumb line; the notice below it is a full-width box, not breadcrumb text
-      page.querySelector('.breadcrumbs').insertAdjacentHTML('beforeend', '<button class="btn edit-btn btn--blue" type="button" data-edit="open"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 13.5l.6-2.8 8-8 2.2 2.2-8 8zM10.6 3.2l2.2 2.2" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>' + tr('edit') + '</button>');
+      page.querySelector('.breadcrumbs').insertAdjacentHTML('beforeend', '<button class="btn edit-btn btn--blue" type="button" data-edit="open"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">' + PENCIL_PATH + '</svg>' + tr('edit') + '</button>');
       page.querySelector('.breadcrumbs').insertAdjacentHTML('afterend', '<span id="editNote" class="edit-note" role="status" aria-live="polite"></span>');
     }
     fixMdLinks(page, p.folder);
@@ -683,8 +685,8 @@
     const delBtn = function (kind, p) { // trash can, same inline-SVG style as the + buttons
       return '<button class="newbtn" type="button" data-del="' + kind + '" data-path="' + escapeHtml(p) + '" title="' + escapeHtml(tr(kindKey('del', kind))) + '" aria-label="' + escapeHtml(tr(kindKey('del', kind))) + '"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 4.5h9M6.5 3h3M4.5 4.5l.4 8.5h6.2l.4-8.5M6.7 6.5v4.5M9.3 6.5v4.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
     };
-    const renBtn = function (kind, p) { // text cursor in a field: rename in place, the same data-path plumbing as the trash
-      return '<button class="newbtn" type="button" data-ren="' + kind + '" data-path="' + escapeHtml(p) + '" title="' + escapeHtml(tr(kindKey('rename', kind))) + '" aria-label="' + escapeHtml(tr(kindKey('rename', kind))) + '"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M6 4H3.5a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2H6M10 4h2.5a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H10M8 2.5v11M6.5 2.5h3M6.5 13.5h3" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+    const renBtn = function (kind, p) { // the edit pencil: renaming is editing the name; same data-path plumbing as the trash
+      return '<button class="newbtn" type="button" data-ren="' + kind + '" data-path="' + escapeHtml(p) + '" title="' + escapeHtml(tr(kindKey('rename', kind))) + '" aria-label="' + escapeHtml(tr(kindKey('rename', kind))) + '"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">' + PENCIL_PATH + '</svg></button>';
     };
     const linkHtml = function (e) {
       const kind = PAGES[e.key] ? 'page' : 'file', path = kind === 'page' ? e.key : e.path;
