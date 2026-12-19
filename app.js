@@ -2707,7 +2707,7 @@
     document.addEventListener('click', function (e) { // backdrop, or any click outside the drawer, closes it
       if (document.body.classList.contains('nav-open') && !e.target.closest('.sidebar, #menuBtn')) closeNav();
     });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeNav(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeNav(); if (el('treeRows').contains(document.activeElement)) document.activeElement.blur(); } }); // Esc in the tree drops its keyboard cursor: the ring is scoped to keyboard focus, so blurring unselects it
     narrowMq.addEventListener('change', function () { if (!narrowMq.matches) closeNav(); renderSidebar(); syncModeGroup(); }); // crossing the breakpoint moves the TOC between rail and tree, and the mode group between topbar and drawer
     el('tags').addEventListener('click', function (e) {
       const t = e.target.closest('.tag'); if (!t) return;

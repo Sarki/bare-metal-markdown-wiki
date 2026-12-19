@@ -442,9 +442,9 @@ button.mode.live:hover { background: var(--ok-soft); filter: brightness(0.96); }
 #treeRows .wb-row[aria-level="3"] .wb-node { background: linear-gradient(var(--border-strong), var(--border-strong)) no-repeat 32px 0 / 1px 100%; }
 #treeRows .wb-row[aria-level="4"] .wb-node { background: linear-gradient(var(--border-strong), var(--border-strong)) no-repeat 52px 0 / 1px 100%; }
 #treeRows .wb-row[aria-level="5"] .wb-node { background: linear-gradient(var(--border-strong), var(--border-strong)) no-repeat 72px 0 / 1px 100%; }
-/* the widget holds DOM focus on the container itself (tabIndex 0, aria-activedescendant proxy), so the global focus ring would box the whole panel like a layout glitch; the cursor row carries the mark instead, rounded to the house language */
+/* the widget holds DOM focus on the container itself (tabIndex 0, aria-activedescendant), so the global ring would box the whole panel; the cursor row carries the mark instead — rounded, and only while the tree holds keyboard focus, because the cursor class survives blur and an unscoped ring would linger over the browsed tree as a stray box */
 #treeRows:focus-visible { outline: none; }
-#treeRows .wb-row.wb-focus { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+#treeRows:focus-visible .wb-row.wb-focus { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 #treeRows .wb-title { display: inline-flex; align-items: center; vertical-align: top; min-width: 0; }
 #treeRows .wb-title > a, #treeRows .trow, #treeRows .folder-label { flex: 1; min-width: 0; }
 #treeRows .wb-title > a, #treeRows .trow > a, #treeRows .folder-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
