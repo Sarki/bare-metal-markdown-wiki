@@ -155,7 +155,7 @@
         pageCut: 'This page is %1 bytes; only the first %2 are shown, and it cannot be edited here.', pageTooBig: 'This page is now over %1 bytes and cannot be edited here.',
         utf8Note: 'This page is not saved as UTF-8 text, so saving it here would damage its special characters. Convert it to UTF-8 in a text editor first.',
         notUtf8Error: 'someone saved this page in a format other than UTF-8 text, so saving here would damage its special characters. Your text is still in the box; convert the file to UTF-8 in a text editor, then save again.',
-        preview: 'Preview', save: 'Save', cancel: 'Cancel', previewHint: 'Click outside or press Esc to close.', wrapLines: 'Break the long lines in the editor', lineNums: 'Line numbers in the editor',
+        preview: 'Preview', save: 'Save', cancel: 'Cancel', close: 'Close', previewHint: 'Click outside or press Esc to close.', wrapLines: 'Break the long lines in the editor', lineNums: 'Line numbers in the editor',
         dropZone: 'drag and drop or paste files here: images land in img/ beside the page, everything else in attachments/',
         depositBusy: 'writing %1\u2026',
         dropVeil: 'drop to add the file to this page',
@@ -214,7 +214,7 @@
         pageCut: 'Cette page fait %1 octets ; seuls les %2 premiers sont affich\u00e9s, et elle ne peut pas \u00eatre modifi\u00e9e ici.', pageTooBig: 'Cette page d\u00e9passe maintenant %1 octets et ne peut pas \u00eatre modifi\u00e9e ici.',
         utf8Note: 'Cette page n\u2019est pas encod\u00e9e en UTF-8 : la sauvegarder ici ab\u00eemerait ses caract\u00e8res sp\u00e9ciaux. Convertissez-la d\u2019abord en UTF-8 dans un \u00e9diteur de texte.',
         notUtf8Error: 'quelqu\u2019un a sauvegard\u00e9 cette page dans un format autre que du texte UTF-8 : la sauvegarder ici ab\u00eemerait ses caract\u00e8res sp\u00e9ciaux. Votre texte est toujours dans la zone de saisie ; convertissez le fichier en UTF-8 dans un \u00e9diteur de texte, puis enregistrez \u00e0 nouveau.',
-        preview: 'Aper\u00e7u', save: 'Enregistrer', cancel: 'Annuler', previewHint: 'Cliquez hors de l\u2019aper\u00e7u ou appuyez sur \u00c9chap pour fermer.', wrapLines: 'Casser les lignes longues dans l\u2019\u00e9diteur', lineNums: 'Num\u00e9ros de ligne dans l\u2019\u00e9diteur',
+        preview: 'Aper\u00e7u', save: 'Enregistrer', cancel: 'Annuler', close: 'Fermer', previewHint: 'Cliquez hors de l\u2019aper\u00e7u ou appuyez sur \u00c9chap pour fermer.', wrapLines: 'Casser les lignes longues dans l\u2019\u00e9diteur', lineNums: 'Num\u00e9ros de ligne dans l\u2019\u00e9diteur',
         dropZone: 'glissez-d\u00e9posez ou collez des fichiers ici : les images vont dans img/ \u00e0 c\u00f4t\u00e9 de la page, tout le reste dans attachments/',
         depositBusy: '\u00e9criture de %1\u2026',
         dropVeil: 'd\u00e9posez pour ajouter le fichier \u00e0 cette page',
@@ -1279,7 +1279,7 @@
       extensions: live.extensions
     };
   }
-  function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; TEXTRAW = live.texts; folderTexts = { folder: null, items: [] }; liveDirs = live.dirs; liveUnread = live.unread; liveListed = live.listed || null; scanCache = live.cache; extensionSamples = live.extensions; if (!liveWarned) { liveWarned = true; toast(tr('liveWarning')); } }
+  function applyLive(live) { liveStamp = live.stamp; RAW = live.raw; IMAGES = live.images; TEXTRAW = live.texts; folderTexts = { folder: null, items: [] }; liveDirs = live.dirs; liveUnread = live.unread; liveListed = live.listed || null; scanCache = live.cache; extensionSamples = live.extensions; if (!liveWarned) { liveWarned = true; toast(tr('liveWarning'), 12000); } }
   function sameTextFiles(a, b) { return a.length === b.length && a.every(function (t, i) { return t.path === b[i].path && t.isText === b[i].isText; }); }
   function stampHeader() { return 'all text files: ' + showAllText + '\n'; }
   async function folderStamp(dir, pace) {
@@ -1893,11 +1893,6 @@
     async set(k, v) { const d = await this.open(); const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); },
     async del(k) { const d = await this.open(); const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); }
   };
-  function loadingNote() { // walking a folder on a network drive can take a while; without this it just looks frozen. top-left overlay (the toast's pattern): it floats over whatever is on screen, blank or snapshot content
-    let n = el('loadNote');
-    if (!n) { n = document.createElement('div'); n.id = 'loadNote'; n.setAttribute('role', 'status'); document.body.appendChild(n); }
-    n.textContent = tr('loadingFolder'); n.classList.remove('hidden');
-  }
   function showSoFar(h, soFar) { // what a first walk has read so far goes on screen; the stamp stays empty until the walk is whole, so nothing mistakes this for a finished scan
     const arriving = liveHandle !== h, fromAnotherFolder = arriving && !!liveHandle, key = shownPage || landingPage, pageWas = arriving ? undefined : PAGES[key], fileWas = !arriving && !!FILES[key];
     liveHandle = h; mode = 'live';
@@ -1925,7 +1920,6 @@
     try {
       if ((await h.queryPermission({ mode: 'read' })) !== 'granted') { outcome = 'no permission'; return false; }
       if (loading !== mine) return false; // the permission check can be a round-trip; if Bundled or another pick took over meanwhile, this walk must not even decorate the screen it no longer owns
-      loadingNote();
       const live = await loadLive(h, showProgress ? scanBadge(folderLabel(h), function () { return loading === mine; }) : null, mine.walk = {
         alive: function () { return loading === mine; },
         focus: function () { return folderFocus; },
@@ -1957,8 +1951,6 @@
       if (loading === mine) {
         loading = null;
         el('refresh').classList.remove('scanning');
-        const n = el('loadNote'); // whoever ends the walk hides the overlay — success, permission denied or error alike
-        if (n) n.classList.add('hidden');
       }
       if (showProgress && !(loading && loading.showProgress)) setMode(mode);
       endStep(wholeLoad, outcome);
@@ -1992,9 +1984,8 @@
   }
   function leaveLive() { // the way back out: bundled snapshot now, the folder forgotten, and then a reload so the view reads the data.js this session just wrote
     if (editing || mode !== 'live') return;
-    loading = null; // a walk in flight must forfeit its slot: both walks re-check ownership before they land, so this stops it from silently putting live back under the click. ↻ spin and note are cleared here because the dead walk's finally skips its cleanup once it is no longer the owner
+    loading = null; // a walk in flight must forfeit its slot: both walks re-check ownership before they land, so this stops it from silently putting live back under the click. ↻ spin is cleared here because the dead walk's finally skips its cleanup once it is no longer the owner
     el('refresh').classList.remove('scanning');
-    const n = el('loadNote'); if (n) n.classList.add('hidden');
     const settled = snapSettled(); // the flush and the write in flight must land before the reload re-reads data.js, and snapSettled starts while the folder handle is still here
     const forget = IDB.del(dirKey).catch(function () {}); // best effort: if IDB is broken, the cost is just the folder reopening next time
     showBundled();
@@ -2050,12 +2041,20 @@
   function editMsg(text) { const m = el('editMsg'); if (m) m.textContent = text; }
 
   let toastTimer = null;
-  function toast(text) { // centered overlay for the good-news messages; warnings stay inline by the editor
+  function toast(text, ms) { // centered overlay for the good-news messages; warnings stay inline by the editor
     let t = el('toast');
     if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
-    t.textContent = text; t.classList.add('toast--on');
-    clearTimeout(toastTimer); // long enough to read the full build reminder
-    toastTimer = setTimeout(function () { t.classList.remove('toast--on'); }, 6000);
+    let x = t.querySelector('.toast-x');
+    if (!x) {
+      x = document.createElement('button'); x.type = 'button'; x.className = 'toast-x'; x.textContent = '×';
+      x.setAttribute('aria-label', tr('close'));
+      x.addEventListener('click', function () { clearTimeout(toastTimer); t.classList.remove('toast--on'); });
+    }
+    t.textContent = text; // in a real DOM this resets the card's children, so the × is re-appended under it every time
+    t.appendChild(x);
+    t.classList.add('toast--on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('toast--on'); }, ms || 6000); // the live-mode explainer passes a longer window of its own
   }
   function showModal(title, body, okKey, okMod, done) { // shared modal shell: done(true) only on the explicit ok action, false on Esc/backdrop/Cancel. Returns { el, accept }
     const ov = document.createElement('div');

@@ -5,7 +5,7 @@ const grab = require('./test-grab.js');
 const detectorContext = {};
 require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node:path').join(__dirname, 'vendor/istextorbinary.min.js'), 'utf8'), detectorContext);
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
-  'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'viewName', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'pendingForeground', 'cancelForegroundRead', 'readInFront', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'tokenWhenIdle', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'loadingNote', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
+  'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'viewName', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'pendingForeground', 'cancelForegroundRead', 'readInFront', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'tokenWhenIdle', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'focusScan', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText', 'kbIsWikiFolder',
   'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'keepStep', 'logLine', 'clockOf', 'startAsk', 'askFor', 'endAsk', 'searchTyped', 'doSearch', 'markHits', 'snippet', 'intSetting', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger', 'kbUnder', 'folderLabel', 'snapshotFor', 'snapshotSet', 'snapshotForget', 'snapshotRekey', 'b64Utf8', 'b64toUtf8', 'snapshotBody', 'serializeSnapshot', 'mergeSnapshots', 'readSnapshotFile', 'queueSnapshot', 'writeSnapshot', 'reconcileSnapshot', 'depositStamp', 'depositExt', 'handleExists', 'depositBusy', 'depositFile', 'insertDeposit', 'armSurfaceDrop', 'veilFiles', 'snapSettled'].map(grab).join('\n');
 
@@ -132,7 +132,7 @@ function makeApp(opts) {
       querySelector() { return null; }, // the surface veil finds its box through it; the shim's boxes have none, so the wiring stands down unless a test fakes one
       classList: (function () { const s = new Set(); return { add(c) { s.add(c); }, remove(...cs) { cs.forEach(function (c) { s.delete(c); }); }, toggle(c, on) { if (on === undefined) { if (s.has(c)) s.delete(c); else s.add(c); } else if (on) s.add(c); else s.delete(c); }, has(c) { return s.has(c); }, contains(c) { return s.has(c); } }; })(), // real enough that the loading-note overlay's hidden state can be asserted
       focus() {}, scrollIntoView() { this.scrolledTo = true; }, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; }, setRangeText() {}, dispatchEvent() {}, // insertDeposit writes into the plain textarea and pings it; the shim keeps the calls harmless
-      addEventListener() {}, removeEventListener() {} }; // the editor bar's drop zone wires listeners on open: a no-op is enough for the shim
+      setAttribute() {}, addEventListener() {}, removeEventListener() {} }; // the editor bar's drop zone wires listeners on open: a no-op is enough for the shim, and the toast's × sets its aria-label through the same door
   }
   const pageEl = mk();
   Object.defineProperty(pageEl, 'innerHTML', {
@@ -1278,33 +1278,20 @@ function holdFirstWalk(f) {
 }
 function copyOf(tree) { const c = {}; Object.keys(tree).forEach(function (k) { c[k] = { bytes: tree[k].bytes, modified: tree[k].modified }; }); return c; }
 
-t('a slow folder walk shows a loading note instead of a blank screen', async function () {
-  const tree = { 'Home.md': page('v1') }; const f = fakeFolder('A', tree);
-  const w = makeApp({ hash: '#Home' });
-  const g = holdFirstWalk(f);
-  w.env.pick = async function () { return f.root; };
-  const choosing = w.app.chooseFolder(); await settle();
-  const bad = [];
-  check(bad, /Reading your folder/.test(w.noteMsg() || ''), 'while walking the note said: ' + w.noteMsg());
-  g.release(); await choosing; await settle();
-  check(bad, !w.noteMsg() && w.env.label === 'A', 'after the walk: note ' + w.noteMsg() + ', label ' + w.env.label);
-  return bad;
-});
-
-t('the restore walk keeps its note in a top-left overlay over the snapshot content, and a dead walk hides it', async function () {
+t('the restore walk keeps the snapshot content on screen while the folder is walked, and a dead walk over the content leaves it alone', async function () {
   const tree = { 'Home.md': page('v1') }; const f = fakeFolder('A', tree);
   const w = makeApp({ hash: '#Home' });
   w.env.bundled = [{ slug: 'Home', mtime: 1, src: 'bundled home' }]; // data.js content, so the page is NOT blank when the walk starts
   const g = holdFirstWalk(f);
   const restoring = w.app.restore(f.root); await settle();
   const bad = [];
-  check(bad, /bundled home/.test(w.screen()) && /Reading your folder/.test(w.noteMsg() || ''), 'while walking: screen ' + w.screen() + ', note ' + w.noteMsg());
+  check(bad, /bundled home/.test(w.screen()), 'while walking the screen said: ' + w.screen());
   g.release(); await restoring;
-  check(bad, !w.noteMsg() && /v1/.test(w.screen()), 'after the walk: note ' + w.noteMsg() + ', screen ' + w.screen());
-  f.root.values = async function* () { throw new Error('share gone'); }; // now a walk that dies over the content: its note must not stay up
+  check(bad, /v1/.test(w.screen()), 'after the walk: screen ' + w.screen());
+  f.root.values = async function* () { throw new Error('share gone'); }; // now a walk that dies over the content: the content must stay
   w.env.pick = async function () { return f.root; };
   await w.app.chooseFolder();
-  check(bad, !w.noteMsg() && /v1/.test(w.screen()), 'after the dead walk: note ' + w.noteMsg() + ', screen ' + w.screen());
+  check(bad, /v1/.test(w.screen()), 'after the dead walk: screen ' + w.screen());
   return bad;
 });
 
