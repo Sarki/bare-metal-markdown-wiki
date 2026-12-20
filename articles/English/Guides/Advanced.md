@@ -31,20 +31,20 @@ the articles root, case-sensitive, no `..` traversal. Broken links are
 marked, never silently dropped:
 
 ```markdown
-[[Guides/Formatting]] [[Guides/Nope]]
+[[English/Guides/Formatting]] [[English/Guides/Nope]]
 ```
 
-[[Guides/Formatting]] [[Guides/Nope]]
+[[English/Guides/Formatting]] [[English/Guides/Nope]]
 
 **Plain Markdown link** — relative to *this file's* folder; it needs the
 `.md` suffix to be caught. `./` and `../` steps work, directories alone
 do not; a leading slash is root-absolute:
 
 ```markdown
-[2026 Plan](../Notes/2026-Plan.md) [the home article](/Home.md)
+[2026 Plan](../Notes/2026-Plan.md) [the home article](/English/Home.md)
 ```
 
-[2026 Plan](../Notes/2026-Plan.md) [the home article](/Home.md)
+[2026 Plan](../Notes/2026-Plan.md) [the home article](/English/Home.md)
 
 Every rendered page is also a direct URL — the part after `index.html#`
 in the address bar (here, `#Guides/Advanced`) — so you can copy it from
@@ -174,7 +174,7 @@ big image costs nothing until you actually open its page. Supported: `png` `jpg`
 
 ![A sample image](logo-demo.svg)
 
-The file sits next to this article: `articles/Guides/logo-demo.svg`. If the path
+The file sits next to this article: `articles/English/Guides/logo-demo.svg`. If the path
 does not match a file, the browser shows the alt text instead.
 
 ## Local HTML files

@@ -9,6 +9,11 @@ Welcome to your local wiki. This whole thing is **offline**: a static HTML frame
 ([`index.html`](index.html)) that reads markdown and renders it in the browser. No server,
 no internet after the build.
 
+The sample wiki ships **two language sections** — `English/` and `Français/` — with the
+same tours in both languages: pick yours in the sidebar, or send a francophone to the
+`Français` group. Nothing here depends on the interface language; the UI follows the
+browser, the content follows the folder.
+
 ## Start here
 
 - [[Basics]] — how it all works

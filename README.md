@@ -68,7 +68,10 @@ cd bare-metal-markdown-wiki
 # open index.html in your browser
 ```
 
-A small sample knowledge base in `articles/` demonstrates every feature.
+A small sample knowledge base in `articles/` demonstrates every feature, in two
+parallel language sections — `English/` and `Français/` — so the sample works for
+a francophone reader too. The wiki itself is language-agnostic: the interface
+follows the browser, the content follows the folder.
 
 ### Adding content
 
@@ -470,7 +473,7 @@ window.WIKI = {
   pageWidth: 70,     // article column width as % of the reading area; 10–100 (full width at 760px and below)
   foldersOpen: false, // start with the sidebar folders expanded (false = all collapsed)
   editButton: true,  // false hides the Edit button: live render reads the folder but never edits it
-  landingPage: 'Home', // page opened on load (a slug like 'Guides/Basics'); '' = generated home
+  landingPage: '', // page opened on load (a slug like 'English/Guides/Basics'); '' = generated home
   sidebarOrder: 'files', // 'files' (pages then folders) | 'folders' | 'alpha' (mixed alphabetical)
   imageExts: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp'], // images read in live-render mode; bundled mode needs no list — the browser paints any format
   fileExts: ['zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'msg', 'eml', 'xls', 'xlsx', 'doc', 'docx', 'csv', 'pdf'], // 📎 attachments linked from pages: opened natively or downloaded; live mode reads them on click
@@ -627,7 +630,7 @@ This page is @{draft} and the plugin is @{v1.0} stable.
 Button links — any link prefixed with `@` renders as a button (works with `[[wiki links]]` too; an optional `{green|yellow|red|blue|purple}` suffix sets the fill color):
 
 ```markdown
-@[Get started](Guides/Basics.md) @[[Advanced|see what's advanced]]
+@[Get started](English/Guides/Basics.md) @[[Advanced|see what's advanced]]
 ```
 
 

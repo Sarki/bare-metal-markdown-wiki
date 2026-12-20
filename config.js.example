@@ -23,7 +23,7 @@
    languages   : your own interface pack — add a whole new language here without touching app.js
    ui          : replace individual interface strings (any language, even one with no pack); wins over language
    badgeColors : which first-words color inline @{ badges }
-   landingPage : page opened on load (slug like 'Guides/Basics'); '' = generated home
+   landingPage : page opened on load (slug like 'English/Guides/Basics'); '' = generated home
    sidebarOrder: how the sidebar lists pages vs folders — 'files' | 'folders' | 'alpha' */
 window.WIKI = {
   maxResults: 200,
@@ -35,7 +35,7 @@ window.WIKI = {
   pageWidth: 70, // article column width as % of the reading area; 10–100
   foldersOpen: false,
   editButton: true, // false hides the Edit button: live render reads the folder, but nobody edits it from this wiki
-  landingPage: 'Home', // page opened on load; '' shows the generated home (recent + folders)
+  landingPage: '', // page opened on load; '' shows the generated home (recent + folders)
   sidebarOrder: 'files', // 'files' (pages then folders) | 'folders' (folders then pages) | 'alpha' (mixed alphabetical)
   imageExts: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp'], // live-render mode only; add e.g. 'bmp' or 'avif' if your browser supports it
   fileExts: ['zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'msg', 'eml', 'xls', 'xlsx', 'doc', 'docx', 'csv', 'pdf'], // 📎 attachments linked from pages; add e.g. 'exe' or 'iso' if you need them
