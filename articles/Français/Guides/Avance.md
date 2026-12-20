@@ -8,19 +8,19 @@ tags:
 
 # Aller plus loin
 
-Le grand bain du wiki d'exemple : toutes les formes de lien, toutes les
-délimiteurs de maths, plus de types de diagrammes, les astuces de notes de
-bas de page et l'échappatoire HTML brut. Comme pour [[Mise-en-forme]], chaque
-section montre d'abord le **source**, puis le même texte rendu en direct.
+Le tour complet du wiki d'exemple : toutes les formes de liens, tous les
+délimiteurs de maths, davantage de types de diagrammes, des astuces pour les notes de
+bas de page et la possibilité d'insérer du HTML brut. Comme pour [[Mise-en-forme]], chaque
+section montre d'abord le **code source**, puis le même texte rendu en direct.
 Conteneurs, encadrés, onglets et badges sont documentés dans [[Mise-en-forme]]
 et ne sont pas répétés ici.
 
-## Les liens, dans ses trois formes
+## Les trois formes de liens
 
-**Lien wiki, forme nom** — n'importe quel nom de fichier fonctionne depuis
-n'importe quel dossier, sans sensibilité à la casse ; l'alias après le tube
-fixe le texte du lien. Quand deux fichiers partagent un nom, celui qui est
-au niveau le plus haut l'emporte.
+**Lien wiki, forme par nom** — n'importe quel nom de fichier fonctionne depuis
+n'importe quel dossier, sans tenir compte de la casse ; l'alias après `|` définit
+le texte du lien. Quand deux fichiers partagent un nom, celui qui se trouve le
+plus près de la racine l'emporte.
 
 ```markdown
 [[Bases]] [[Accueil|retour à l'accueil]] [[Plan-2026]]
@@ -28,9 +28,9 @@ au niveau le plus haut l'emporte.
 
 [[Bases]] [[Accueil|retour à l'accueil]] [[Plan-2026]]
 
-**Lien wiki, forme chemin** — une barre oblique fait du chemin exact depuis la
-racine des articles, sensible à la casse, sans traversal `..`. Les liens cassés
-sont signalés, jamais supprimés en silence :
+**Lien wiki, forme par chemin** — une barre oblique désigne un chemin exact depuis la
+racine des articles, en respectant la casse, sans `..` pour remonter les dossiers. Les liens cassés
+sont signalés, jamais ignorés silencieusement :
 
 ```markdown
 [[Français/Guides/Mise-en-forme]] [[Français/Guides/Rien]]
@@ -38,9 +38,9 @@ sont signalés, jamais supprimés en silence :
 
 [[Français/Guides/Mise-en-forme]] [[Français/Guides/Rien]]
 
-**Lien markdown simple** — relatif au dossier de *ce fichier* ; il lui faut le
-suffixe `.md` pour être attrapé. Les marches `./` et `../` fonctionnent, les
-dossiers seuls non ; une barre oblique de tête est absolue depuis la racine :
+**Lien Markdown simple** — relatif au dossier de *ce fichier* ; il faut le
+suffixe `.md` pour que le lien soit reconnu. Les segments `./` et `../` fonctionnent, mais pas
+les dossiers seuls ; une barre oblique en tête désigne un chemin absolu depuis la racine des articles :
 
 ```markdown
 [Plan 2026](../Notes/Plan-2026.md) [l'article d'accueil](/Français/Accueil.md)
@@ -49,16 +49,15 @@ dossiers seuls non ; une barre oblique de tête est absolue depuis la racine :
 [Plan 2026](../Notes/Plan-2026.md) [l'article d'accueil](/Français/Accueil.md)
 
 Chaque page rendue est aussi une URL directe — la partie après `index.html#`
-dans la barre d'adresse (ici, `#Français/Guides/Avance`) — donc vous pouvez la
-copier depuis la barre d'adresse et la coller n'importe où ; elle ouvre
-exactement cette page.
+dans la barre d'adresse (ici, `#Français/Guides/Avance`) — vous pouvez donc la
+copier et la coller ailleurs ; elle ouvre exactement cette page.
 
 ## Les maths : tous les délimiteurs
 
-Les maths en ligne utilisent des signes dollar, ou des parenthèses échappées —
-plus sûres quand la phrase contient aussi de l'argent : la forme dollar s'apparie
-de façon gourmande, donc un « $5 et $10 » isolé dans une phrase peut avaler les
-mots entre les signes.
+Les expressions mathématiques en ligne utilisent le délimiteur dollar ou des parenthèses échappées —
+cette dernière forme est plus sûre lorsque la phrase contient aussi de l'argent. Avec le délimiteur dollar,
+la correspondance est gloutonne : un « $5 et $10 » isolé dans une phrase peut
+inclure les mots entre les signes dans l'expression.
 
 ```markdown
 Les maths en ligne utilisent des signes dollar — $e^{i\pi} + 1 = 0$ — ou des
@@ -68,8 +67,8 @@ parenthèses échappées : \(e^{i\pi}+1=0\).
 Les maths en ligne utilisent des signes dollar — $e^{i\pi} + 1 = 0$ — ou des
 parenthèses échappées : \(e^{i\pi}+1=0\).
 
-Les maths en block prennent leurs propres lignes, encadrées par des doubles
-dollars :
+Les expressions mathématiques en bloc occupent des lignes propres et sont délimitées par deux
+signes dollar :
 
 ````markdown
 $$
@@ -87,9 +86,9 @@ $$
 \end{aligned}
 $$
 
-### Ce que KaTeX avale
+### Ce que KaTeX prend en charge
 
-KaTeX complet est disponible : cas, matrices, étiquettes de texte —
+KaTeX complet est disponible : cas, matrices et étiquettes de texte.
 
 ```markdown
 $$ P(X=k)=\begin{cases}\tfrac12 & k=0\\[2pt] \tfrac12 & k=1\end{cases} $$
@@ -103,14 +102,14 @@ P(X=k)=\begin{cases}\tfrac12 & k=0\\[2pt] \tfrac12 & k=1\end{cases}
 \mu_{\text{sample}} = \frac1n\sum_{i=1}^{n} x_i
 $$
 
-Un TeX cassé n'est jamais fatal — il s'imprime en rouge au lieu de tuer la
-page. Les maths dans des spans et blocs de code sont laissées telles quelles :
-`$x$` reste du texte.
+Un code TeX invalide ne bloque jamais la page — il s'affiche en rouge au lieu
+d'interrompre son affichage. Les expressions mathématiques dans les passages de code en ligne
+et les blocs de code restent inchangées : `$x$` reste du texte.
 
 ## Les diagrammes
 
-Encadrez un bloc mermaid comme n'importe quel bloc de code — trois backticks,
-`mermaid` comme langue. D'abord le flux — le wiki en quatre boîtes :
+Encadrez un bloc Mermaid comme n'importe quel bloc de code — trois accents graves,
+`mermaid` comme langage. D'abord le flux — voici le wiki en quatre boîtes :
 
 ````markdown
 ```mermaid
@@ -128,7 +127,7 @@ graph LR
   C --> D[Page rendue]
 ```
 
-Les diagrammes de séquence lisent dans l'autre sens :
+Les diagrammes de séquence suivent le sens inverse :
 
 ````markdown
 ```mermaid
@@ -148,7 +147,7 @@ sequenceDiagram
   index.html-->>lecteur: article + barre latérale + table des matières
 ```
 
-Et les camemberts prennent de simples lignes `étiquette : valeur` :
+Et les diagrammes en camembert acceptent de simples lignes `étiquette : valeur` :
 
 ````markdown
 ```mermaid
@@ -168,11 +167,11 @@ pie title De quoi le wiki est fait
 
 ## Images locales
 
-`![alt](fichier)` avec un chemin relatif : le chemin se résout **contre le
-dossier de la page**, même règle que les liens `.md` simples. Les images sont
-des fichiers ordinaires qui vivent à côté des articles et ne se chargent que
-quand une page les montre — `data.js` reste texte seul, donc une grosse image ne
-coûte rien tant qu'on n'ouvre pas sa page. Supportés : `png` `jpg` `gif` `svg`
+`![alt](fichier)` avec un chemin relatif : le chemin se résout **par rapport au
+dossier de la page**, selon la même règle que les liens `.md` simples. Les images sont
+des fichiers ordinaires qui se trouvent à côté des articles et ne se chargent que
+lorsqu'une page les affiche — `data.js` ne contient que du texte, donc une grosse image ne
+coûte rien tant qu'on n'ouvre pas sa page. Formats pris en charge : `png` `jpg` `gif` `svg`
 `webp`.
 
 ```markdown
@@ -182,16 +181,16 @@ coûte rien tant qu'on n'ouvre pas sa page. Supportés : `png` `jpg` `gif` `svg`
 ![Une image d'exemple](logo-demo.svg)
 
 Le fichier se trouve à côté de cet article : `articles/Français/Guides/logo-demo.svg`.
-Si le chemin ne correspond à aucun fichier, le navigateur affiche le texte alt à la
+Si le chemin ne correspond à aucun fichier, le navigateur affiche le texte alternatif à la
 place.
 
 ## Fichiers HTML locaux
 
 Un lien se terminant par `.html` ou `.htm` est traité comme un **fichier à côté
 des articles**, pas comme une page wiki : même règle de chemin que les images,
-mais il s'ouvre dans un **nouvel onglet** (📄) — il quitte le cadre du wiki, avec
-ses propres styles et scripts. Non indexé : pas d'entrée dans la barre latérale,
-pas de recherche, pas de rétroliens.
+mais il s'ouvre dans un **nouvel onglet** (📄), hors du cadre du wiki, avec ses propres
+styles et scripts. Non indexé : aucune entrée dans la barre latérale, aucune recherche,
+aucun rétrolien.
 
 ```markdown
 [Rapport de démo](report-demo.html) → [Rapport de démo](report-demo.html)
@@ -199,38 +198,38 @@ pas de recherche, pas de rétroliens.
 
 En direct : [Rapport de démo](report-demo.html)
 
-Volontairement pas une page wiki — les rapports générés et les pages enregistrées
+Ce fichier n'est volontairement pas une page wiki : les rapports générés et les pages enregistrées
 restent des fichiers simples.
 
 ## Fichiers hors de `articles/` (`file://`)
 
-Les images et liens peuvent utiliser une URI absolue `file:///…` — **trois barres
+Les images et les liens peuvent utiliser une URI absolue `file:///…` — **trois barres
 obliques** : `file://nom` est analysé comme un nom d'hôte, pas comme un chemin.
-Son comportement dépend de la façon dont *le wiki lui-même* a été ouvert, et
-aucune application ne peut changer ça :
+Son comportement dépend de la manière dont *le wiki lui-même* a été ouvert, et
+aucune application ne peut modifier cela :
 
-- ouvert directement (`file://`) : les images se peignent, les liens s'ouvrent
-  dans un nouvel onglet — y compris `file:///chemin/vers/autre-wiki/index.html#Page`,
-  qui ouvre un **autre wiki entier, rendu**, ou un lien vers un rapport HTML hors KB
+- ouvert directement (`file://`) : les images s'affichent et les liens s'ouvrent
+  dans un nouvel onglet — par exemple `file:///chemin/vers/autre-wiki/index.html#Page`,
+  qui ouvre **un autre wiki entièrement rendu** ou un rapport HTML hors de la base de connaissances
 - servi en `http(s)` : le navigateur **bloque toute référence `file:`** — l'image
-  retombe sur son texte alt, le lien refuse de s'ouvrir. Sécurité web, pas une
-  limite du wiki
+  retombe sur son texte alternatif et le lien ne s'ouvre pas. Il s'agit de la sécurité web,
+  pas d'une limite du wiki
 - un lien `file:///…md` n'est jamais rendu : les navigateurs n'ont pas de moteur
-  markdown, vous obtenez le texte brut. Pour une vraie page wiki, le fichier doit
-  vivre sous `articles/`
+  Markdown, vous obtenez le texte brut. Pour une vraie page wiki, le fichier doit
+  se trouver sous `articles/`
 
-Formats d'image supportés : en mode Bundle, le wiki ne filtre rien — le navigateur
-peint `jpg` `png` `svg` `webp` `gif` et tout autre format qu'il supporte. Le mode
-Rendu direct scanne le dossier choisi pour les extensions listées par `imageExts`
+Formats d'image pris en charge : en mode Bundle, le wiki ne filtre rien — le navigateur
+affiche `jpg` `png` `svg` `webp` `gif` et tout autre format qu'il prend en charge. Le mode
+Rendu direct analyse le dossier choisi et ne retient que les extensions listées par `imageExts`
 dans `config.js` (png jpg jpeg gif svg webp par défaut).
 
 ## Astuces de notes de bas de page
 
-Les références se mettent dans la phrase, les définitions en bas du fichier.
+Les références se placent dans la phrase, les définitions en bas du fichier.
 Citez le même identifiant autant de fois que vous voulez — chaque citation
 réutilise le même numéro au lieu d'ajouter un doublon. Une définition s'étend sur
-plusieurs lignes quand les lignes de continuation sont indentées, et son texte
-est du markdown lui-même :
+plusieurs lignes lorsque les lignes de continuation sont indentées, et son texte
+est du Markdown lui-même :
 
 ```markdown
 Deux affirmations prennent des notes ici,[^astuce] et la même est citée
@@ -252,9 +251,9 @@ encore ici même.[^astuce]
 
 ## HTML brut et URL nues
 
-Le HTML passe tel quel, donc vous pouvez saisir ce qui manque au markdown.
-Une URL nue dans le texte est auto-liée et s'ouvre dans un nouvel onglet, pour
-que le wiki reste où vous l'avez laissé :
+Le HTML est transmis tel quel, donc vous pouvez ajouter ce qui manque au Markdown.
+Une URL nue dans le texte est automatiquement liée et s'ouvre dans un nouvel onglet,
+afin que le wiki reste à l'endroit où vous l'avez laissé :
 
 ```html
 appuyez sur <kbd>Ctrl</kbd>+<kbd>F</kbd> pour chercher dans une page
@@ -285,10 +284,10 @@ Une URL nue — https://example.com — est auto-liée.
 ## Pièces jointes (📎)
 
 Un lien vers un fichier sous `articles/` dont l'extension est dans la liste
-`fileExts` des réglages reçoit une marque 📎 : le navigateur ouvre ce qu'il sait
-parler — `pdf`, `csv`… — dans un nouvel onglet et enregistre le reste. En Rendu
-direct le fichier n'est lu depuis le dossier qu'au clic sur le lien, donc une
-grosse archive ne pèse jamais sur le scan.
+`fileExts` des réglages reçoit la marque 📎 : le navigateur ouvre nativement
+les formats qu'il sait afficher — `pdf`, `csv`… — dans un nouvel onglet et enregistre les autres. En Rendu
+direct, le fichier n'est lu depuis le dossier qu'au clic sur le lien, donc une
+grosse archive ne pèse jamais sur l'analyse.
 
 ```markdown
 [le tableau d'exemple](files/sample-data.csv)
@@ -297,28 +296,28 @@ grosse archive ne pèse jamais sur le scan.
 [le tableau d'exemple](files/sample-data.csv)
 
 Les images ne sont pas des pièces jointes : `![alt](pic.png)` est une image de
-page (voir plus haut), et un fichier `.html` est une page autonome (aussi plus
-haut). Le 📎 est pour la troisième famille : les fichiers de données que l'on
-lie au lieu de coller dans l'article.
+page (voir plus haut), et un fichier `.html` est une page autonome (également plus
+haut). Le 📎 concerne la troisième famille : les fichiers de données que l'on
+lie au lieu de les coller dans l'article.
 
-## Amener des fichiers (dépôt, mode Rendu direct)
+## Ajouter des fichiers (dépôt, mode Rendu direct)
 
 En Rendu direct, déposez ou collez un fichier sur l'éditeur, ou sur le rectangle
-pointillé de la barre de sauvegarde qui nomme ce qu'il accepte. Les images
-atterrissent dans un dossier `img/` à côté de la page sous un nom estampillé
-(`Bases_2026-12-14-1030.png`), le reste dans un dossier `attachments/` sous le
-nom déposé, et le lien markdown correspondant — `![…](img/…)` ou
-`[…](attachments/…)` — est inséré au curseur. L'autocomplétion de lien connaît
-aussitôt une image déposée. Une pièce jointe dont le nom est déjà pris est
-demandée d'abord : la remplacer détruit l'ancien fichier, le wiki ne garde aucun
-historique.
+pointillé de la barre de sauvegarde qui indique les formats acceptés. Les images
+sont enregistrées dans un dossier `img/` à côté de la page, sous un nom horodaté
+(`Bases_2026-12-14-1030.png`), le reste dans un dossier `attachments/`, sous le
+nom déposé, et le lien Markdown correspondant — `![…](img/…)` ou
+`[…](attachments/…)` — est inséré à la position du curseur. La completion
+automatique des liens prend aussitôt en compte une image déposée. Si le nom d'une pièce jointe est déjà pris,
+on vous demande d'abord si vous voulez la remplacer : cela détruit l'ancien fichier,
+et le wiki ne garde aucun historique.
 
 Le mode Rendu direct ajoute deux petits boutons **+** à côté de la liste des
 pages — un au-dessus de l'arbre, un par dossier — qui créent une page ou un
-dossier depuis une saisie modale, et un bouton renommer et un bouton corbeille
-à côté de chaque page et dossier.
+dossier à partir d'une saisie dans une fenêtre modale, ainsi que des boutons
+de renommage et de suppression à côté de chaque page et dossier.
 
-## Recompilez en confiance
+## Recompilez en toute confiance
 
 ```bash
 ./build.sh    # Linux / macOS — bash pur, hors ligne
@@ -335,14 +334,14 @@ build.bat     # Windows — double-clic, hors ligne (build.js via cscript)
 > Recompiler **écrase** `data.js`. Gardez-le sous contrôle de version et
 > recompilez après chaque changement des articles.
 
-`data.js` est généré — une édition à la main y est perdue à la compilation
-suivante. Éditez les fichiers `.md` sous `articles/` à la place ; l'heure de
-modification du fichier est ce qui pilote la liste « modifications récentes » de
-la page d'accueil. Éditer avec **Rendu direct** écrit ces mêmes fichiers depuis
-le navigateur — quand vous avez fini, lancez une compilation et les wikis ouverts
-sans rendu direct reprennent le nouveau texte. Le bouton **Bundle** quitte le
-rendu direct quand vous voulez l'instantané de retour. Pour donner les fichiers
-vivants aux lecteurs sans bouton Éditer, réglez `editButton: false` dans
+`data.js` est généré — une modification manuelle y est perdue lors de la compilation
+suivante. Éditez les fichiers `.md` sous `articles/` à la place ; la date de
+modification du fichier détermine la liste « modifications récentes » de
+la page d'accueil. L'édition avec **Rendu direct** écrit ces mêmes fichiers depuis
+le navigateur — une fois terminée, lancez une compilation ; les autres wikis ouverts
+sans rendu direct chargeront alors le nouveau texte. Le bouton **Bundle** quitte le
+rendu direct lorsque vous souhaitez revenir à l'instantané. Pour donner aux lecteurs accès
+aux fichiers en direct sans bouton Éditer, réglez `editButton: false` dans
 `config.js`.
 
-Retour à [[Accueil]], ou revisitez [[Bases]] et [[Mise-en-forme]].
+Retour à [[Accueil]], ou consultez [[Bases]] et [[Mise-en-forme]].

@@ -6,33 +6,32 @@ tags: méta, démarrage
 # Accueil
 
 Bienvenue dans votre wiki local. Tout est **hors ligne** : un cadre HTML statique
-([`index.html`](index.html)) qui lit du markdown et le rend dans le navigateur. Pas
-de serveur, pas d'internet une fois la compilation faite.
+([`index.html`](index.html)) qui lit du Markdown et le rend dans le navigateur. Pas
+de serveur et pas de connexion Internet après la compilation.
 
 Ce wiki d'exemple embarque **deux sections de langue** — `English/` et `Français/` —
-avec les mêmes visites guidées dans les deux langues : choisissez la vôtre dans la
-barre latérale, ou renvoyez un anglophone vers le groupe `English`. Le contenu suit
-le dossier ; l'interface suit le navigateur.
+avec le même parcours guidé dans chacune : choisissez le vôtre dans la
+barre latérale, ou dirigez les anglophones vers le groupe `English`.
 
 ## Par où commencer
 
 - [[Bases]] — comment tout fonctionne
 - [[Mise-en-forme]] — conteneurs, encadrés et panneaux à onglets
 - [[Avance|le grand bain]] — diagrammes et maths
-- Le fichier derrière Bases est [`Français/Guides/Bases.md`](Guides/Bases.md) (un lien `.md` relatif).
+- Le fichier correspondant à Bases est [`Français/Guides/Bases.md`](Guides/Bases.md) (un lien relatif en `.md`).
 
 ## Autour du cadre
 
-Le markdown n'est que la moitié — le cadre fait ceci sans configuration :
+Le Markdown n'est que la moitié du wiki — le cadre assure ces fonctions sans configuration supplémentaire :
 
-- **Recherche** — ⌘K (Ctrl K ailleurs) saute dans la boîte ; les hits sont surlignés sur place
-- **Étiquettes** — la ligne `tags:` du frontmatter construit le nuage en bas de l'accueil ; cliquez-en une pour filtrer
-- **Rétroliens** — sous chaque page, les pages qui lient ici
-- **Sommaire** — la table des matières par page, barre latérale (`tocSide: 'left'`) ou rail (`'right'`)
-- **Thème et impression** — le bouton de la barre haute cycle Système/Clair/Sombre ; l'impression utilise toujours des couleurs claires, mais les diagrammes mermaid gardent les couleurs de leur dessin : passez en Clair avant d'imprimer une page avec diagrammes
-- **Largeur de la barre** — tirez la bande entre la barre et l'article ; mémorisée dans le navigateur
+- **Recherche** — <kbd>Ctrl K</kbd> (ou <kbd>⌘K</kbd> sur Mac) pour aller à la boîte de recherche ; les correspondances sont surlignées dans la liste affichée
+- **Étiquettes** — la ligne `tags:` de l'en-tête génère le nuage en bas de l'accueil ; cliquez sur une étiquette pour la filtrer
+- **Rétroliens** — sous chaque page, les pages qui renvoient vers elle sont indiquées ici
+- **Sommaire** — la table des matières de chaque page, dans la barre latérale (`tocSide: 'left'`) ou à droite (`'right'`)
+- **Thème et impression** — le bouton de la barre supérieure cycle entre Système, Clair et Sombre ; l'impression utilise toujours des couleurs claires, mais les diagrammes Mermaid conservent les couleurs de leur dessin. Passez en mode Clair avant d'imprimer une page avec des diagrammes
+- **Largeur de la barre** — glissez la bande entre la barre et l'article ; la largeur est mémorisée dans le navigateur
 
-## Les maths fonctionnent en ligne et en block
+## Les maths fonctionnent en ligne et en bloc
 
 En ligne : $E = mc^2$ et $a^2 + b^2 = c^2$.
 
@@ -48,10 +47,10 @@ def fib(n):
     return a
 ```
 
-Démo de note de bas de page : cette affirmation a une source.[^note1]
+Démo de note de bas de page : cette affirmation est sourcée.[^note1]
 
 [^note1]: Les notes de bas de page s'écrivent en bas du fichier sous la forme `[^id]: texte`.
 
-## Un lien wiki cassé ressemble à ça
+## À quoi ressemble un lien wiki cassé
 
 [[CettePageNExistePas]]

@@ -25,7 +25,7 @@ browser, the content follows the folder.
 
 The markdown is half the story — the frame itself does these without configuration:
 
-- **Search** — ⌘K (Ctrl K elsewhere) jumps to the box; hits are highlighted in place
+- **Search** — <kbd>Ctrl K</kbd> (<kbd>⌘K</kbd> on mac) jumps to the box; hits are highlighted in place
 - **Tags** — the `tags:` frontmatter line builds the cloud at the bottom of the home; click one to filter
 - **Backlinks** — under every page, the pages that link here
 - **Contents** — the per-page table of contents, sidebar (`tocSide: 'left'`) or rail (`'right'`)
