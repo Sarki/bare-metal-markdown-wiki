@@ -7,7 +7,7 @@ require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node
 const GRABBED = ['titleOf', 'parseFrontmatter', 'buildIndex', 'renderLanding', 'route', 'loadLive', 'folderStamp', 'fileAt', 'versionOf', 'readForEdit', 'saveFile',
   'landedOf', 'applyLive', 'sameTextFiles', 'syncLeave', 'viewName', 'folderOf', 'showPage', 'placeListing', 'forgotten', 'forgetWhere', 'forgetFolder', 'pageNamed', 'readBeforeItChanged', 'statFile', 'callsAtOnce', 'pendingForeground', 'cancelForegroundRead', 'readInFront', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'tokenWhenIdle', 'showAgainAfterGrowth', 'wholeWalk', 'leadsToFocus', 'inFront', 'closeness', 'focusOn', 'wakeWalk', 'nearFocus', 'inTurn', 'walkFolders', 'showSoFar', 'showFolder', 'chooseFolder', 'showChange', 'refreshLive', 'pollLive', 'editMsg', 'toast', 'draftReadOnly', 'lockEditor', 'makeEditor', 'wikiSnippets', 'insertSnip', 'wikiButtons', 'draftText', 'openEditor', 'saveEditor', 'cancelEditor', 'leaveLive', 'showBundled', 'isIndexed',
   'focusScan', 'shareGate', 'share', 'statOf', 'readOf', 'entriesOf', 'stampOf', 'walkStats', 'imageBytes', 'pageText', 'kbIsWikiFolder',
-  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'keepStep', 'logLine', 'clockOf', 'startAsk', 'askFor', 'endAsk', 'searchTyped', 'doSearch', 'markHits', 'snippet', 'intSetting', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger', 'kbUnder', 'folderLabel', 'snapshotFor', 'snapshotSet', 'snapshotForget', 'snapshotRekey', 'b64Utf8', 'b64toUtf8', 'snapshotBody', 'serializeSnapshot', 'mergeSnapshots', 'readSnapshotFile', 'queueSnapshot', 'writeSnapshot', 'reconcileSnapshot', 'depositStamp', 'depositExt', 'handleExists', 'depositBusy', 'depositFile', 'insertDeposit', 'armSurfaceDrop', 'veilFiles', 'snapSettled'].map(grab).join('\n');
+  'splitLines', 'matchLines', 'merge3', 'changedLines', 'checkEditedPage', 'mergeIncoming', 'showChanges', 'reconcile', 'putMerged', 'showConflicts', 'pickConflict', 'scanBadge', 'sidebarExpanded', 'copyText', 'copyLoadLog', 'looseStepsMax', 'logStep', 'keepStep', 'logLine', 'clockOf', 'startAsk', 'askFor', 'endAsk', 'searchTyped', 'doSearch', 'markHits', 'snippet', 'intSetting', 'dropFromLoadLog', 'clearLoadLog', 'loggedNow', 'endStep', 'stepText', 'addLogRow', 'logged', 'bytesNote', 'cappedText', 'readNote', 'onShare', 'showLoadLog', 'hideLoadLog', 'isTextSample', 'chromeSaveTempFile', 'extRe', 'binaryExtRe', 'textExtRe', 'listsAsText', 'renderTextFile', 'heavyTextBytes', 'loadFolderTexts', 'stampHeader', 'watchedFile', 'looksLikeText', 'extensionVerdict', 'previewEditor', 'uiDict', 'tr', 'translateToolbar', 'validName', 'isNotFoundErr', 'createEntry', 'deleteEntry', 'moveContents', 'moveEntry', 'hintTrigger', 'kbUnder', 'folderLabel', 'snapshotFor', 'snapshotSet', 'snapshotForget', 'snapshotRekey', 'b64Utf8', 'b64toUtf8', 'snapshotBody', 'serializeSnapshot', 'mergeSnapshots', 'readSnapshotFile', 'queueSnapshot', 'writeSnapshot', 'reconcileSnapshot', 'depositStamp', 'depositExt', 'handleExists', 'depositBusy', 'depositFile', 'insertDeposit', 'armSurfaceDrop', 'veilFiles', 'snapSettled', 'outsideCode', 'protectMath'].map(grab).join('\n');
 
 const factory = (0, eval)(`(function (env) {
   const el = env.el, location = env.location, document = env.document, window = env.window || {};
@@ -45,6 +45,7 @@ const factory = (0, eval)(`(function (env) {
     async start(h) { loadBundled(); applyLive(await loadLive(h)); liveHandle = h; mode = 'live'; buildIndex(); setMode('live'); return route(); }, // loadBundled first, like boot: the data.js text is what indexes live pages nobody has opened yet; route's promise resolves once the lazy read of the page on screen has landed
     async restore(h) { loadBundled(); buildIndex(); setMode('bundled'); route(); await showFolder(h); }, // the startup auto-restore path, mirror of app.js start(): snapshot GUI first, folder walk second
     loadBundled: loadBundled, searchTyped: searchTyped, showLoadLog: showLoadLog, hideLoadLog: hideLoadLog, copyLoadLog: copyLoadLog, snapshotForget: snapshotForget, snapshotSet: snapshotSet,
+    protectMath: protectMath, outsideCode: outsideCode,
     async boot() { loadBundled(); buildIndex(); setMode(mode); route(); const h = await IDB.get(dirKey); if (h) { const t = await kbUnder(h); wikiHandle = t.wiki; await snapshotFor(t.wiki); await showFolder(t.kb, true); } }, // mirrors app.js init: the stored handle is the wiki folder, articles/ under it is the KB
     forceRefresh(showProgress) { lastRefresh = 0; return refreshLive(showProgress); },
     clickFolderRow(path, isOpen) { sidebarExpanded(path, !isOpen); },
@@ -5190,6 +5191,23 @@ t('a mermaid diagram in a hidden tab pane or a closed fold waits to be drawn, an
   api.runPendingMermaid(root); await settle();
   check(bad, seen.join(',') === 'shown,in hidden pane,in closed fold', 'after opening the fold: ' + seen.join(','));
   check(bad, !root.querySelectorAll('.mermaid[data-src]').some(function (n) { return !('data-processed' in n.attrs); }), 'a diagram is still pending after every box was shown');
+  return bad;
+});
+
+t('math spans are cut before markdown and keep their backslashes; a ````-wrapped example keeps its fence parity', async function () {
+  const w = makeApp({});
+  const bad = [];
+  const src = 'stray $5 and $10 stays\n\n$$\n\\begin{aligned}\na &= b \\\\[6pt]\nc &= d\n\\end{aligned}\n$$\n\ninline \\(e^{i\\pi}\\) and `$not-math`\n\n````\n$$kept$$\n````\n';
+  const spans = [];
+  const out = w.app.protectMath(src, spans);
+  check(bad, spans.length === 3, 'spans: ' + JSON.stringify(spans));
+  check(bad, spans[0] === '$5 and $', 'money pair mirrors auto-render: ' + JSON.stringify(spans[0]));
+  check(bad, spans[1].indexOf('\\\\[6pt]') > 0, 'the line break lost a backslash: ' + JSON.stringify(spans[1]));
+  check(bad, spans[2] === '\\(e^{i\\pi}\\)', 'escaped-paren span: ' + JSON.stringify(spans[2]));
+  check(bad, out.indexOf('$$kept$$') > 0, 'the ```` example lost its parity: ' + JSON.stringify(out));
+  check(bad, out.indexOf('`$not-math`') > 0, 'a `span` was extracted: ' + JSON.stringify(out));
+  const linked = w.app.outsideCode('a [[One]]\n\n````\n[[Two]]\n````\n\n[[Three]]\n', function (s) { return s.replace(/\[\[One\]\]|\[\[Three\]\]/g, 'L'); });
+  check(bad, linked === 'a L\n\n````\n[[Two]]\n````\n\nL\n', 'fence parity: ' + JSON.stringify(linked));
   return bad;
 });
 

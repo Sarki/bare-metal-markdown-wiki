@@ -345,19 +345,37 @@
   }
 
   // ---------- wiki + footnotes ----------
-  // [[…]]/[^…] rewriting must skip ``` fences and `spans`, otherwise example
-  // sources written inside code get rewritten into mangled link markup.
-  // shortcut: only ```/~~~ fences and single-` spans are protected; unclosed
-  // fences and ``-spans can still be rewritten — upgrade to a real tokenizer
-  // if a page needs that
+  // [[…]]/[^…] rewriting and math protection must skip ``` fences and `spans`,
+  // otherwise example sources written inside code get rewritten into mangled
+  // link markup (or extracted as live math). Fences scan line-wise, CommonMark
+  // style: a run of 3+ backticks (or ~~~) opens, a line of at least that many
+  // of the same char closes — so a ````-wrapped example that itself holds ```
+  // fences keeps its parity instead of swallowing the live block after it.
+  // shortcut: closing must be the same char and no longer; info strings unchecked
   function outsideCode(src, fn) {
-    const re = /([ \t]{0,3}(?:```|~~~)[^\n]*\n[\s\S]*?^[ \t]{0,3}(?:```|~~~)[ \t]*$|`[^`\n]+`)/gm;
-    let out = '', last = 0, m;
-    while ((m = re.exec(src))) {
-      out += fn(src.slice(last, m.index)) + m[0]; // text before the code run is rewritten, code run kept
-      last = re.lastIndex;
+    const spanSplit = function (text) { // single-line `spans` stay verbatim, the rest goes through fn
+      return text.split(/(`[^`\n]+`)/g).map(function (part) {
+        return /^`[^`\n]+`$/.test(part) ? part : fn(part);
+      }).join('');
+    };
+    const lines = src.split('\n');
+    const out = [];
+    let buf = [], fence = null;
+    const flush = function () { if (buf.length) { out.push(spanSplit(buf.join('\n'))); buf = []; } };
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (fence) {
+        out.push(line);
+        const c = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+        if (c && c[1][0] === fence[0] && c[1].length >= fence[1]) fence = null;
+        continue;
+      }
+      const m = /^[ \t]{0,3}(`{3,}|~{3,})/.exec(line);
+      if (m) { flush(); fence = [m[1][0], m[1].length]; out.push(line); continue; }
+      buf.push(line);
     }
-    return out + fn(src.slice(last));
+    flush();
+    return out.join('\n');
   }
   function wikiLinks(src) {
     return outsideCode(src, function (s) {
@@ -407,7 +425,52 @@
       });
     });
   }
-  function renderMarkdown(src) { return withFootnotes(encodeLinkSpaces(wikiLinks(src))); }
+  // KaTeX auto-render runs after markdown-it, and markdown-it's escape pass eats the
+  // backslashes TeX needs: `\\` line breaks arrive as `\[` (red KaTeX) and the \( \(
+  // delimiters lose their backslash before auto-render can see them. So math spans are
+  // cut out before md.render — with auto-render's own scan rules: leftmost delimiter,
+  // right search skipping \\ escapes and counting {} depth — replaced by U+E000 n U+E001
+  // placeholders (plain text markdown passes through) and swapped back into the html.
+  function protectMath(src, spans) {
+    const dels = [['$$', '$$'], ['\\(', '\\)'], ['$', '$']];
+    const P0 = String.fromCharCode(0xE000), P1 = String.fromCharCode(0xE001);
+    const endOf = function (right, s, from) {
+      let r = from, depth = 0;
+      for (; r < s.length;) {
+        if (depth <= 0 && s.startsWith(right, r)) return r;
+        const c = s.charAt(r);
+        if (c === '\\') r += 2;
+        else { if (c === '{') depth++; else if (c === '}') depth--; r++; }
+      }
+      return -1;
+    };
+    return outsideCode(src, function (s) {
+      let out = '', pos = 0;
+      for (;;) {
+        let at = -1, pair = null;
+        for (const d of dels) {
+          const i = s.indexOf(d[0], pos);
+          if (i >= 0 && (at < 0 || i < at)) { at = i; pair = d; }
+        }
+        if (!pair) break;
+        const end = endOf(pair[1], s, at + pair[0].length);
+        if (end < 0) break; // a left delimiter with no right: auto-render gives up on the rest, mirror it
+        out += s.slice(pos, at) + P0 + spans.length + P1;
+        spans.push(s.slice(at, end + pair[1].length));
+        pos = end + pair[1].length;
+      }
+      return out + s.slice(pos);
+    });
+  }
+  function renderMarkdown(src) {
+    const spans = [];
+    let html = withFootnotes(encodeLinkSpaces(wikiLinks(protectMath(src, spans))));
+    if (spans.length) { // split/join, not replace: a span can hold $ or backslash patterns a replacement string would read as special
+      const P0 = String.fromCharCode(0xE000), P1 = String.fromCharCode(0xE001);
+      spans.forEach(function (sp, i) { html = html.split(P0 + i + P1).join(sp); });
+    }
+    return html;
+  }
 
   // ---------- post-render ----------
   function fixMdLinks(pageNode, base) {
