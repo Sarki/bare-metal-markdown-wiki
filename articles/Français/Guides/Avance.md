@@ -282,6 +282,42 @@ avec le markdown encodé en base64.
 
 Une URL nue — https://example.com — est auto-liée.
 
+## Pièces jointes (📎)
+
+Un lien vers un fichier sous `articles/` dont l'extension est dans la liste
+`fileExts` des réglages reçoit une marque 📎 : le navigateur ouvre ce qu'il sait
+parler — `pdf`, `csv`… — dans un nouvel onglet et enregistre le reste. En Rendu
+direct le fichier n'est lu depuis le dossier qu'au clic sur le lien, donc une
+grosse archive ne pèse jamais sur le scan.
+
+```markdown
+[le tableau d'exemple](files/sample-data.csv)
+```
+
+[le tableau d'exemple](files/sample-data.csv)
+
+Les images ne sont pas des pièces jointes : `![alt](pic.png)` est une image de
+page (voir plus haut), et un fichier `.html` est une page autonome (aussi plus
+haut). Le 📎 est pour la troisième famille : les fichiers de données que l'on
+lie au lieu de coller dans l'article.
+
+## Amener des fichiers (dépôt, mode Rendu direct)
+
+En Rendu direct, déposez ou collez un fichier sur l'éditeur, ou sur le rectangle
+pointillé de la barre de sauvegarde qui nomme ce qu'il accepte. Les images
+atterrissent dans un dossier `img/` à côté de la page sous un nom estampillé
+(`Bases_2026-12-14-1030.png`), le reste dans un dossier `attachments/` sous le
+nom déposé, et le lien markdown correspondant — `![…](img/…)` ou
+`[…](attachments/…)` — est inséré au curseur. L'autocomplétion de lien connaît
+aussitôt une image déposée. Une pièce jointe dont le nom est déjà pris est
+demandée d'abord : la remplacer détruit l'ancien fichier, le wiki ne garde aucun
+historique.
+
+Le mode Rendu direct ajoute deux petits boutons **+** à côté de la liste des
+pages — un au-dessus de l'arbre, un par dossier — qui créent une page ou un
+dossier depuis une saisie modale, et un bouton renommer et un bouton corbeille
+à côté de chaque page et dossier.
+
 ## Recompilez en confiance
 
 ```bash

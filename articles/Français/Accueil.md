@@ -21,6 +21,17 @@ le dossier ; l'interface suit le navigateur.
 - [[Avance|le grand bain]] — diagrammes et maths
 - Le fichier derrière Bases est [`Français/Guides/Bases.md`](Guides/Bases.md) (un lien `.md` relatif).
 
+## Autour du cadre
+
+Le markdown n'est que la moitié — le cadre fait ceci sans configuration :
+
+- **Recherche** — ⌘K (Ctrl K ailleurs) saute dans la boîte ; les hits sont surlignés sur place
+- **Étiquettes** — la ligne `tags:` du frontmatter construit le nuage en bas de l'accueil ; cliquez-en une pour filtrer
+- **Rétroliens** — sous chaque page, les pages qui lient ici
+- **Sommaire** — la table des matières par page, barre latérale (`tocSide: 'left'`) ou rail (`'right'`)
+- **Thème et impression** — le bouton de la barre haute cycle Système/Clair/Sombre ; l'impression utilise toujours des couleurs claires, mais les diagrammes mermaid gardent les couleurs de leur dessin : passez en Clair avant d'imprimer une page avec diagrammes
+- **Largeur de la barre** — tirez la bande entre la barre et l'article ; mémorisée dans le navigateur
+
 ## Les maths fonctionnent en ligne et en block
 
 En ligne : $E = mc^2$ et $a^2 + b^2 = c^2$.

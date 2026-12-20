@@ -266,6 +266,38 @@ records with the Markdown base64-encoded.
 
 A bare URL — https://example.com — is auto-linked.
 
+## Attachments (📎)
+
+A link to a file inside `articles/` whose extension is on the settings' `fileExts`
+list gets a 📎 mark: the browser opens what it natively speaks — `pdf`, `csv`… —
+in a new tab and saves the rest. In live-render the file is read from the folder
+only when the link is clicked, so a big archive never weighs on the scan.
+
+```markdown
+[the sample table](files/sample-data.csv)
+```
+
+[the sample table](files/sample-data.csv)
+
+Images are not attachments: `![alt](pic.png)` is a page image (above), and a
+`.html` file is a standalone page (also above). The 📎 is for the third family:
+data files you link instead of pasting into the article.
+
+## Bringing files in (deposit, live mode)
+
+In live-render you drop or paste a file on the editor, or on the dotted rectangle
+in the save bar that names what it takes. Images land in an `img/` folder beside
+the page under a stamped name (`Basics_2026-12-14-1030.png`), anything else in an
+`attachments/` folder under the name it was dropped with, and the matching
+Markdown link — `![…](img/…)` or `[…](attachments/…)` — is inserted at the caret.
+The link autocomplete knows a deposited image at once. An attachment whose name
+is already taken is asked about first: replacing it destroys the old file, the
+wiki keeps no history.
+
+Live mode adds two small **+** buttons beside the page list — one above the tree,
+one per folder — that create a page or a folder from a modal name input, and a
+rename and a trash button next to every page and folder.
+
 ## Rebuilding stays honest
 
 ```bash

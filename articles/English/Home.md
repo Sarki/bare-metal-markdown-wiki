@@ -21,6 +21,17 @@ browser, the content follows the folder.
 - [[Advanced|the deep end]] — diagrams and math
 - The file behind Basics is [`Guides/Basics.md`](Guides/Basics.md) (a relative `.md` link).
 
+## Around the frame
+
+The markdown is half the story — the frame itself does these without configuration:
+
+- **Search** — ⌘K (Ctrl K elsewhere) jumps to the box; hits are highlighted in place
+- **Tags** — the `tags:` frontmatter line builds the cloud at the bottom of the home; click one to filter
+- **Backlinks** — under every page, the pages that link here
+- **Contents** — the per-page table of contents, sidebar (`tocSide: 'left'`) or rail (`'right'`)
+- **Theme and print** — the top-bar button cycles System/Light/Dark; printing always uses light colours, but mermaid diagrams keep the colours they were drawn in, so switch to Light before printing a page with diagrams
+- **Sidebar width** — drag the strip between sidebar and article; remembered in the browser
+
 ## Math works inline and display
 
 Inline: $E = mc^2$ and $a^2 + b^2 = c^2$.
