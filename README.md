@@ -10,7 +10,7 @@ them on the fly. Clone it, copy `config.js.example` to `config.js` and
 no upgrade replaces them — then open `index.html`, done: it works offline,
 and it works from a plain `file://` double-click.
 
-![Screenshot](Screenshot.png)
+![demo](demo.gif)
 
 ## Features
 
