@@ -113,8 +113,10 @@ code {
   padding: 0.1em 0.35em;
   border-radius: 5px;
 }
-/* breathing room when anchor jumps land (TOC clicks, footnote refs) */
-#page [id] { scroll-margin-top: 16px; }
+/* breathing room when anchor jumps land (TOC clicks, footnote refs): the jump must clear the
+   sticky breadcrumb bar (36px = 28 min-height + 8 padding-top) plus 8px of air, or the title
+   the reader just clicked lands hidden behind it */
+#page [id] { scroll-margin-top: 44px; }
 
 /* the vendored katex.min.css predates upstream's .katex{position:relative};
    without it the absolute .katex-mathml a11y spans anchor to the whole

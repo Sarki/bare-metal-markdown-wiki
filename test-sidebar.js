@@ -267,6 +267,30 @@ const regressionChecks = [
     if (!m.painted) return 'the caret of the browsed row is bare, outside the haze';
     if (!m.seam) return 'the caret cell and the haze pill do not meet: ' + JSON.stringify(m);
     if (!m.squared) return 'the haze still curves away from the caret: ' + JSON.stringify(m);
+  }],
+  ['a TOC click lands its title clear of the sticky crumb bar and lights the entry clicked, the last one too', {}, async function (page, { tall }) {
+    await page.goto(tall + '#Tall');
+    await page.waitForSelector('#tree .toclink');
+    const links = page.locator('#tree .toclink');
+    const n = await links.count();
+    for (let i = 0; i < n; i++) {
+      const link = links.nth(i);
+      const label = (await link.textContent()).trim();
+      const href = await link.getAttribute('href');
+      await link.click();
+      await page.waitForTimeout(900); // the smooth scroll has to settle before measuring
+      const verdict = await page.evaluate(function (arg) {
+        const c = document.getElementById('content').getBoundingClientRect();
+        const h = document.getElementById(arg.id);
+        const crumb = document.querySelector('.breadcrumbs').getBoundingClientRect();
+        const active = document.querySelector('#tree .toclink.active');
+        if (!h) return 'no heading for ' + arg.href;
+        if (Math.round(h.getBoundingClientRect().top - c.top) < Math.round(crumb.bottom - c.top)) return arg.label + ' lands behind the crumb bar';
+        if (!active || active.textContent.trim() !== arg.label) return 'clicked ' + arg.label + ' but ' + (active ? active.textContent.trim() : 'nothing') + ' is lit';
+        return '';
+      }, { id: href.slice(1), label: label, href: href });
+      if (verdict) return verdict;
+    }
   }]
 ];
 
@@ -292,12 +316,15 @@ async function runRegressionChecks(browser, tmp) {
   const toplevel = site('toplevel', [['Alpha', '# Alpha'], ['Beta', '# Beta']]);
   const emptyWiki = site('empty', []);
   const forcedLight = site('forced-light', [['Home', '# Home']], ':root { color-scheme: light; }');
+  let tallMd = '# Tall\n\nIntro.\n\n'; // tall enough to overflow, short enough below the last heading that the page bottom caps its landing
+  for (let s = 1; s <= 6; s++) tallMd += '## Section ' + s + '\n\n' + Array.from({ length: 12 }, function (_, i) { return 'Paragraph ' + s + '.' + i + '.'; }).join('\n\n') + '\n\n';
+  const tall = site('tall', [['Tall', tallMd]]);
   const defects = [];
   for (const [name, opts, run] of regressionChecks) {
     const page = await browser.newPage({ locale: 'en-US', viewport: { width: opts.width || 1280, height: opts.height || 800 } });
     page.setDefaultTimeout(5000);
     let verdict;
-    try { verdict = await run(page, { wiki: wiki, nested: nested, emptyWiki: emptyWiki, tagged: tagged, toplevel: toplevel, forcedLight: forcedLight }); } catch (error) { verdict = 'check could not finish: ' + error.message.split('\n')[0]; }
+    try { verdict = await run(page, { wiki: wiki, nested: nested, emptyWiki: emptyWiki, tagged: tagged, toplevel: toplevel, forcedLight: forcedLight, tall: tall }); } catch (error) { verdict = 'check could not finish: ' + error.message.split('\n')[0]; }
     if (verdict) defects.push(name + ': ' + verdict);
     await page.close();
   }

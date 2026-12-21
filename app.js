@@ -595,9 +595,13 @@
     const links = document.querySelectorAll('.page-toc .toclink');
     if (!tocHtml) { tocActive = ''; return; }
     const box = document.createElement('div'); box.innerHTML = tocHtml;
-    const cTop = el('content').getBoundingClientRect().top;
+    const cEl = el('content');
+    const cTop = cEl.getBoundingClientRect().top;
     let cur = null; // links are in heading order: the last one already scrolled past the top edge wins
-    box.querySelectorAll('a').forEach(function (l) { const h = document.getElementById(l.getAttribute('href').slice(1)); if (h && h.getBoundingClientRect().top - cTop <= 20) cur = l.getAttribute('href'); });
+    box.querySelectorAll('a').forEach(function (l) { const h = document.getElementById(l.getAttribute('href').slice(1)); if (h && h.getBoundingClientRect().top - cTop <= 48) cur = l.getAttribute('href'); }); // 48 matches the 44px scroll-margin a TOC click lands a heading at, so the clicked entry is the one lit
+    // at the bottom of an overflowing article the last entry is where the reader is, however short
+    // of the threshold the last heading sits: the page bottom caps how far it can be scrolled up
+    if (cEl.scrollHeight > cEl.clientHeight + 2 && cEl.scrollTop + cEl.clientHeight >= cEl.scrollHeight - 2) { const all = box.querySelectorAll('a'); if (all.length) cur = all[all.length - 1].getAttribute('href'); }
     tocActive = cur || '';
     Array.prototype.forEach.call(links, function (l) { l.classList.toggle('active', l.getAttribute('href') === tocActive); });
   }
