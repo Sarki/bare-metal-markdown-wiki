@@ -38,6 +38,8 @@ const cases = [
   ['footnote ref in fence kept',    '```\n[^a]\n```',                                   '[^a]'],
   ['footnote span outside code',    'see `[^a]` ok',                                   '[^a]', '!<sup id="fnref-'],
   ['footnote named after a built-in','x.[^constructor]\n\n[^constructor]: def',       '<sup id="fnref-1">', '<li id="fn-1">def <a'],
+  ['four-backtick fence: def after it survives', '````markdown\n```\n````\n\nclaim.[^a]\n\n[^a]: def', '<sup id="fnref-1">', '<li id="fn-1">def <a', '!>[^a]: def'],
+  ['four-backtick fence: def inside it stays code', '````markdown\n```\n[^a]: def inside\n````\n\nclaim.[^a]\n\n[^a]: real', '\n[^a]: def inside', '<li id="fn-1">real <a', '!<li id="fn-1">def inside'],
 ];
 (async function () {
 let bad = 0;

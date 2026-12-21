@@ -49,7 +49,7 @@ async function test() {
   check('bundling leaves source files untouched', sources.every((f, i) => read(f) === before[i]));
 
   const copy = path.join(tmp, 'repo');
-  fs.cpSync(__dirname, copy, { recursive: true, filter: f => !f.includes(path.sep + '.git') && !f.includes(path.sep + 'node_modules') && !f.endsWith('KaTeX_AMS-Regular.woff2') });
+  fs.cpSync(__dirname, copy, { recursive: true, filter: f => !f.includes(path.sep + '.git') && !f.includes(path.sep + '.codegraph') && !f.includes(path.sep + 'node_modules') && !f.endsWith('KaTeX_AMS-Regular.woff2') }); // .codegraph is a local tool index like .git: copying it races its watcher and adds nothing to the test
   let missingFont = null;
   try { execFileSync(process.execPath, [path.join(copy, 'bundle.js'), path.join(tmp, 'broken.html')], { stdio: 'pipe', env: { ...process.env, NODE_PATH: path.join(__dirname, 'node_modules') } }); }
   catch (e) { missingFont = e.stderr.toString(); }

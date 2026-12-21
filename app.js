@@ -389,10 +389,17 @@
     });
   }
   function withFootnotes(src) {
-    const lines = src.split('\n'); const body = []; const defs = Object.create(null); let inFence = false;
+    const lines = src.split('\n'); const body = []; const defs = Object.create(null);
+    let fence = null; // same parity rule as outsideCode: 3+ opens, same char at least that long closes — a length-blind toggle flips twice around a ```` block holding a ``` line
     for (let i = 0; i < lines.length; i++) {
-      if (/^[ \t]{0,3}(?:```|~~~)/.test(lines[i])) { inFence = !inFence; body.push(lines[i]); continue; } // fences pass through untouched
-      if (inFence) { body.push(lines[i]); continue; }
+      if (fence) {
+        body.push(lines[i]);
+        const c = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*$/.exec(lines[i]);
+        if (c && c[1][0] === fence[0] && c[1].length >= fence[1]) fence = null;
+        continue;
+      }
+      const open = /^[ \t]{0,3}(`{3,}|~{3,})/.exec(lines[i]);
+      if (open) { fence = [open[1][0], open[1].length]; body.push(lines[i]); continue; } // fences pass through untouched
       const m = lines[i].match(/^\s{0,3}\[\^([^\]]+)\]:\s?([\s\S]*)$/);
       if (m) {
         const id = m[1].trim();
@@ -1386,6 +1393,7 @@
     return { text: version.text, version: version };
   }
   async function saveFile(root, path, text, version) {
+    text = text.replace(/\r\n/g, '\n'); // a pasted CRLF block must not mix endings into an LF file; the disk style is decided below, from the disk
     const handle = await fileAt(root, path);
     const current = await handle.getFile();
     const raw = await current.text();
@@ -1480,6 +1488,8 @@
     while (head < a.length && head < b.length && a[head] === b[head]) { match[head] = head; head++; }
     while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) { match[a.length - 1 - tail] = b.length - 1 - tail; tail++; }
     const n = a.length - head - tail, m = b.length - head - tail;
+    const maxCells = 25e6; // past this the table costs more memory than the merge saves: a whole-file rewrite on a huge page becomes one user-chosen conflict instead of a gigabyte allocation
+    if ((n + 1) * (m + 1) > maxCells) return match;
     const len = new Uint32Array((n + 1) * (m + 1));
     for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) {
       len[i * (m + 1) + j] = a[head + i] === b[head + j] ? len[(i + 1) * (m + 1) + j + 1] + 1 : Math.max(len[(i + 1) * (m + 1) + j], len[i * (m + 1) + j + 1]);
@@ -2438,7 +2448,7 @@
       armSurfaceDrop(el('page').querySelector('.editor')); // the veil's box is the editor's, vendor or plain text alike
       if (!editing.cm) ta.focus();
       tocHtml = ''; placeToc(); renderSidebar(); el('backlinks').innerHTML = ''; settledEditorBar();
-    } catch (e) {}
+    } catch (e) { toast(tr('couldNotOpen') + e.message); } // a dismissed permission prompt or a failed read used to leave the Edit click looking dead
   }
   async function saveEditor() {
     const ed = editing;

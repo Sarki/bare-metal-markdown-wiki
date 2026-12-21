@@ -85,6 +85,13 @@ test('an edit at the top merges with their line added to a page with no final ne
   eq(merged(api.merge3('l1\nl2\nl3\nl4\nl5', 'L1\nl2\nl3\nl4\nl5', 'l1\nl2\nl3\nl4\nl5\nl6')), 'L1\nl2\nl3\nl4\nl5\nl6', 'merged text');
 });
 
+test('a whole-file rewrite on a huge page is one conflict, not a gigabyte table', function () {
+  const big = function (p) { const a = []; for (let i = 0; i < 5000; i++) a.push(p + i + '\n'); return a.join(''); };
+  const parts = api.merge3(big('a'), big('m'), big('t'));
+  eq(parts.length, 1, 'one part');
+  eq(parts[0].conflict, true, 'the part is a conflict');
+});
+
 test('saves an edit into a subfolder file', async function () {
   const tree = { Guides: { 'Basics.md': page('old') } };
   const root = fakeFolder(tree);
