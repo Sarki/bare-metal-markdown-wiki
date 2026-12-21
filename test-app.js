@@ -85,12 +85,13 @@ for (const [name, list, inList, outList] of extCases) {
 const fre = extRe([], 'zip|tar|gz'); // fileExts fallback: an empty or junk list keeps the built-in list, and gz catches .tar.gz through the $ anchor
 for (const [n, want] of [['a.TAR.GZ', true], ['data.zip', true], ['x.tar', true], ['y.png', false]]) if (fre.test(n) !== want) { bad++; console.log('FAIL: fileExts fallback list on ' + n); }
 const markCases = [ // searched terms come back <mark>ed in results, query never injects HTML
-  ['marks all hits, any case', 'Foo bar BAZ bar', 'bar', 'Foo <mark>bar</mark> BAZ <mark>bar</mark>'],
-  ['escapes text and query',   'a<b> a',           'a<b', '<mark>a&lt;b</mark>&gt; a'],
-  ['no hit = escaped only',    'x & y',            'zzz', 'x &amp; y'],
+  ['marks all hits, any case', 'Foo bar BAZ bar', ['bar'], 'Foo <mark>bar</mark> BAZ <mark>bar</mark>'],
+  ['escapes text and query',   'a<b> a',           ['a<b'], '<mark>a&lt;b</mark>&gt; a'],
+  ['no hit = escaped only',    'x & y',            ['zzz'], 'x &amp; y'],
+  ['several terms, longest wins a position', 'foo foobar', ['foo', 'foobar'], '<mark>foo</mark> <mark>foobar</mark>'],
 ];
-for (const [name, text, q, want] of markCases) {
-  const got = markHits(text, q.toLowerCase());
+for (const [name, text, terms, want] of markCases) {
+  const got = markHits(text, terms);
   if (got !== want) { bad++; console.log('FAIL: markHits ' + name + ': got ' + JSON.stringify(got) + ', want ' + JSON.stringify(want)); }
 }
 const keyCases = [ // Cmd K on a Mac, Ctrl K elsewhere; Ctrl K on a Mac stays the text-field shortcut
@@ -231,7 +232,7 @@ const searchFactory = (0, eval)('(function (env) {\n' +
   'let PAGES = env.pages, FILES = env.files, liveHandle = env.root, folderTexts = { folder: null, items: [] }, shownResults = "", lastAction = 0, foregroundRead = null, textRender = null, scanCache = {};\n' +
   'const WIKI = {}; const els = { searchResults: { innerHTML: "", classList: { add() {}, remove() {}, contains() { return true; } } }, clearSearch: { classList: { toggle() {} } } }; function el(id) { return els[id]; }\n' +
   'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null, openAsk = null;\n' + ['looseStepsMax', 'logStep', 'keepStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '\n' +
-  [grab('escapeHtml'), grab('markHits'), grab('snippet'), grab('intSetting'), grab('heavyTextBytes'), grab('fileAt'), grab('idleAfterMs'), grab('idleIn'), grab('idleWork'), grab('pendingForeground'), grab('loadFolderTexts'), grab('doSearch')].join('\n') +
+  [grab('escapeHtml'), grab('searchTerms'), grab('markHits'), grab('snippet'), grab('intSetting'), grab('heavyTextBytes'), grab('fileAt'), grab('idleAfterMs'), grab('idleIn'), grab('idleWork'), grab('pendingForeground'), grab('loadFolderTexts'), grab('doSearch')].join('\n') +
   '\nreturn async function (folder, q) { await loadFolderTexts(folder); doSearch(q); return els.searchResults.innerHTML; }; })');
 function fakeDir(node) {
   return {
@@ -248,13 +249,33 @@ async function searchIn(folder, q) {
   return (html.match(/href="#[^"]+"/g) || []).map(function (h) { return decodeURIComponent(h.slice(7, -1)); }).sort().join(', ');
 }
 const searchCases = [
-  ['Guides folder', 'Guides', '/Guides/notes.txt, Other/Deep'],
-  ['root folder', '', '/top.txt, Other/Deep'],
-  ['Other folder', 'Other', '/Other/far.txt, Other/Deep'],
+  ['Guides folder', 'Guides', 'needle', '/Guides/notes.txt, Other/Deep'],
+  ['root folder', '', 'needle', '/top.txt, Other/Deep'],
+  ['Other folder', 'Other', 'needle', '/Other/far.txt, Other/Deep'],
+  ['space splits words', 'Guides', 'needle here', '/Guides/notes.txt'],
+  ['one word missing, no hit', 'Guides', 'needle there', ''],
 ];
-for (const [name, folder, want] of searchCases) {
-  const got = await searchIn(folder, 'needle');
+for (const [name, folder, q, want] of searchCases) {
+  const got = await searchIn(folder, q);
   if (got !== want) { bad++; console.log('FAIL: search ' + name + ': got ' + got + ', want ' + want); }
+}
+// ranking and phrases: most hits first, "quotes" hold a phrase together, "" alone searches nothing
+{
+  const pages = {
+    'A/Rich': { slug: 'A/Rich', title: 'Rich', folder: 'A', haystack: 'needle needle and a needle more', plain: 'needle needle and a needle more' },
+    'B/Lean': { slug: 'B/Lean', title: 'Lean', folder: 'B', haystack: 'one needle here', plain: 'one needle here' },
+    'C/None': { slug: 'C/None', title: 'None', folder: 'C', haystack: 'nothing here', plain: 'nothing here' },
+    'D/Phrase': { slug: 'D/Phrase', title: 'Phrase', folder: 'D', haystack: 'the quick brown fox', plain: 'the quick brown fox' },
+  };
+  const run = async function (q) {
+    const html = await searchFactory({ pages: pages, files: {}, root: fakeDir({}) })('', q);
+    return (html.match(/href="#[^"]+"/g) || []).map(function (h) { return decodeURIComponent(h.slice(7, -1)); }).join(', ');
+  };
+  const ranked = await run('needle');
+  if (ranked !== 'A/Rich, B/Lean') { bad++; console.log('FAIL: search ranking: got ' + ranked + ', want A/Rich, B/Lean'); }
+  if (await run('quick brown') !== 'D/Phrase') { bad++; console.log('FAIL: search: words apart should find the phrase page'); }
+  if (await run('"quick brown fox"') !== 'D/Phrase') { bad++; console.log('FAIL: search: a quoted phrase should find the phrase page'); }
+  if ((await searchFactory({ pages: pages, files: {}, root: fakeDir({}) })('', '""')) !== '') { bad++; console.log('FAIL: search: empty quotes should show nothing'); }
 }
 const idleSearchFactory = (0, eval)('(function (env) {\n' +
   'let PAGES = env.pages, FILES = env.files, liveHandle = env.root, folderTexts = { folder: null, items: [] }, shownResults = "", lastAction = 0, foregroundRead = null, textRender = null, scanCache = {};\n' +
@@ -265,7 +286,7 @@ const idleSearchFactory = (0, eval)('(function (env) {\n' +
   'function el(id) { return els[id]; } function tr(k) { return k; }\n' +
   'const setTimeout = function (work) { env.timers.push(work); return 0; };\n' +
   'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null, openAsk = null;\n' +
-  ['looseStepsMax', 'logStep', 'keepStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote', 'escapeHtml', 'markHits', 'snippet', 'intSetting', 'heavyTextBytes', 'fileAt', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'pendingForeground', 'loadFolderTexts', 'doSearch'].map(grab).join('\n') +
+  ['looseStepsMax', 'logStep', 'keepStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote', 'escapeHtml', 'searchTerms', 'markHits', 'snippet', 'intSetting', 'heavyTextBytes', 'fileAt', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'pendingForeground', 'loadFolderTexts', 'doSearch'].map(grab).join('\n') +
   '\nreturn {\n' +
   '  showPageIn(folder) { noteAction(); return loadFolderTexts(folder); },\n' + // the click that opens a page, and what showPage starts for its folder (app.js showPage, last lines)
   '  type(q) { noteAction(); els.search.value = q; doSearch(q); },\n' + // keydown, then the search box input listener

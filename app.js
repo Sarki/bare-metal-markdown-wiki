@@ -936,17 +936,27 @@
   }
 
   // ---------- search ----------
-  function markHits(text, q) { // wrap every case-insensitive hit in <mark>; escape per-segment so the query can't inject HTML
+  function searchTerms(q) { // the query is words split on whitespace; "double quotes" hold a phrase together, an empty "" drops out
+    const terms = [], re = /"([^"]*)"|([^\s"]+)/g;
+    let m;
+    while ((m = re.exec(q))) { const t = (m[1] || m[2] || '').toLowerCase(); if (t) terms.push(t); }
+    return terms;
+  }
+  function markHits(text, terms) { // wrap every case-insensitive hit of any term in <mark>, the longest term winning a position; escape per-segment so the query can't inject HTML
     let out = '', i = 0;
     const t = text.toLowerCase();
-    for (let j = t.indexOf(q, i); j >= 0; j = t.indexOf(q, i)) {
-      out += escapeHtml(text.slice(i, j)) + '<mark>' + escapeHtml(text.slice(j, j + q.length)) + '</mark>';
-      i = j + q.length;
+    while (i < t.length) {
+      let len = 0;
+      for (let k = 0; k < terms.length; k++) if (t.startsWith(terms[k], i) && terms[k].length > len) len = terms[k].length;
+      if (len) { out += '<mark>' + escapeHtml(text.slice(i, i + len)) + '</mark>'; i += len; }
+      else { out += escapeHtml(text[i]); i++; }
     }
-    return out + escapeHtml(text.slice(i));
+    return out;
   }
-  function snippet(t, q) {
-    const i = t.toLowerCase().indexOf(q);
+  function snippet(t, terms) { // window around the earliest hit of any term
+    const low = t.toLowerCase();
+    let i = -1;
+    for (let k = 0; k < terms.length; k++) { const j = low.indexOf(terms[k]); if (j !== -1 && (i === -1 || j < i)) i = j; }
     return i < 0 ? t.slice(0, 120) : t.slice(Math.max(0, i - 40), i + 90);
   }
   async function loadFolderTexts(folder) {
@@ -986,14 +996,22 @@
   function doSearch(q) {
     q = q.trim().toLowerCase(); const box = el('searchResults');
     el('clearSearch').classList.toggle('show', q.length > 0); // own ✕ button — Firefox has no native one
-    if (!q) { box.classList.add('hidden'); return; }
+    const terms = searchTerms(q); // space splits the query into words; "quoted" phrases stay whole
+    if (!terms.length) { box.classList.add('hidden'); return; }
     const max = intSetting(WIKI.maxResults, 1, Infinity, 200);
     const all = Object.keys(PAGES).map(function (s) { return { key: s, crumb: (PAGES[s].folder ? PAGES[s].folder + ' / ' : '') + PAGES[s].title, haystack: PAGES[s].haystack, plain: PAGES[s].plain }; })
       .concat(folderTexts.items)
-      .filter(function (h) { return h.haystack.indexOf(q) !== -1; });
+      .filter(function (h) { return terms.every(function (t) { return h.haystack.indexOf(t) !== -1; }); }) // every word must appear: the query is a set of words, not one string
+      .map(function (h) { // rank by raw hits — every occurrence of every term, each haystack scanned once
+        let score = 0;
+        terms.forEach(function (t) { let i = 0; while ((i = h.haystack.indexOf(t, i)) !== -1) { score++; i += t.length; } });
+        return { page: h, score: score };
+      })
+      .sort(function (a, b) { return b.score - a.score; }) // most hits first; the stable sort keeps index order on ties
+      .map(function (x) { return x.page; });
     const hits = all.slice(0, max);
     let html = hits.length ? hits.map(function (h) {
-      return '<a href="#' + encodeURIComponent(h.key) + '"><span class="crumb">' + markHits(h.crumb, q) + '</span>' + markHits(snippet(h.plain, q), q) + '</a>';
+      return '<a href="#' + encodeURIComponent(h.key) + '"><span class="crumb">' + markHits(h.crumb, terms) + '</span>' + markHits(snippet(h.plain, terms), terms) + '</a>';
     }).join('') : '<a>' + tr('noResults') + '</a>';
     if (all.length > max) html += '<div class="search-note">' + tr('matchesNote').replace('%1', all.length).replace('%2', max) + '</div>';
     if (html !== shownResults) box.innerHTML = shownResults = html;

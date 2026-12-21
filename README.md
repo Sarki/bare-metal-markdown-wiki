@@ -28,8 +28,10 @@ and it works from a plain `file://` double-click.
   regular `.md` links; unresolvable links are visibly marked
 - Backlinks panel under every page
 - Frontmatter **tags** with one-click filtering
-- Live full-text search with the searched terms highlighted (result cap and
-  panel width/height set in the settings block); ⌘K (Ctrl K elsewhere) jumps to the search box
+- Live full-text search: spaces split the query into words (every word must
+  appear), text in "double quotes" is searched as one phrase, and results rank
+  by hit count with every hit highlighted (result cap and panel width/height
+  set in the settings block); ⌘K (Ctrl K elsewhere) jumps to the search box
 - Light and dark mode: follows the system, or pick Light/Dark with the theme button
   in the top bar (remembered per browser; hidden when `user.css` forces a mode).
   Printing always uses light colours, but Mermaid diagrams keep the colours they
