@@ -30,8 +30,9 @@ and it works from a plain `file://` double-click.
 - Frontmatter **tags** with one-click filtering
 - Live full-text search: spaces split the query into words (every word must
   appear), text in "double quotes" is searched as one phrase, and results rank
-  by hit count with every hit highlighted (result cap and panel width/height
-  set in the settings block); ⌘K (Ctrl K elsewhere) jumps to the search box
+  by hit count — each result shows its own count top right, hits highlighted
+  (result cap and panel width/height set in the settings block); ⌘K (Ctrl K
+  elsewhere) jumps to the search box
 - Light and dark mode: follows the system, or pick Light/Dark with the theme button
   in the top bar (remembered per browser; hidden when `user.css` forces a mode).
   Printing always uses light colours, but Mermaid diagrams keep the colours they

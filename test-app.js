@@ -230,7 +230,7 @@ for (const [name, ok] of pageCases) {
 }
 const searchFactory = (0, eval)('(function (env) {\n' +
   'let PAGES = env.pages, FILES = env.files, liveHandle = env.root, folderTexts = { folder: null, items: [] }, shownResults = "", lastAction = 0, foregroundRead = null, textRender = null, scanCache = {};\n' +
-  'const WIKI = {}; const els = { searchResults: { innerHTML: "", classList: { add() {}, remove() {}, contains() { return true; } } }, clearSearch: { classList: { toggle() {} } } }; function el(id) { return els[id]; }\n' +
+  'const WIKI = {}; const els = { searchResults: { innerHTML: "", classList: { add() {}, remove() {}, contains() { return true; } } }, clearSearch: { classList: { toggle() {} } } }; function el(id) { return els[id]; } function tr(k) { return k === "hit" ? "%1 hit" : k === "hits" ? "%1 hits" : k; }\n' + // stubbed so the panel text does not follow the machine's locale
   'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null, openAsk = null;\n' + ['looseStepsMax', 'logStep', 'keepStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote'].map(grab).join('\n') + '\n' +
   [grab('escapeHtml'), grab('searchTerms'), grab('markHits'), grab('snippet'), grab('intSetting'), grab('heavyTextBytes'), grab('fileAt'), grab('idleAfterMs'), grab('idleIn'), grab('idleWork'), grab('pendingForeground'), grab('loadFolderTexts'), grab('doSearch')].join('\n') +
   '\nreturn async function (folder, q) { await loadFolderTexts(folder); doSearch(q); return els.searchResults.innerHTML; }; })');
@@ -273,6 +273,8 @@ for (const [name, folder, q, want] of searchCases) {
   };
   const ranked = await run('needle');
   if (ranked !== 'A/Rich, B/Lean') { bad++; console.log('FAIL: search ranking: got ' + ranked + ', want A/Rich, B/Lean'); }
+  const counted = await searchFactory({ pages: pages, files: {}, root: fakeDir({}) })('', 'needle');
+  if (counted.indexOf('>3 hits<') === -1 || counted.indexOf('>1 hit<') === -1) { bad++; console.log('FAIL: search: results should carry their hit count: ' + counted); }
   if (await run('quick brown') !== 'D/Phrase') { bad++; console.log('FAIL: search: words apart should find the phrase page'); }
   if (await run('"quick brown fox"') !== 'D/Phrase') { bad++; console.log('FAIL: search: a quoted phrase should find the phrase page'); }
   if ((await searchFactory({ pages: pages, files: {}, root: fakeDir({}) })('', '""')) !== '') { bad++; console.log('FAIL: search: empty quotes should show nothing'); }
@@ -283,7 +285,7 @@ const idleSearchFactory = (0, eval)('(function (env) {\n' +
   'const box = { classList: classes(["hidden"]), html: "", rebuilt: 0 };\n' +
   'Object.defineProperty(box, "innerHTML", { get() { return box.html; }, set(v) { box.html = v; box.rebuilt++; } });\n' +
   'const WIKI = {}, els = { searchResults: box, clearSearch: { classList: classes([]) }, search: { value: "" } };\n' +
-  'function el(id) { return els[id]; } function tr(k) { return k; }\n' +
+  'function el(id) { return els[id]; } function tr(k) { return k === "hit" ? "%1 hit" : k === "hits" ? "%1 hits" : k; }\n' +
   'const setTimeout = function (work) { env.timers.push(work); return 0; };\n' +
   'let loadLog = [], looseSteps = [], loadLogOpen = false, rereadLoad = null, loading = null, openAsk = null;\n' +
   ['looseStepsMax', 'logStep', 'keepStep', 'dropFromLoadLog', 'loggedNow', 'endStep', 'stepText', 'logged', 'bytesNote', 'escapeHtml', 'searchTerms', 'markHits', 'snippet', 'intSetting', 'heavyTextBytes', 'fileAt', 'idleAfterMs', 'noteAction', 'idleIn', 'idleWork', 'pendingForeground', 'loadFolderTexts', 'doSearch'].map(grab).join('\n') +
@@ -321,7 +323,7 @@ async function settleSearch() { for (let i = 0; i < 30; i++) await new Promise(f
   const app = idleSearchFactory({ pages: pages, files: files, root: fakeDir(disk), timers: [] });
   const kept = [];
   await app.showPageIn(''); app.type('needle'); await settleSearch();
-  if (app.panel !== '<a href="#Guides%2FIntro"><span class="crumb">Guides / Intro</span><mark>needle</mark> Intro</a><a href="#Ref%2FApi"><span class="crumb">Ref / Api</span><mark>needle</mark> Api</a>') kept.push('setup: panel after typing: ' + app.panel);
+  if (app.panel !== '<a href="#Guides%2FIntro"><span class="hits">1 hit</span><span class="crumb">Guides / Intro</span><mark>needle</mark> Intro</a><a href="#Ref%2FApi"><span class="hits">1 hit</span><span class="crumb">Ref / Api</span><mark>needle</mark> Api</a>') kept.push('setup: panel after typing: ' + app.panel);
   const typed = app.rebuilt;
   await app.showPageIn('Ref'); await settleSearch(); // Enter on the Ref / Api hit: a folder with no text files
   if (app.rebuilt !== typed) kept.push('opening a hit in a folder with no text files rebuilt the panel ' + (app.rebuilt - typed) + ' time(s)');

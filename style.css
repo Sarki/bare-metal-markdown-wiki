@@ -790,6 +790,7 @@ details.fold > *:not(summary):last-child { margin-bottom: 14px; }
 }
 .search-results a:hover, .search-results a.sel { background: var(--accent-soft); color: var(--muted); }
 .search-results .crumb { color: var(--text); font-size: 14px; font-weight: 600; display: block; margin-bottom: 2px; }
+.search-results .hits { float: right; margin: 2px 0 2px 12px; color: var(--muted); font-size: 11px; white-space: nowrap; } /* the page's hit count, parked top right of its row */
 .search-results mark { background: var(--mark); color: inherit; border-radius: 2px; }
 .search-note {
   color: var(--muted);

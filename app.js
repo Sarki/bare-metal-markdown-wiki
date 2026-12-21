@@ -128,6 +128,7 @@
         notText: 'Not text', emptyTree: 'No pages.', treeLabel: 'Pages', folderUnread: 'Not read yet', notScanned: 'not scanned yet', loadingFolder: 'Reading your folder\u2026 this can take a while on a network drive.', liveWarning: 'Pages are read straight from the folder when you open them: expect a moment of delay on a slow drive. Titles, tags and search answer from the last build \u2014 run the build script (or open the page) to refresh them.',
         copyCode: 'Copy code snippet', noResults: '\u2014 no results \u2014',
         matchesNote: '%1 matches &mdash; showing the first %2. Edit <code>maxResults</code> in config.js to see more.',
+        hit: '%1 hit', hits: '%1 hits',
         edit: 'Edit', newPage: 'New page', newFolder: 'New folder',
         renamePage: 'Rename page', renameFolder: 'Rename folder', renameFile: 'Rename file',
         renamePageTitle: 'New name for the page &ldquo;%1&rdquo; (without .md)', renameFolderTitle: 'New name for the folder &ldquo;%1&rdquo;', renameFileTitle: 'New name for the file &ldquo;%1&rdquo;',
@@ -187,6 +188,7 @@
         notText: 'Non texte', emptyTree: 'Aucune page.', treeLabel: 'Pages', folderUnread: 'Pas encore lu', notScanned: 'pas encore explor\u00e9', loadingFolder: 'Lecture de votre dossier\u2026 cela peut \u00eatre long sur un lecteur r\u00e9seau.', liveWarning: 'Les pages sont lues sur le disque quand vous les ouvrez : comptez un court d\u00e9lai sur un lecteur lent. Titres, tags et recherche r\u00e9pondent avec la derni\u00e8re compilation \u2014 lancez le script de build (ou ouvrez la page) pour les rafra\u00eechir.',
         copyCode: 'Copier le code', noResults: '\u2014 aucun r\u00e9sultat \u2014',
         matchesNote: '%1 r\u00e9sultats \u2014 voici les %2 premiers. Modifiez <code>maxResults</code> dans config.js pour en voir plus.',
+        hit: '%1 trouv\u00e9', hits: '%1 trouv\u00e9s',
         edit: 'Modifier', newPage: 'Nouvelle page', newFolder: 'Nouveau dossier',
         renamePage: 'Renommer la page', renameFolder: 'Renommer le dossier', renameFile: 'Renommer le fichier',
         renamePageTitle: 'Nouveau nom pour la page &laquo;&nbsp;%1&nbsp;&raquo; (sans .md)', renameFolderTitle: 'Nouveau nom pour le dossier &laquo;&nbsp;%1&nbsp;&raquo;', renameFileTitle: 'Nouveau nom pour le fichier &laquo;&nbsp;%1&nbsp;&raquo;',
@@ -1007,11 +1009,11 @@
         terms.forEach(function (t) { let i = 0; while ((i = h.haystack.indexOf(t, i)) !== -1) { score++; i += t.length; } });
         return { page: h, score: score };
       })
-      .sort(function (a, b) { return b.score - a.score; }) // most hits first; the stable sort keeps index order on ties
-      .map(function (x) { return x.page; });
+      .sort(function (a, b) { return b.score - a.score; }); // most hits first; the stable sort keeps index order on ties
     const hits = all.slice(0, max);
-    let html = hits.length ? hits.map(function (h) {
-      return '<a href="#' + encodeURIComponent(h.key) + '"><span class="crumb">' + markHits(h.crumb, terms) + '</span>' + markHits(snippet(h.plain, terms), terms) + '</a>';
+    let html = hits.length ? hits.map(function (x) {
+      const h = x.page; // the count parked top right is the same score that ordered the list
+      return '<a href="#' + encodeURIComponent(h.key) + '"><span class="hits">' + tr(x.score === 1 ? 'hit' : 'hits').replace('%1', x.score) + '</span><span class="crumb">' + markHits(h.crumb, terms) + '</span>' + markHits(snippet(h.plain, terms), terms) + '</a>';
     }).join('') : '<a>' + tr('noResults') + '</a>';
     if (all.length > max) html += '<div class="search-note">' + tr('matchesNote').replace('%1', all.length).replace('%2', max) + '</div>';
     if (html !== shownResults) box.innerHTML = shownResults = html;
